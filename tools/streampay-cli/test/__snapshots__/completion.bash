@@ -63,7 +63,7 @@ _streampay() {
       ;;
     completion)
       if [[ -z "$sub" && "$cur" != -* ]]; then
-        COMPREPLY=($(compgen -W "bash zsh fish" -- "$cur"))
+        COMPREPLY=($(compgen -W "bash zsh fish powershell" -- "$cur"))
         return 0
       fi
       ;;

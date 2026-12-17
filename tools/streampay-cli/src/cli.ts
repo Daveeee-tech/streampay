@@ -185,7 +185,7 @@ function usage(): string {
   streampay [global options] <status|get> --stream-id <n> [--watch] [options]
   streampay [global options] tui [--recipient <G...>] [--interval <ms>]
   streampay key encrypt --out <file> [--secret-env <name>] [--password-env <name>]
-  streampay completion <bash|zsh|fish>
+  streampay completions <bash|zsh|fish|powershell>
   streampay profile <list|show|set|remove|use|resolve> [name] [settings]
   streampay batch --manifest <file> [--confirm yes] [--checkpoint <file>]
   streampay abi --spec <file> [--kind <function|error|event>] [--name <name>] [--diff <file>]
@@ -272,7 +272,7 @@ function parseArgs(argv: string[]): Options {
     index += 1;
   }
   const command = wantsHelp ? "help" : positional[0] ?? "help";
-  const subcommand = command === "key" || command === "completion" || command === "profile" ? positional[1] : undefined;
+  const subcommand = command === "key" || command === "completion" || command === "completions" || command === "profile" ? positional[1] : undefined;
   return {
     command,
     subcommand,
@@ -918,7 +918,7 @@ async function resolveOptionsAndRun(options: Options): Promise<{ value: Record<s
   if (options.command === "help") {
     return { value: { schemaVersion: 1, ok: true, help: usage() }, exitCode: 0 };
   }
-  if (options.command === "completion") {
+  if (options.command === "completion" || options.command === "completions") {
     if (options.json) {
       throw new CliError("completion prints a shell script; drop --json", "USAGE");
     }

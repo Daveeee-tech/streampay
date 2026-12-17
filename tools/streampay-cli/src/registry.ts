@@ -23,11 +23,13 @@ export interface CommandSpec {
   readonly subcommands?: readonly CommandSpec[];
   /** Allowed values for a single positional argument (`completion bash`). */
   readonly positional?: { readonly name: string; readonly values: readonly string[] };
+  /** Hidden/deprecated commands are excluded from completions and man pages. */
+  readonly hidden?: boolean;
 }
 
 export const NETWORKS = ["testnet", "mainnet"] as const;
 export const SIGNER_MODES = ["env", "file", "ledger"] as const;
-export const COMPLETION_SHELLS = ["bash", "zsh", "fish"] as const;
+export const COMPLETION_SHELLS = ["bash", "zsh", "fish", "powershell"] as const;
 
 export const GLOBAL_OPTIONS: readonly OptionSpec[] = [
   { name: "contract", kind: "value", description: "StreamPay contract id" },
@@ -167,8 +169,12 @@ export function booleanFlags(): Set<string> {
   return new Set(allOptions().filter((option) => option.kind === "flag").map((option) => `--${option.name}`));
 }
 
+export function visibleCommands(commands: readonly CommandSpec[] = COMMANDS): CommandSpec[] {
+  return commands.filter((command) => !command.hidden).map((command) => command.subcommands ? { ...command, subcommands: visibleCommands(command.subcommands) } : command);
+}
+
 export function commandNames(): string[] {
-  return COMMANDS.map((command) => command.name);
+  return visibleCommands().map((command) => command.name);
 }
 
 export function findCommand(name: string): CommandSpec | undefined {
