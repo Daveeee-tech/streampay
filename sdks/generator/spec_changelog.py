@@ -9,7 +9,8 @@ Usage
   python3 sdks/generator/spec_changelog.py --old OLD --new NEW
   python3 sdks/generator/spec_changelog.py --old-ref REF1 --new-ref REF2
   python3 sdks/generator/spec_changelog.py OLD NEW --output CHANGELOG.md
-  python3 sdks/generator/spec_changelog.py OLD NEW --check
+  python3 sdks/generator/spec_changelog.py OLD NEW --output CHANGELOG.md --check
+  python3 sdks/generator/spec_changelog.py OLD NEW --fail-on-breaking
 """
 
 from __future__ import annotations
@@ -743,7 +744,7 @@ def main(argv=None):
     parser.add_argument("--old-ref", dest="old_ref", help="old git ref")
     parser.add_argument("--new-ref", dest="new_ref", help="new git ref")
     parser.add_argument("--output", "-o", dest="output", help="write Markdown to file")
-    parser.add_argument("--check", action="store_true", help="fail if breaking changes lack a version bump")
+    parser.add_argument("--check", action="store_true", help="fail if --output FILE is missing or out of date")
     parser.add_argument("--fail-on-breaking", action="store_true", help="fail if breaking changes lack a version bump")
     parser.add_argument("--strict", action="store_true", help="fail if breaking changes lack a version bump")
     parser.add_argument("--ci", action="store_true", help="fail if breaking changes lack a version bump")
@@ -770,16 +771,34 @@ def main(argv=None):
     changes = diff_specs(old_spec, new_spec)
     md = render_markdown(changes)
 
-    # write output
-    if args.output:
+    if args.check:
+        if not args.output:
+            print("error: --check requires --output FILE", file=sys.stderr)
+            return 2
         out_path = Path(args.output)
+        if not out_path.is_file():
+            print(
+                f"error: {out_path} is missing; generate it with "
+                f"`python3 sdks/generator/spec_changelog.py OLD NEW --output {out_path}`",
+                file=sys.stderr,
+            )
+            return 1
+        existing = out_path.read_text(encoding="utf-8")
+        if existing != md:
+            print(
+                f"error: {out_path} is out of date; regenerate it with "
+                f"`python3 sdks/generator/spec_changelog.py OLD NEW --output {out_path}`",
+                file=sys.stderr,
+            )
+            return 1
+    elif args.output:
+        out_path = Path(args.output)
+        tmp = out_path.with_name(out_path.name + ".tmp")
         try:
-            tmp = out_path.with_name(out_path.name + ".tmp")
             tmp.write_text(md, encoding="utf-8", newline="\n")
             tmp.replace(out_path)
         except Exception as e:
             print(f"error: could not write output: {e}", file=sys.stderr)
-            # cleanup
             try:
                 tmp.unlink(missing_ok=True)
             except Exception:
@@ -790,7 +809,7 @@ def main(argv=None):
         if not md.endswith("\n"):
             sys.stdout.write("\n")
 
-    gate = (args.check or args.fail_on_breaking or args.strict or args.ci
+    gate = (args.fail_on_breaking or args.strict or args.ci
             or args.check_version or args.check_breaking or args.version_check
             or args.fail_on_breaking_changes or args.fail_on_breaking_without_version_bump)
     if gate:

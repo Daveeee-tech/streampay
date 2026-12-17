@@ -148,7 +148,7 @@ class TestSpecChangelog(unittest.TestCase):
             self.assertNotEqual(proc.returncode, 0)
             self.assertFalse(out.exists())
 
-    def test_check_flag_exit_code(self):
+    def test_fail_on_breaking_exit_code(self):
         old = minimal_spec("1.0.0")
         new = copy.deepcopy(old)
         new["contract"]["version"] = "1.0.0"
@@ -159,12 +159,12 @@ class TestSpecChangelog(unittest.TestCase):
             p_old.write_text(json.dumps(old), encoding="utf-8")
             p_new.write_text(json.dumps(new), encoding="utf-8")
             proc = subprocess.run(
-                [sys.executable, str(HERE / "spec_changelog.py"), str(p_old), str(p_new), "--check"],
+                [sys.executable, str(HERE / "spec_changelog.py"), str(p_old), str(p_new), "--fail-on-breaking"],
                 capture_output=True, text=True,
             )
             self.assertEqual(proc.returncode, 1)
 
-    def test_version_bump_passes_check(self):
+    def test_version_bump_passes_fail_on_breaking(self):
         old = minimal_spec("1.0.0")
         new = copy.deepcopy(old)
         new["contract"]["version"] = "1.1.0"
@@ -175,10 +175,84 @@ class TestSpecChangelog(unittest.TestCase):
             p_old.write_text(json.dumps(old), encoding="utf-8")
             p_new.write_text(json.dumps(new), encoding="utf-8")
             proc = subprocess.run(
-                [sys.executable, str(HERE / "spec_changelog.py"), str(p_old), str(p_new), "--check"],
+                [sys.executable, str(HERE / "spec_changelog.py"), str(p_old), str(p_new), "--fail-on-breaking"],
                 capture_output=True, text=True,
             )
             self.assertEqual(proc.returncode, 0)
+
+    def test_check_flag_passes_when_changelog_is_current(self):
+        old = minimal_spec("1.0.0")
+        new = copy.deepcopy(old)
+        new["contract"]["version"] = "1.1.0"
+        new["functions"] = []
+        with tempfile.TemporaryDirectory() as td:
+            p_old = Path(td) / "old.json"
+            p_new = Path(td) / "new.json"
+            out = Path(td) / "CHANGELOG.md"
+            p_old.write_text(json.dumps(old), encoding="utf-8")
+            p_new.write_text(json.dumps(new), encoding="utf-8")
+            gen = subprocess.run(
+                [sys.executable, str(HERE / "spec_changelog.py"), str(p_old), str(p_new), "--output", str(out)],
+                capture_output=True, text=True,
+            )
+            self.assertEqual(gen.returncode, 0, gen.stderr)
+            proc = subprocess.run(
+                [sys.executable, str(HERE / "spec_changelog.py"), str(p_old), str(p_new), "--output", str(out), "--check"],
+                capture_output=True, text=True,
+            )
+            self.assertEqual(proc.returncode, 0, proc.stderr)
+
+    def test_check_flag_fails_clearly_when_changelog_is_stale(self):
+        old = minimal_spec("1.0.0")
+        new = copy.deepcopy(old)
+        new["contract"]["version"] = "1.1.0"
+        new["functions"] = []
+        with tempfile.TemporaryDirectory() as td:
+            p_old = Path(td) / "old.json"
+            p_new = Path(td) / "new.json"
+            out = Path(td) / "CHANGELOG.md"
+            p_old.write_text(json.dumps(old), encoding="utf-8")
+            p_new.write_text(json.dumps(new), encoding="utf-8")
+            out.write_text("# stale changelog\n", encoding="utf-8")
+            proc = subprocess.run(
+                [sys.executable, str(HERE / "spec_changelog.py"), str(p_old), str(p_new), "--output", str(out), "--check"],
+                capture_output=True, text=True,
+            )
+            self.assertEqual(proc.returncode, 1)
+            self.assertIn("out of date", proc.stderr)
+            self.assertEqual(out.read_text(encoding="utf-8"), "# stale changelog\n")
+
+    def test_check_flag_fails_when_changelog_is_missing(self):
+        old = minimal_spec("1.0.0")
+        new = copy.deepcopy(old)
+        with tempfile.TemporaryDirectory() as td:
+            p_old = Path(td) / "old.json"
+            p_new = Path(td) / "new.json"
+            out = Path(td) / "CHANGELOG.md"
+            p_old.write_text(json.dumps(old), encoding="utf-8")
+            p_new.write_text(json.dumps(new), encoding="utf-8")
+            proc = subprocess.run(
+                [sys.executable, str(HERE / "spec_changelog.py"), str(p_old), str(p_new), "--output", str(out), "--check"],
+                capture_output=True, text=True,
+            )
+            self.assertEqual(proc.returncode, 1)
+            self.assertIn("missing", proc.stderr)
+            self.assertFalse(out.exists())
+
+    def test_check_flag_requires_output(self):
+        old = minimal_spec("1.0.0")
+        new = copy.deepcopy(old)
+        with tempfile.TemporaryDirectory() as td:
+            p_old = Path(td) / "old.json"
+            p_new = Path(td) / "new.json"
+            p_old.write_text(json.dumps(old), encoding="utf-8")
+            p_new.write_text(json.dumps(new), encoding="utf-8")
+            proc = subprocess.run(
+                [sys.executable, str(HERE / "spec_changelog.py"), str(p_old), str(p_new), "--check"],
+                capture_output=True, text=True,
+            )
+            self.assertEqual(proc.returncode, 2)
+            self.assertIn("--check requires --output", proc.stderr)
 
     def test_golden_markdown(self):
         old = minimal_spec()
