@@ -154,6 +154,18 @@ function canonicalEvent(event: StreamPayEvent): Canonical {
           sender_amount: event.senderAmount.toString(),
         },
       };
+    case "StreamPaused":
+      return {
+        ...base,
+        topics: { stream_id: event.streamId.toString() },
+        data: { paused_at: event.pausedAt.toString() },
+      };
+    case "StreamResumed":
+      return {
+        ...base,
+        topics: { stream_id: event.streamId.toString() },
+        data: { new_end_time: event.newEndTime.toString() },
+      };
     case "StreamToppedUp":
       return {
         ...base,

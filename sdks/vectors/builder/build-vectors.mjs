@@ -824,6 +824,129 @@ const scheduledScenarios = [
 ];
 scenarios.push(...scheduledScenarios);
 
+// ---------------------------------------------------------------------------
+// Pause / resume (contracts/streaming-payments/src/test.rs).
+//
+// The pause tests run under `Fixture::setup_quiet()`, so no snapshot records
+// a StreamPaused/StreamResumed event. The values below follow the timeline
+// `pause_freezes_accrual_and_resume_continues_from_the_frozen_point` asserts
+// (create 0..10 days, pause at 2 days, resume 3 days later, window shifts by
+// the paused length) applied to a stored Active stream with that exact
+// window, and the events are rebuilt from those values the same way the
+// scheduled-intent events above are. Pausing only writes the separate
+// paused-at marker: the stored Stream (and so the get_stream read) is
+// unchanged until resume shifts start_time/end_time.
+// ---------------------------------------------------------------------------
+const pauseResumeScenarios = (() => {
+  const snapshot = "elapsed_after_end_returns_full_duration.1.json";
+  const stored = loadStoredStream(snapshot, "1");
+  const fields = mapOf(stored);
+  const DAY = 86400n;
+  const start = BigInt(fields.start_time.u64);
+  const end = BigInt(fields.end_time.u64);
+  if (fields.status.vec[0].symbol !== "Active" || end - start !== 10n * DAY) {
+    throw new Error(`${snapshot}: expected an Active stream over a 10 day window`);
+  }
+  const sender = fields.sender.address;
+  const pausedAt = start + 2n * DAY;
+  const shift = 3n * DAY;
+  const newStart = start + shift;
+  const newEnd = end + shift;
+  const provenance =
+    "pause_freezes_accrual_and_resume_continues_from_the_frozen_point timeline (pause at 2 days, resume 3 days later) applied to the stored Active Stream 1 in contracts/streaming-payments/test_snapshots/test/elapsed_after_end_returns_full_duration.1.json; the pause tests capture no snapshot, so the event is rebuilt from those values.";
+  const shifted = JSON.parse(JSON.stringify(stored));
+  for (const entry of shifted.map) {
+    if (entry.key.symbol === "start_time") entry.val = { u64: String(newStart) };
+    if (entry.key.symbol === "end_time") entry.val = { u64: String(newEnd) };
+  }
+  const pauseArgs = () => ({ caller: sender, stream_id: "1" });
+  return [
+    {
+      name: "pause-stream",
+      provenance,
+      snapshot,
+      event: null,
+      function: "pause_stream",
+      args: pauseArgs,
+      events: () => [
+        contractEvent(CONTRACT_ID, "stream_paused", [{ u64: "1" }], {
+          paused_at: { u64: String(pausedAt) },
+        }),
+      ],
+      resultScVal: VOID_RESULT,
+      result: null,
+    },
+    {
+      name: "resume-stream",
+      provenance,
+      snapshot,
+      event: null,
+      function: "resume_stream",
+      args: pauseArgs,
+      events: () => [
+        contractEvent(CONTRACT_ID, "stream_resumed", [{ u64: "1" }], {
+          new_end_time: { u64: String(newEnd) },
+        }),
+      ],
+      resultScVal: VOID_RESULT,
+      result: null,
+    },
+    {
+      name: "error-pause-not-active",
+      provenance:
+        "pause_stream against a cancelled stream; set_paused checks status before the pause marker, so the result is ScVal::Error(SCError::Contract(code)) with the StreamNotActive code from frontend/lib/errors.ts.",
+      snapshot: null,
+      event: null,
+      function: "pause_stream",
+      args: pauseArgs,
+      error: "StreamNotActive",
+    },
+    {
+      name: "error-pause-already-paused",
+      provenance:
+        "only_the_sender_pauses_and_double_transitions_are_rejected: a second pause_stream while the paused-at marker is set reverts with InvalidPauseTransition, code from frontend/lib/errors.ts.",
+      snapshot: null,
+      event: null,
+      function: "pause_stream",
+      args: pauseArgs,
+      error: "InvalidPauseTransition",
+    },
+    {
+      name: "error-resume-not-paused",
+      provenance:
+        "only_the_sender_pauses_and_double_transitions_are_rejected: resume_stream with no paused-at marker reverts with InvalidPauseTransition, code from frontend/lib/errors.ts.",
+      snapshot: null,
+      event: null,
+      function: "resume_stream",
+      args: pauseArgs,
+      error: "InvalidPauseTransition",
+    },
+    {
+      name: "get-stream-paused",
+      provenance:
+        "Stored Stream 1 from contracts/streaming-payments/test_snapshots/test/elapsed_after_end_returns_full_duration.1.json, read back while paused: pausing writes only the separate paused-at marker, so status stays Active and the window is unshifted.",
+      snapshot,
+      event: null,
+      function: "get_stream",
+      args: () => ({ stream_id: "1" }),
+      resultScVal: () => scValXdr(stored, StrKey),
+      result: canonicalOf(stored, "Stream"),
+    },
+    {
+      name: "get-stream-resumed",
+      provenance:
+        "The same stored Stream 1 after the resume above: start_time and end_time both shift by the 3 day paused length, so the 10 day window and rate are unchanged.",
+      snapshot,
+      event: null,
+      function: "get_stream",
+      args: () => ({ stream_id: "1" }),
+      resultScVal: () => scValXdr(shifted, StrKey),
+      result: canonicalOf(shifted, "Stream"),
+    },
+  ];
+})();
+scenarios.push(...pauseResumeScenarios);
+
 mkdirSync(vectorsDir, { recursive: true });
 for (const scenario of scenarios) {
   const vector = build(scenario);
