@@ -1,0 +1,30 @@
+{
+  "schema": "streampay-vector/v1",
+  "name": "error-pause-already-paused",
+  "specFingerprint": "401c399bea3b989bd4f4f492e659c72f24905965ac458bfb5d36e7bde58479f5",
+  "provenance": "only_the_sender_pauses_and_double_transitions_are_rejected: a second pause_stream while the paused-at marker is set reverts with InvalidPauseTransition, code from frontend/lib/errors.ts.",
+  "transactionEnvelopeXdr": "AAAAAgAAAADqSmxj4pxSCr71UHsTLsX5lUd2rr6+e5JCHuppFEbSLAABhqAAAAAAAAAAAQAAAAEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAEAAAAAAAAAGAAAAAAAAAABAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAYAAAAMcGF1c2Vfc3RyZWFtAAAAAgAAABIAAAABAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAMAAAAFAAAAAAAAAAEAAAAAAAAAAAAAAAEURtIsAAAAQKVXa0YkWVKh6EqqCv37dv3ydudPS26VPeDg7Q6nPyjppIIlQLmZObkzZHLdJxTTcmNqLBMcURysjYRu5ftNBgU=",
+  "resultXdr": "AAAAAgAAAAAAAABj",
+  "eventsXdr": [],
+  "expected": {
+    "transaction": {
+      "contract": "CAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAMDR4",
+      "function": "pause_stream",
+      "args": {
+        "caller": "CAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAHK3M",
+        "stream_id": "1"
+      },
+      "source": "GDVEU3DD4KOFECV66VIHWEZOYX4ZKR3WV27L464SIIPOU2IUI3JCZA57",
+      "fee": "100000",
+      "sequence": "1",
+      "signatures": 1
+    },
+    "result": {
+      "error": {
+        "name": "InvalidPauseTransition",
+        "code": 99
+      }
+    },
+    "events": []
+  }
+}
