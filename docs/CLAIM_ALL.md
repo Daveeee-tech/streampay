@@ -166,8 +166,11 @@ To uphold the protocol's strict CEI security model, each `withdraw_many` chunk:
 
 ## 6. Frontend Integration
 
-The dashboard provides a dedicated **⚡ Claim all** button in the "Your streams" card:
-- Executes `withdrawAllFromStreams(address, signTransaction)` (`frontend/lib/stellar.ts`).
+The dashboard provides a dedicated **⚡ Claim all** button in the "Your streams" card (`frontend/app/page.tsx`, `frontend/lib/claim-all.ts`, `frontend/components/ClaimAllPanel.tsx`):
+- **Pre-flight summary** before the first signature: stream count, chunk/transaction count, and estimated claimable per asset (formatted with each asset's decimals, never floats). The user confirms knowing a portfolio over 20 streams needs multiple transactions. A single-stream recipient gets no multi-transaction chrome.
+- **Live progress per chunk**: `pending → signing → submitted → confirmed/failed`, with settled/skipped counts and per-stream failures mapped to human-readable reasons from their `StreamError` codes. The retryable subset is identified.
+- **Resume**: completed chunks stand. If a signature is rejected, an RPC error occurs, or the page reloads mid-flow, the plan is restored from `localStorage` (`streampay:<network>:<recipient>:claimAll`) and resumes at the first unconfirmed chunk without re-claiming settled streams. In-flight chunks from a reload become retryable `interrupted` failures.
+- **Wallet safety**: account switch or disconnect halts before the next signature; resuming requires the same recipient address.
 - Pages the recipient index, settles each chunk through the stream-admin
   contract (`NEXT_PUBLIC_STREAM_ADMIN_CONTRACT_ID`), and aggregates
   multi-asset balances, notifying the user with formatted token amounts and

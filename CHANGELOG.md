@@ -10,6 +10,12 @@ interface: they are only ever appended to, never renumbered or reused.
 ## [Unreleased]
 
 ### Added
+- Frontend: multi-transaction claim-all now has a pre-flight summary (stream,
+  chunk and estimated per-asset totals), live per-chunk `pending → signing →
+  submitted → confirmed/failed` progress, per-stream failure reasons with the
+  retryable subset, and persisted resume that never re-submits settled chunks.
+  Wallet disconnect/account switch halts before signing. All strings are in
+  the en/de/es catalogs (#839).
 - Reference K-of-N multisig, `contracts/multisig` (`streampay-multisig`) (#50):
   an ed25519 custom account (`__check_auth`) plus an on-chain
   propose / approve / revoke / execute flow with per-function thresholds (e.g.

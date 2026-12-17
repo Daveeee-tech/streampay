@@ -105,6 +105,67 @@ export const es: Record<MessageKey, string> = {
     "{count, plural, one {# stream fue} other {# streams fueron}} omitido o no era reclamable.",
   "home.claimAllMore":
     "Quedan más streams (desplazamiento de continuación {offset, number}). Selecciona «Reclamar todo» de nuevo para procesar la siguiente página.",
+  "claimAll.button": "⚡ Reclamar todo",
+  "claimAll.buttonRunning": "Reclamando…",
+  "claimAll.buttonRunningChunk": "Reclamando {chunk}/{total}…",
+  "claimAll.planning": "Preparando la reclamación…",
+  "claimAll.preflightTitle": "Confirmar reclamación total",
+  "claimAll.preflightSummary":
+    "{streams, plural, one {# stream} other {# streams}} en {transactions, plural, one {# transacción} other {# transacciones}}.",
+  "claimAll.preflightMulti":
+    "Esto requiere varias transacciones. Cada una necesita una firma de la cartera. Si una falla, las anteriores siguen liquidadas y puedes reanudar desde la fallida.",
+  "claimAll.preflightSingle": "Esto se liquida en una sola transacción.",
+  "claimAll.preflightEstimate": "Importe reclamable estimado: {amounts}",
+  "claimAll.preflightEstimateNone": "Importe reclamable estimado: 0",
+  "claimAll.confirm": "Confirmar reclamación",
+  "claimAll.cancel": "Cancelar",
+  "claimAll.pausedNotice":
+    "Reclamación pausada en la transacción {index}. Las anteriores siguen liquidadas. Reanuda para continuar desde ahí.",
+  "claimAll.progressTitle": "Progreso de la reclamación",
+  "claimAll.chunkLabel": "Transacción {index} de {total}",
+  "claimAll.phase.pending": "Pendiente",
+  "claimAll.phase.signing": "Esperando firma",
+  "claimAll.phase.submitted": "Enviada",
+  "claimAll.phase.confirmed": "Confirmada",
+  "claimAll.phase.failed": "Fallida",
+  "claimAll.totals": "{settled} liquidadas, {skipped} omitidas",
+  "claimAll.completedTitle": "Reclamación completada",
+  "claimAll.completedSummary":
+    "Se reclamaron {amounts} en {settled, plural, one {# stream} other {# streams}}.",
+  "claimAll.completedNone":
+    "No se reclamaron fondos en {skipped, plural, one {# stream} other {# streams}}.",
+  "claimAll.remaining": "Quedan más streams (siguiente desplazamiento {offset}).",
+  "claimAll.skippedTitle": "Streams omitidos",
+  "claimAll.retryableSubset": "Reintentables: {items}",
+  "claimAll.retryableBadge": "Reintentable",
+  "claimAll.permanentBadge": "No reintentable",
+  "claimAll.streamLine": "Stream #{id} — {reason}",
+  "claimAll.resume": "Reanudar desde la transacción {index}",
+  "claimAll.dismiss": "Cerrar",
+  "claimAll.failed.rejected":
+    "La firma fue rechazada. Las transacciones anteriores siguen liquidadas. Reanuda para reintentar desde la transacción {index}.",
+  "claimAll.failed.rpc": "Error de red o RPC: {message}",
+  "claimAll.failed.contract": "Error del contrato: {message}",
+  "claimAll.failed.interrupted":
+    "La reclamación se interrumpió antes de confirmar esta transacción. Reanuda para reintentar la transacción {index}.",
+  "claimAll.failed.unknown": "La reclamación falló: {message}",
+  "claimAll.failed.accountChanged":
+    "La cuenta de la cartera cambió antes de firmar. Vuelve a {address} y reanuda desde la transacción {index}.",
+  "claimAll.failed.disconnected":
+    "La cartera se desconectó antes de firmar. Vuelve a conectar y reanuda desde la transacción {index}.",
+  "claimAll.halted.accountChanged":
+    "La cuenta de la cartera cambió. Vuelve a {address} y reanuda.",
+  "claimAll.halted.disconnected":
+    "La cartera se desconectó. Vuelve a conectar y reanuda.",
+  "claimAll.reason.streamNotFound": "Stream no encontrado",
+  "claimAll.reason.streamNotActive": "El stream no está activo",
+  "claimAll.reason.notAuthorized": "No autorizado para este destinatario",
+  "claimAll.reason.nothingToWithdraw": "Nada que retirar",
+  "claimAll.reason.mathOverflow": "Desbordamiento aritmético del importe",
+  "claimAll.reason.payoutFailed": "Falló el pago del token",
+  "claimAll.reason.contractFrozen": "El contrato está congelado",
+  "claimAll.reason.batchTooLarge": "El lote es demasiado grande",
+  "claimAll.reason.unknown": "Error del contrato #{code}",
   "home.withdrew": "Se retiraron {amount} del stream #{id}.",
   "home.claimed": "Se reclamaron {amount} del stream #{id}.",
   "home.toppedUp": "Stream #{id} recargado con {amount}.",

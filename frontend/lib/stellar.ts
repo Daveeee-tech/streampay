@@ -269,11 +269,19 @@ async function send<T>(
   return result;
 }
 
+interface SendPhaseHooks {
+  /** Called immediately before the wallet adapter is asked to sign. */
+  onSign?: () => void;
+  /** Called once the signed transaction was accepted for submission. */
+  onSubmitted?: (txHash: string) => void;
+}
+
 async function sendWithTx<T>(
   source: string,
   operation: xdr.Operation,
   decode: (v: xdr.ScVal) => T,
-  signer: TxSigner
+  signer: TxSigner,
+  hooks?: SendPhaseHooks
 ): Promise<{ result: T; txHash: string }> {
   const server = new rpc.Server(RPC_URL);
   const account = await server.getAccount(source);
@@ -293,6 +301,7 @@ async function sendWithTx<T>(
   const ready = rpc.assembleTransaction(tx, simulated).build();
 
   // 2. Sign via the injected adapter (Freighter, Albedo, …).
+  hooks?.onSign?.();
   const signedTxXdr = await signer(ready.toXDR(), NETWORK);
   const signed = TransactionBuilder.fromXDR(signedTxXdr, NETWORK);
 
@@ -301,6 +310,7 @@ async function sendWithTx<T>(
   if (sent.status === "ERROR") {
     throw new Error(`Submit failed: ${JSON.stringify(sent.errorResult)}`);
   }
+  hooks?.onSubmitted?.(sent.hash);
 
   for (let i = 0; i < 30; i++) {
     await new Promise((r) => setTimeout(r, 1000));
@@ -564,7 +574,158 @@ export function decodeWithdrawManyEntries(v: xdr.ScVal): WithdrawManyEntry[] {
 }
 
 /** The admin contract settles at most this many streams per `withdraw_many` call. */
-const MAX_WITHDRAW_BATCH = 20;
+export const MAX_WITHDRAW_BATCH = 20;
+
+/** The core index returns at most this many ids per page. */
+export { MAX_PAGE_SIZE };
+
+/** Phase of one claim-all chunk transaction. */
+export type ClaimAllChunkPhase =
+  | "pending"
+  | "signing"
+  | "submitted"
+  | "confirmed"
+  | "failed";
+
+/** Why a claim-all chunk could not be confirmed. */
+export type ClaimAllErrorKind =
+  | "rejected"
+  | "rpc"
+  | "contract"
+  | "accountChanged"
+  | "disconnected"
+  | "interrupted"
+  | "unknown";
+
+export interface ClaimAllChunkErrorInfo {
+  kind: ClaimAllErrorKind;
+  message: string;
+}
+
+/** Progress event emitted for every phase of every `withdraw_many` chunk. */
+export interface ClaimAllChunkProgress {
+  chunkIndex: number;
+  totalChunks: number;
+  streamIds: string[];
+  phase: ClaimAllChunkPhase;
+  entries?: WithdrawManyEntry[];
+  txHash?: string;
+  error?: ClaimAllChunkErrorInfo;
+}
+
+/** Result of paging the recipient's stream ids through the core index. */
+export interface ClaimAllPage {
+  ids: string[];
+  nextOffset: number | null;
+}
+
+/**
+ * Pages the recipient's stream ids through the core `recipient_streams` view.
+ * The index is append-only, so walking offset forward picks up streams created
+ * while the previous page was being read without shifting existing slots.
+ */
+export async function fetchRecipientStreamIds(
+  recipient: string,
+  pageBounds?: { offset: number; limit: number }
+): Promise<ClaimAllPage> {
+  const startOffset = pageBounds?.offset ?? 0;
+  const limit = pageBounds?.limit;
+  const ids: string[] = [];
+  const seen = new Set<string>();
+  let offset = startOffset;
+  let consumed = 0;
+  for (;;) {
+    const remaining = limit === undefined ? MAX_PAGE_SIZE : limit - consumed;
+    if (remaining <= 0) break;
+    const page = await readStreamIdsPage(
+      "recipient_streams",
+      recipient,
+      offset
+    );
+    const take = page.slice(0, remaining);
+    for (const id of take) {
+      if (!seen.has(id)) {
+        seen.add(id);
+        ids.push(id);
+      }
+    }
+    consumed += take.length;
+    offset += take.length;
+    if (page.length < MAX_PAGE_SIZE || take.length === 0) break;
+  }
+  const exhausted = limit === undefined || consumed < limit;
+  return {
+    ids,
+    nextOffset: exhausted ? null : startOffset + consumed,
+  };
+}
+
+/** Classifies a claim-all failure so the UI can show the right recovery path. */
+export function classifyClaimError(err: unknown): ClaimAllChunkErrorInfo {
+  const message = err instanceof Error ? err.message : String(err);
+  if (/reject|denied|declin|cancel|user abort/i.test(message)) {
+    return { kind: "rejected", message };
+  }
+  if (/timed out|timeout|network|fetch|rpc|submit failed|503|502|429|connection/i.test(message)) {
+    return { kind: "rpc", message };
+  }
+  if (/simulation failed|contract rejected|Error\(Contract/i.test(message)) {
+    return { kind: "contract", message };
+  }
+  return { kind: "unknown", message };
+}
+
+/** Thrown when a claim-all chunk fails; the chunks before it still stand. */
+export class ClaimAllChunkError extends Error {
+  readonly chunkIndex: number;
+  readonly kind: ClaimAllErrorKind;
+  readonly retryable = true;
+
+  constructor(
+    chunkIndex: number,
+    kind: ClaimAllErrorKind,
+    message: string,
+    options?: { cause?: unknown }
+  ) {
+    super(message, options);
+    this.name = "ClaimAllChunkError";
+    this.chunkIndex = chunkIndex;
+    this.kind = kind;
+  }
+}
+
+export interface ClaimAllRunOptions {
+  /** Called for every chunk phase transition. */
+  onProgress?: (event: ClaimAllChunkProgress) => void;
+  /** Chunk indexes already confirmed in an earlier attempt (never resubmitted). */
+  completedChunks?: number[];
+  /** Explicit id list from a persisted plan; skips re-reading the index. */
+  streamIds?: string[];
+  /** Checked before each chunk and before signing; halts on a changed wallet. */
+  accountGuard?: () => "ok" | "disconnected" | "accountChanged";
+}
+
+/** Settles one `withdraw_many` chunk against stream-admin, with phase hooks. */
+export async function settleWithdrawManyChunk(
+  recipient: string,
+  chunk: string[],
+  signer: TxSigner,
+  hooks?: SendPhaseHooks
+): Promise<{ entries: WithdrawManyEntry[]; txHash: string }> {
+  const { result, txHash } = await sendWithTx(
+    recipient,
+    buildWithdrawManyOperation(
+      configuredAdminContractId(),
+      recipient,
+      chunk,
+      false
+    ),
+    decodeWithdrawManyEntries,
+    signer,
+    hooks
+  );
+  return { entries: result, txHash };
+}
 
 /**
  * Claims all accrued funds across all streams for a recipient.
@@ -588,26 +749,18 @@ const MAX_WITHDRAW_BATCH = 20;
 export async function withdrawAllFromStreams(
   recipient: string,
   signer: TxSigner,
-  pageBounds?: { offset: number; limit: number }
+  pageBounds?: { offset: number; limit: number },
+  options?: ClaimAllRunOptions
 ): Promise<WithdrawAllResult> {
-  const startOffset = pageBounds?.offset ?? 0;
-  const limit = pageBounds?.limit;
-  const ids: string[] = [];
-  let offset = startOffset;
-  for (;;) {
-    const remaining = limit === undefined ? MAX_PAGE_SIZE : limit - ids.length;
-    if (remaining <= 0) break;
-    const page = await readStreamIdsPage(
-      "recipient_streams",
-      recipient,
-      offset
-    );
-    const take = page.slice(0, remaining);
-    ids.push(...take);
-    offset += take.length;
-    if (page.length < MAX_PAGE_SIZE) break;
+  let nextOffset: number | null = null;
+  let ids: string[];
+  if (options?.streamIds) {
+    ids = options.streamIds;
+  } else {
+    const page = await fetchRecipientStreamIds(recipient, pageBounds);
+    ids = page.ids;
+    nextOffset = page.nextOffset;
   }
-  const exhausted = limit === undefined || ids.length < limit;
 
   // Each stream's token, for per-asset aggregation of the settled amounts.
   // A stream that fails to read (archived, RPC hiccup) still settles — its
@@ -622,22 +775,85 @@ export async function withdrawAllFromStreams(
     )
   );
 
+  const chunks: string[][] = [];
+  for (let i = 0; i < ids.length; i += MAX_WITHDRAW_BATCH) {
+    chunks.push(ids.slice(i, i + MAX_WITHDRAW_BATCH));
+  }
+  const completed = new Set(options?.completedChunks ?? []);
+  const totalChunks = chunks.length;
+  chunks.forEach((streamIds, chunkIndex) => {
+    if (!completed.has(chunkIndex)) {
+      options?.onProgress?.({
+        chunkIndex,
+        totalChunks,
+        streamIds,
+        phase: "pending",
+      });
+    }
+  });
+
   const transfersByToken = new Map<string, bigint>();
   const successfulStreamIds: string[] = [];
   const failedStreams: ClaimFailure[] = [];
-  for (let i = 0; i < ids.length; i += MAX_WITHDRAW_BATCH) {
-    const chunk = ids.slice(i, i + MAX_WITHDRAW_BATCH);
-    const entries = await send(
-      recipient,
-      buildWithdrawManyOperation(
-        configuredAdminContractId(),
-        recipient,
-        chunk,
-        false
-      ),
-      (v) => decodeWithdrawManyEntries(v),
-      signer
-    );
+  for (let i = 0; i < chunks.length; i++) {
+    if (completed.has(i)) continue;
+    const chunk = chunks[i];
+    const guard = options?.accountGuard?.() ?? "ok";
+    if (guard !== "ok") {
+      const message =
+        guard === "disconnected"
+          ? "Wallet disconnected before signing"
+          : "Wallet account changed before signing";
+      options?.onProgress?.({
+        chunkIndex: i,
+        totalChunks,
+        streamIds: chunk,
+        phase: "failed",
+        error: { kind: guard, message },
+      });
+      throw new ClaimAllChunkError(i, guard, message);
+    }
+    options?.onProgress?.({
+      chunkIndex: i,
+      totalChunks,
+      streamIds: chunk,
+      phase: "signing",
+    });
+    let entries: WithdrawManyEntry[];
+    let txHash: string;
+    try {
+      const settled = await settleWithdrawManyChunk(recipient, chunk, signer, {
+        onSubmitted: (hash) => {
+          options?.onProgress?.({
+            chunkIndex: i,
+            totalChunks,
+            streamIds: chunk,
+            phase: "submitted",
+            txHash: hash,
+          });
+        },
+      });
+      entries = settled.entries;
+      txHash = settled.txHash;
+    } catch (err) {
+      const info = classifyClaimError(err);
+      options?.onProgress?.({
+        chunkIndex: i,
+        totalChunks,
+        streamIds: chunk,
+        phase: "failed",
+        error: info,
+      });
+      throw new ClaimAllChunkError(i, info.kind, info.message, { cause: err });
+    }
+    options?.onProgress?.({
+      chunkIndex: i,
+      totalChunks,
+      streamIds: chunk,
+      phase: "confirmed",
+      entries,
+      txHash,
+    });
     for (const entry of entries) {
       if (entry.code === 0) {
         successfulStreamIds.push(entry.streamId);
@@ -664,7 +880,7 @@ export async function withdrawAllFromStreams(
     })),
     successfulStreamIds,
     failedStreams,
-    nextOffset: exhausted ? null : startOffset + ids.length,
+    nextOffset,
   };
 }
 

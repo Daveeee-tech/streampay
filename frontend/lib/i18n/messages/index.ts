@@ -51,6 +51,27 @@ export interface MessageParams {
   "home.claimAllSuccess": { amounts: string; count: number };
   "home.claimAllSkipped": { count: number };
   "home.claimAllMore": { offset: number };
+  "claimAll.buttonRunningChunk": { chunk: number; total: number };
+  "claimAll.preflightSummary": { streams: number; transactions: number };
+  "claimAll.preflightEstimate": { amounts: string };
+  "claimAll.chunkLabel": { index: number; total: number };
+  "claimAll.totals": { settled: number; skipped: number };
+  "claimAll.completedSummary": { amounts: string; settled: number };
+  "claimAll.completedNone": { skipped: number };
+  "claimAll.remaining": { offset: number };
+  "claimAll.retryableSubset": { items: string };
+  "claimAll.streamLine": { id: StreamId; reason: string };
+  "claimAll.resume": { index: number };
+  "claimAll.pausedNotice": { index: number };
+  "claimAll.failed.rejected": { index: number };
+  "claimAll.failed.rpc": { message: string };
+  "claimAll.failed.contract": { message: string };
+  "claimAll.failed.interrupted": { index: number };
+  "claimAll.failed.unknown": { message: string };
+  "claimAll.failed.accountChanged": { address: string; index: number };
+  "claimAll.failed.disconnected": { index: number };
+  "claimAll.halted.accountChanged": { address: string };
+  "claimAll.reason.unknown": { code: number };
   "home.withdrew": { amount: string; id: StreamId };
   "home.claimed": { amount: string; id: StreamId };
   "home.toppedUp": { amount: string; id: StreamId };
@@ -136,6 +157,27 @@ export const MESSAGE_SAMPLES: { [K in keyof MessageParams]: MessageParams[K] } =
   "home.claimAllSuccess": { amounts: "1,5 XLM", count: 2 },
   "home.claimAllSkipped": { count: 1 },
   "home.claimAllMore": { offset: 20 },
+  "claimAll.buttonRunningChunk": { chunk: 2, total: 3 },
+  "claimAll.preflightSummary": { streams: 55, transactions: 3 },
+  "claimAll.preflightEstimate": { amounts: "1,5 XLM" },
+  "claimAll.chunkLabel": { index: 2, total: 3 },
+  "claimAll.totals": { settled: 2, skipped: 1 },
+  "claimAll.completedSummary": { amounts: "1,5 XLM", settled: 2 },
+  "claimAll.completedNone": { skipped: 2 },
+  "claimAll.remaining": { offset: 50 },
+  "claimAll.retryableSubset": { items: "#7, #8" },
+  "claimAll.streamLine": { id: 42, reason: "Nothing to withdraw" },
+  "claimAll.resume": { index: 2 },
+  "claimAll.pausedNotice": { index: 2 },
+  "claimAll.failed.rejected": { index: 2 },
+  "claimAll.failed.rpc": { message: "Timed out" },
+  "claimAll.failed.contract": { message: "ContractFrozen" },
+  "claimAll.failed.interrupted": { index: 2 },
+  "claimAll.failed.unknown": { message: "Unexpected" },
+  "claimAll.failed.accountChanged": { address: "GABC1234", index: 2 },
+  "claimAll.failed.disconnected": { index: 2 },
+  "claimAll.halted.accountChanged": { address: "GABC1234" },
+  "claimAll.reason.unknown": { code: 99 },
   "home.withdrew": { amount: "1,5", id: 42 },
   "home.claimed": { amount: "1,5", id: 42 },
   "home.toppedUp": { amount: "1,5", id: 42 },

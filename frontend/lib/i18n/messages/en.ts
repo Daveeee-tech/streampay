@@ -107,6 +107,67 @@ export const en = {
     "{count, plural, one {# stream was} other {# streams were}} skipped or non-claimable.",
   "home.claimAllMore":
     "More streams remain (continuation offset {offset, number}). Select “Claim all” again to process the next page.",
+  "claimAll.button": "⚡ Claim all",
+  "claimAll.buttonRunning": "Claiming…",
+  "claimAll.buttonRunningChunk": "Claiming {chunk}/{total}…",
+  "claimAll.planning": "Preparing claim…",
+  "claimAll.preflightTitle": "Confirm claim all",
+  "claimAll.preflightSummary":
+    "{streams, plural, one {# stream} other {# streams}} in {transactions, plural, one {# transaction} other {# transactions}}.",
+  "claimAll.preflightMulti":
+    "This needs multiple transactions. Each one needs a wallet signature. If one fails, transactions before it stay settled and you can resume from the failed one.",
+  "claimAll.preflightSingle": "This settles in one transaction.",
+  "claimAll.preflightEstimate": "Estimated claimable: {amounts}",
+  "claimAll.preflightEstimateNone": "Estimated claimable: 0",
+  "claimAll.confirm": "Confirm claim",
+  "claimAll.cancel": "Cancel",
+  "claimAll.pausedNotice":
+    "Claim paused at transaction {index}. Earlier transactions stay settled. Resume to continue from there.",
+  "claimAll.progressTitle": "Claim progress",
+  "claimAll.chunkLabel": "Transaction {index} of {total}",
+  "claimAll.phase.pending": "Pending",
+  "claimAll.phase.signing": "Waiting for signature",
+  "claimAll.phase.submitted": "Submitted",
+  "claimAll.phase.confirmed": "Confirmed",
+  "claimAll.phase.failed": "Failed",
+  "claimAll.totals": "{settled} settled, {skipped} skipped",
+  "claimAll.completedTitle": "Claim complete",
+  "claimAll.completedSummary":
+    "Claimed {amounts} across {settled, plural, one {# stream} other {# streams}}.",
+  "claimAll.completedNone":
+    "No funds were claimed across {skipped, plural, one {# stream} other {# streams}}.",
+  "claimAll.remaining": "More streams remain (next offset {offset}).",
+  "claimAll.skippedTitle": "Skipped streams",
+  "claimAll.retryableSubset": "Retryable: {items}",
+  "claimAll.retryableBadge": "Retryable",
+  "claimAll.permanentBadge": "Not retryable",
+  "claimAll.streamLine": "Stream #{id}: {reason}",
+  "claimAll.resume": "Resume from transaction {index}",
+  "claimAll.dismiss": "Dismiss",
+  "claimAll.failed.rejected":
+    "The signature was rejected. Earlier transactions stay settled. Resume to retry from transaction {index}.",
+  "claimAll.failed.rpc": "Network or RPC error: {message}",
+  "claimAll.failed.contract": "Contract error: {message}",
+  "claimAll.failed.interrupted":
+    "The claim was interrupted before this transaction was confirmed. Resume to retry transaction {index}.",
+  "claimAll.failed.unknown": "Claim failed: {message}",
+  "claimAll.failed.accountChanged":
+    "The wallet account changed before signing. Switch back to {address} and resume from transaction {index}.",
+  "claimAll.failed.disconnected":
+    "The wallet disconnected before signing. Reconnect and resume from transaction {index}.",
+  "claimAll.halted.accountChanged":
+    "The wallet account changed. Switch back to {address} and resume.",
+  "claimAll.halted.disconnected":
+    "The wallet disconnected. Reconnect and resume.",
+  "claimAll.reason.streamNotFound": "Stream not found",
+  "claimAll.reason.streamNotActive": "Stream is not active",
+  "claimAll.reason.notAuthorized": "Not authorized for this recipient",
+  "claimAll.reason.nothingToWithdraw": "Nothing to withdraw",
+  "claimAll.reason.mathOverflow": "Amount arithmetic overflow",
+  "claimAll.reason.payoutFailed": "Token payout failed",
+  "claimAll.reason.contractFrozen": "Contract is frozen",
+  "claimAll.reason.batchTooLarge": "Batch is too large",
+  "claimAll.reason.unknown": "Contract error #{code}",
   "home.withdrew": "Withdrew {amount} from stream #{id}.",
   "home.claimed": "Claimed {amount} from stream #{id}.",
   "home.toppedUp": "Topped up stream #{id} by {amount}.",

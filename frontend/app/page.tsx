@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import {
   createStream,
@@ -8,7 +8,6 @@ import {
   withdrawFromStream,
   withdrawMaxFromStream,
   claimStreamsWithReceipt,
-  withdrawAllFromStreams,
   topUpStream,
   cancelStream,
   readStream,
@@ -17,8 +16,19 @@ import {
   describeError,
   type StreamView,
 } from "@/lib/stellar";
+import {
+  clearClaimAllState,
+  loadClaimAllState,
+  planClaimAll,
+  runClaimAll,
+  saveClaimAllState,
+  summarizeClaimAll,
+  type ClaimAllState,
+} from "@/lib/claim-all";
+import ClaimAllPanel, {
+  type ClaimAllAssetLabel,
+} from "@/components/ClaimAllPanel";
 import { BATCH_CLAIM_ENABLED } from "@/lib/withdrawal";
-import { formatAmount } from "@/lib/format";
 import { loadStreamIds, saveStreamId } from "@/lib/storage";
 import { useStreamEvents, toStreamView } from "@/lib/useStreamEvents";
 import {
@@ -42,7 +52,16 @@ export default function Home() {
   const [streams, setStreams] = useState<StreamView[]>([]);
   const [lookupId, setLookupId] = useState("");
   const [lookupLoading, setLookupLoading] = useState(false);
-  const [claimAllLoading, setClaimAllLoading] = useState(false);
+  const [claimState, setClaimState] = useState<ClaimAllState | null>(null);
+  const [claimPlanning, setClaimPlanning] = useState(false);
+  const [claimRunning, setClaimRunning] = useState(false);
+  const [claimAssetLabels, setClaimAssetLabels] = useState<
+    Record<string, ClaimAllAssetLabel>
+  >({});
+  const addressRef = useRef(address);
+  useEffect(() => {
+    addressRef.current = address;
+  }, [address]);
 
   useStreamStatusAnnouncements(streams);
 
@@ -67,11 +86,40 @@ export default function Home() {
     }
   }
 
+  async function ensureAssetLabels(tokens: string[]) {
+    const unique = [...new Set(tokens)].filter(Boolean);
+    const missing = unique.filter((token) => !claimAssetLabels[token]);
+    if (missing.length === 0) return;
+    const entries = await Promise.all(
+      missing.map(async (token) => {
+        const meta = await fetchAssetMeta(token).catch(() => null);
+        return [token, meta] as const;
+      })
+    );
+    setClaimAssetLabels((prev) => {
+      const next = { ...prev };
+      for (const [token, meta] of entries) {
+        if (meta) next[token] = meta;
+      }
+      return next;
+    });
+  }
+
   // Fire rehydration once address becomes known.
   const [lastAddress, setLastAddress] = useState<string | null>(null);
   if (address && address !== lastAddress) {
     setLastAddress(address);
     void onConnected(address);
+    if (!claimRunning) {
+      const saved = loadClaimAllState(address);
+      setClaimState(saved);
+      if (saved) {
+        void ensureAssetLabels([
+          ...Object.values(saved.tokens),
+          ...saved.estimate.map((entry) => entry.token),
+        ]);
+      }
+    }
   }
 
   async function refresh(id: string) {
@@ -110,48 +158,89 @@ export default function Home() {
   }
 
   async function handleClaimAll() {
-    if (!address) return;
-    setClaimAllLoading(true);
+    if (!address || claimPlanning || claimRunning) return;
+    setClaimPlanning(true);
     try {
-      const res = await withdrawAllFromStreams(address, signTransaction);
-      if (res.successfulStreamIds.length === 0) {
-        if (res.failedStreams.length > 0) {
-          toast.info(t("home.noFundsClaimAll", { count: res.failedStreams.length }));
-        } else {
-          toast.info(t("home.noClaimableStreams"));
-        }
-      } else {
-        const transferSummaries = await Promise.all(
-          res.transfers.map(async (transfer) => {
-            try {
-              const meta = await fetchAssetMeta(transfer.token);
-              return `${formatAmount(transfer.amount, meta.decimals)} ${meta.code}`;
-            } catch {
-              return `${transfer.amount} units`;
-            }
-          })
-        );
-        const messages = [
-          t("home.claimAllSuccess", {
-            amounts: transferSummaries.join(", "),
-            count: res.successfulStreamIds.length,
-          }),
-        ];
-        if (res.failedStreams.length > 0) {
-          messages.push(t("home.claimAllSkipped", { count: res.failedStreams.length }));
-        }
-        if (res.nextOffset !== null) {
-          messages.push(t("home.claimAllMore", { offset: res.nextOffset }));
-        }
-        toast.success(messages.join(" "));
-        await Promise.all(
-          res.successfulStreamIds.map((id) => refresh(id).catch(() => null))
-        );
+      const plan = await planClaimAll(address);
+      if (plan.streamIds.length === 0) {
+        toast.info(t("home.noClaimableStreams"));
+        return;
       }
+      await ensureAssetLabels([
+        ...Object.values(plan.tokens),
+        ...plan.estimate.map((entry) => entry.token),
+      ]);
+      setClaimState(plan);
     } catch (e) {
       toast.error(describeError(e));
     } finally {
-      setClaimAllLoading(false);
+      setClaimPlanning(false);
+    }
+  }
+
+  async function executeClaim(start: ClaimAllState) {
+    if (!address || claimRunning) return;
+    setClaimRunning(true);
+    const addressAtStart = start.recipient;
+    try {
+      const result = await runClaimAll(start, {
+        signer: signTransaction,
+        accountGuard: () => {
+          const current = addressRef.current;
+          if (!current) return "disconnected";
+          if (current !== addressAtStart) return "accountChanged";
+          return "ok";
+        },
+        onState: (next) => {
+          setClaimState(next);
+          if (next.status !== "preflight") saveClaimAllState(next);
+        },
+      });
+      if (result.status === "completed") {
+        const summary = summarizeClaimAll(result);
+        const labels = await Promise.all(
+          summary.transfers.map(async (transfer) => {
+            const meta =
+              claimAssetLabels[transfer.token] ??
+              (await fetchAssetMeta(transfer.token).catch(() => null));
+            return `${formatToken(
+              transfer.amount,
+              meta?.decimals ?? 7
+            )} ${meta?.code ?? transfer.token}`;
+          })
+        );
+        if (summary.settledCount > 0) {
+          toast.success(
+            t("claimAll.completedSummary", {
+              amounts: labels.join(", "),
+              settled: summary.settledCount,
+            })
+          );
+        } else if (summary.skippedCount > 0) {
+          toast.info(t("home.noFundsClaimAll", { count: summary.skippedCount }));
+        }
+        clearClaimAllState(result.recipient);
+        await Promise.all(
+          summary.settledStreamIds.map((id) => refresh(id).catch(() => null))
+        );
+      } else {
+        const failed = result.chunks.find((chunk) => chunk.phase === "failed");
+        if (failed?.error?.kind === "accountChanged") {
+          toast.error(
+            t("claimAll.halted.accountChanged", { address: start.recipient })
+          );
+        } else if (failed?.error?.kind === "disconnected") {
+          toast.error(t("claimAll.halted.disconnected"));
+        } else {
+          toast.info(
+            t("claimAll.pausedNotice", {
+              index: (summaryFirstUnconfirmed(result) ?? 0) + 1,
+            })
+          );
+        }
+      }
+    } finally {
+      setClaimRunning(false);
     }
   }
 
@@ -242,6 +331,22 @@ export default function Home() {
       setLookupLoading(false);
     }
   }
+
+  function summaryFirstUnconfirmed(state: ClaimAllState): number | null {
+    const chunk = state.chunks.find((c) => c.phase !== "confirmed");
+    return chunk ? chunk.index : null;
+  }
+
+  const activeClaimChunk =
+    claimState !== null
+      ? Math.max(
+          1,
+          (claimState.chunks.find(
+            (chunk) => chunk.phase === "signing" || chunk.phase === "submitted"
+          )?.index ??
+            (summaryFirstUnconfirmed(claimState) ?? 0)) + 1
+        )
+      : 1;
 
   if (!address) {
     return <LandingPage />;
@@ -451,15 +556,25 @@ export default function Home() {
           <button
             type="button"
             onClick={handleClaimAll}
-            disabled={claimAllLoading}
-            title="Claim all accrued funds across all your streams in one transaction"
+            disabled={claimPlanning || claimRunning}
+            data-testid="claim-all-button"
+            title={t("claimAll.button")}
             style={{
               background: "var(--accent-strong)",
               color: "var(--foreground-on-accent)",
               fontWeight: 600,
             }}
           >
-            {claimAllLoading ? "Claiming all..." : "⚡ Claim all"}
+            {claimRunning
+              ? claimState && claimState.chunks.length > 1
+                ? t("claimAll.buttonRunningChunk", {
+                    chunk: activeClaimChunk,
+                    total: claimState.chunks.length,
+                  })
+                : t("claimAll.buttonRunning")
+              : claimPlanning
+                ? t("claimAll.planning")
+                : t("claimAll.button")}
           </button>
           {lastEventAt && (
             <span className="muted" style={{ fontSize: "12px" }}>
@@ -467,6 +582,22 @@ export default function Home() {
             </span>
           )}
         </div>
+
+        {claimState ? (
+          <ClaimAllPanel
+            state={claimState}
+            assetLabels={claimAssetLabels}
+            running={claimRunning}
+            canResume={Boolean(address) && address === claimState.recipient}
+            onConfirm={() => void executeClaim(claimState)}
+            onCancel={() => setClaimState(null)}
+            onResume={() => void executeClaim(claimState)}
+            onDismiss={() => {
+              clearClaimAllState(claimState.recipient);
+              setClaimState(null);
+            }}
+          />
+        ) : null}
 
         <StreamList
           streams={streams}

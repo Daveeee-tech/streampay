@@ -99,6 +99,67 @@ export const de: Record<MessageKey, string> = {
     "{count, plural, one {# Stream wurde} other {# Streams wurden}} übersprungen oder war nicht abhebbar.",
   "home.claimAllMore":
     "Weitere Streams sind verfügbar (Fortsetzungsoffset {offset, number}). Wähle erneut „Alle abheben“, um die nächste Seite zu verarbeiten.",
+  "claimAll.button": "⚡ Alle abheben",
+  "claimAll.buttonRunning": "Abheben…",
+  "claimAll.buttonRunningChunk": "Abheben {chunk}/{total}…",
+  "claimAll.planning": "Abhebung wird vorbereitet…",
+  "claimAll.preflightTitle": "Alle abheben bestätigen",
+  "claimAll.preflightSummary":
+    "{streams, plural, one {# Stream} other {# Streams}} in {transactions, plural, one {# Transaktion} other {# Transaktionen}}.",
+  "claimAll.preflightMulti":
+    "Dafür sind mehrere Transaktionen nötig. Jede braucht eine Wallet-Signatur. Schlägt eine fehl, bleiben die früheren Transaktionen abgehoben und du kannst bei der fehlgeschlagenen fortsetzen.",
+  "claimAll.preflightSingle": "Dies wird in einer Transaktion abgewickelt.",
+  "claimAll.preflightEstimate": "Geschätzter abhebbarer Betrag: {amounts}",
+  "claimAll.preflightEstimateNone": "Geschätzter abhebbarer Betrag: 0",
+  "claimAll.confirm": "Abhebung bestätigen",
+  "claimAll.cancel": "Abbrechen",
+  "claimAll.pausedNotice":
+    "Abhebung bei Transaktion {index} pausiert. Frühere Transaktionen bleiben abgehoben. Setze fort, um von dort weiterzumachen.",
+  "claimAll.progressTitle": "Fortschritt der Abhebung",
+  "claimAll.chunkLabel": "Transaktion {index} von {total}",
+  "claimAll.phase.pending": "Ausstehend",
+  "claimAll.phase.signing": "Wartet auf Signatur",
+  "claimAll.phase.submitted": "Übermittelt",
+  "claimAll.phase.confirmed": "Bestätigt",
+  "claimAll.phase.failed": "Fehlgeschlagen",
+  "claimAll.totals": "{settled} abgehoben, {skipped} übersprungen",
+  "claimAll.completedTitle": "Abhebung abgeschlossen",
+  "claimAll.completedSummary":
+    "{amounts} aus {settled, plural, one {# Stream} other {# Streams}} abgehoben.",
+  "claimAll.completedNone":
+    "In {skipped, plural, one {# Stream} other {# Streams}} wurden keine Mittel abgehoben.",
+  "claimAll.remaining": "Weitere Streams sind verfügbar (nächster Offset {offset}).",
+  "claimAll.skippedTitle": "Übersprungene Streams",
+  "claimAll.retryableSubset": "Wiederholbar: {items}",
+  "claimAll.retryableBadge": "Wiederholbar",
+  "claimAll.permanentBadge": "Nicht wiederholbar",
+  "claimAll.streamLine": "Stream #{id} – {reason}",
+  "claimAll.resume": "Ab Transaktion {index} fortsetzen",
+  "claimAll.dismiss": "Schließen",
+  "claimAll.failed.rejected":
+    "Die Signatur wurde abgelehnt. Frühere Transaktionen bleiben abgehoben. Setze fort, um ab Transaktion {index} erneut zu versuchen.",
+  "claimAll.failed.rpc": "Netzwerk- oder RPC-Fehler: {message}",
+  "claimAll.failed.contract": "Vertragsfehler: {message}",
+  "claimAll.failed.interrupted":
+    "Die Abhebung wurde unterbrochen, bevor diese Transaktion bestätigt war. Setze fort, um Transaktion {index} erneut zu versuchen.",
+  "claimAll.failed.unknown": "Abhebung fehlgeschlagen: {message}",
+  "claimAll.failed.accountChanged":
+    "Das Wallet-Konto hat sich vor dem Signieren geändert. Wechsle zurück zu {address} und setze ab Transaktion {index} fort.",
+  "claimAll.failed.disconnected":
+    "Die Wallet-Verbindung wurde vor dem Signieren getrennt. Verbinde erneut und setze ab Transaktion {index} fort.",
+  "claimAll.halted.accountChanged":
+    "Das Wallet-Konto hat sich geändert. Wechsle zurück zu {address} und setze fort.",
+  "claimAll.halted.disconnected":
+    "Die Wallet-Verbindung wurde getrennt. Verbinde erneut und setze fort.",
+  "claimAll.reason.streamNotFound": "Stream nicht gefunden",
+  "claimAll.reason.streamNotActive": "Stream ist nicht aktiv",
+  "claimAll.reason.notAuthorized": "Nicht für diesen Empfänger berechtigt",
+  "claimAll.reason.nothingToWithdraw": "Nichts abzuheben",
+  "claimAll.reason.mathOverflow": "Zahlenüberlauf bei der Berechnung",
+  "claimAll.reason.payoutFailed": "Token-Auszahlung fehlgeschlagen",
+  "claimAll.reason.contractFrozen": "Vertrag ist eingefroren",
+  "claimAll.reason.batchTooLarge": "Stapel ist zu groß",
+  "claimAll.reason.unknown": "Vertragsfehler #{code}",
   "home.withdrew": "{amount} aus Stream #{id} abgehoben.",
   "home.claimed": "{amount} aus Stream #{id} beansprucht.",
   "home.toppedUp": "Stream #{id} um {amount} aufgestockt.",
