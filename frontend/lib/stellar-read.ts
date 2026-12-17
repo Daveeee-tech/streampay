@@ -362,3 +362,33 @@ async function simulateReadStrict(
   }
   return simulated.result?.retval ?? null;
 }
+
+
+/** Read a bounded newest-first template history. Missing versions remain explicit gaps. */
+export interface TemplateVersionHistoryEntry {
+  id:number; version:number; token:string; durationSeconds:string; cancelable:boolean;
+  useOracle:boolean; minDeposit:string; maxDeposit:string; createdAt:string;
+}
+export async function readTemplateVersionHistory(templateId:number, limit=25):Promise<{latestVersion:number;entries:TemplateVersionHistoryEntry[];gaps:number[]}> {
+  if(!Number.isInteger(templateId)||templateId<0) throw new RangeError("Invalid template id");
+  const bounded=Math.max(1,Math.min(50,Math.floor(limit)));
+  const latestRet=await simulateReadStrict("get_latest_template_version",[u32(templateId)]);
+  if(!latestRet) return {latestVersion:0,entries:[],gaps:[]};
+  const latestVersion=Number(scValToNative(latestRet));
+  const entries:TemplateVersionHistoryEntry[]=[];
+  const gaps:number[]=[];
+  const first=Math.max(1,latestVersion-bounded+1);
+  for(let version=latestVersion;version>=first;version--){
+    try {
+      const retval=await simulateReadStrict("get_template",[u32(templateId),u32(version)]);
+      if(!retval){gaps.push(version);continue;}
+      const raw=scValToNative(retval) as Record<string,unknown>|null;
+      if(!raw){gaps.push(version);continue;}
+      entries.push({id:Number(raw.id),version:Number(raw.version),token:String(raw.token),
+        durationSeconds:String(raw.duration),cancelable:Boolean(raw.cancelable),
+        useOracle:Boolean(raw.use_oracle),minDeposit:String(raw.min_deposit),
+        maxDeposit:String(raw.max_deposit),createdAt:String(raw.created_at)});
+    } catch { gaps.push(version); }
+  }
+  return {latestVersion,entries,gaps};
+}
