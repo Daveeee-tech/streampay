@@ -13,7 +13,9 @@ if it misbehaves. Read [`DEPLOY_PIPELINE.md`](./DEPLOY_PIPELINE.md) first.
 Before dispatching a promotion:
 
 - [ ] The release tag exists and its `release.yml` run published
-      `streampay_contract.wasm` **and** `SHA256SUMS`.
+      `streampay_contract.wasm` **and** `stream_admin.wasm` **and** `SHA256SUMS`
+      covering both (from #441 on, StreamPay ships two contracts; a release
+      missing either artifact is incomplete).
 - [ ] The tag is cut from a commit that includes `.github/workflows/promote.yml`
       and `scripts/` (otherwise the pipeline cannot run).
 - [ ] The GitHub Environments `testnet` and `mainnet-canary` exist and have the
@@ -50,13 +52,17 @@ exposed. Treat it as a sign-off, not a rubber stamp.
      have actually read.
    If the schema changed and you did not mean to change the interface, **stop**
    and treat it as a bug.
-3. **Approve the `testnet` environment.** The testnet job then downloads the
-   published Wasm, re-verifies its digest, deploys, runs the canary checks, and
-   records the promotion. Confirm the canary output (`canary: PASS`) and the
-   recorded line before continuing.
+3. **Approve the `testnet` environment.** The testnet job then downloads
+   the published Wasms, re-verifies their digests, deploys **both** contracts
+   (core first, then admin with `--core <core-id> --governor <deployer>`,
+   then `set_admin_contract` on the core — one-shot, so a re-deploy to the
+   same core must use a fresh admin or skip the wiring), runs the canary
+   checks against both (`ADMIN_CONTRACT_ID` set for `canary_check.sh`), and
+   records the promotion. Confirm the canary output (`canary: PASS` and
+   `canary (admin): PASS`) and the recorded line before continuing.
 4. **Approve the `mainnet-canary` environment** (only if `through =
-   mainnet-canary`). The job deploys the published Wasm to mainnet and runs the
-   canary checks.
+   mainnet-canary`). The job deploys the published Wasms to mainnet and runs
+   the canary checks against both.
 5. **Watch the canary.** The canary window is the period between the deploy and
    the decision to keep it. Minimum: one full ledger cycle plus the smoke stream
    check. Recommended: 60 minutes, watching `available` on the smoke stream
@@ -68,13 +74,17 @@ exposed. Treat it as a sign-off, not a rubber stamp.
 ## 3. Canary checks and pass/fail criteria
 
 `scripts/canary_check.sh <env> <contract-id>` runs three checks; **any failure
-is a rollback trigger**.
+is a rollback trigger**. With `ADMIN_CONTRACT_ID` set (required for any
+release from #441 on), it additionally runs the admin schema-continuity and
+liveness checks; a failure there is a rollback trigger too.
 
 | # | Check | Passes when | Why it matters |
 |---|---|---|---|
 | 1 | Schema continuity | The on-chain interface hash equals `deployments/interface/<env>.sha256` | Catches a wrong Wasm or a stale deploy pointer |
 | 2 | Liveness | A read call returns — either data or the typed `StreamNotFound` (#1) error | Proves the contract answers; a transport error is a failure |
 | 3 | Economics | The smoke stream's `available` is ≥ 0 and non-decreasing across two reads | Catches broken accrual or wrong token wiring |
+| A1 | Admin schema continuity | The on-chain admin interface hash equals `deployments/interface/<env>.admin.sha256` | Catches a wrong admin Wasm or a stale admin deploy pointer |
+| A2 | Admin liveness | `governance_is_initialized` returns on the admin contract | Proves the admin contract answers; the admin holds no escrow, so there is no admin economics check |
 
 Additional watch items during the window (not automated):
 

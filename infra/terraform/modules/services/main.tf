@@ -30,6 +30,7 @@ locals {
   chain = {
     network            = var.chain.network
     contract_id        = var.chain.contract_id
+    admin_contract_id  = var.chain.admin_contract_id
     rpc_url            = var.chain.rpc_url != "" ? var.chain.rpc_url : local.net.rpc_url
     horizon_url        = var.chain.horizon_url != "" ? var.chain.horizon_url : local.net.horizon_url
     network_passphrase = var.chain.network_passphrase != "" ? var.chain.network_passphrase : local.net.network_passphrase
@@ -53,6 +54,12 @@ locals {
       DATABASE_PATH    = var.runtime.indexer_database_path
       RPC_MAX_RPS      = tostring(var.runtime.indexer_rpc_max_rps)
     },
+    # The stream-admin contract (#441) emits the governance/policy/sponsor/
+    # schedule/dispute/ownership/rate/lineage/condition/batch-withdraw
+    # events. When set, the indexer subscribes to both contracts; when empty
+    # (pre-split deployments) the variable is omitted and behaviour is
+    # unchanged.
+    local.chain.admin_contract_id != "" ? { ADMIN_CONTRACT_ID = local.chain.admin_contract_id } : {},
     var.runtime.indexer_start_ledger != null ? { START_LEDGER = tostring(var.runtime.indexer_start_ledger) } : {},
     {
       for idx, url in var.runtime.indexer_rpc_fallbacks :

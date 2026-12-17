@@ -12,8 +12,15 @@
 #      does not decrease across two reads (catches broken accrual / a wrong
 #      token wiring).
 #
+# From #441 on, StreamPay ships TWO contracts. Set ADMIN_CONTRACT_ID to run
+# the same schema-continuity + liveness checks against the admin contract
+# (schema baseline: deployments/interface/<env>.admin.sha256; liveness read:
+# `governance_is_initialized`, a pure view — any response proves the host
+# answers). The economics check is core-only: the admin holds no escrow.
+#
 # Usage: scripts/canary_check.sh <env> <contract-id> [--mock]
 # Env: SMOKE_STREAM_ID (optional) — a stream id to read for check 3.
+#      ADMIN_CONTRACT_ID (optional) — admin contract id to canary as well.
 . "$(dirname "$0")/lib.sh"
 
 env_name="${1:?usage: canary_check.sh <env> <contract-id> [--mock]}"
@@ -25,6 +32,10 @@ if [ "$mode" = "--mock" ]; then
   echo "canary[1/3] schema continuity: OK (mocked)"
   echo "canary[2/3] liveness: OK (mocked)"
   echo "canary[3/3] economics: OK (mocked)"
+  if [ -n "${ADMIN_CONTRACT_ID:-}" ]; then
+    echo "canary[admin 1/2] schema continuity: OK (mocked)"
+    echo "canary[admin 2/2] liveness: OK (mocked)"
+  fi
   echo "canary: PASS (mocked)"
   exit 0
 fi
@@ -88,3 +99,37 @@ else
 fi
 
 echo "canary: PASS"
+
+# --- admin contract (from #441; skipped when ADMIN_CONTRACT_ID is unset) ---
+if [ -n "${ADMIN_CONTRACT_ID:-}" ]; then
+  say "Admin canary 1/2 — on-chain admin interface matches the promoted schema"
+  stellar contract info interface --contract-id "$ADMIN_CONTRACT_ID" --network "$network" --output json \
+    > "$tmp/admin-onchain.json" || die "could not read the on-chain admin interface"
+  canonicalize_json "$tmp/admin-onchain.json" "$tmp/admin-onchain.canon.json"
+  admin_onchain_hash="$(sha256sum "$tmp/admin-onchain.canon.json" | awk '{print $1}')"
+  admin_baseline="$REPO_ROOT/deployments/interface/${env_name}.admin.sha256"
+  if [ -f "$admin_baseline" ]; then
+    admin_expected="$(cat "$admin_baseline")"
+    [ "$admin_onchain_hash" = "$admin_expected" ] \
+      || die "on-chain admin interface $admin_onchain_hash != promoted $admin_expected (wrong Wasm deployed?)"
+    echo "canary[admin 1/2] schema continuity: OK ($admin_onchain_hash)"
+  else
+    warn "no promoted admin baseline for '$env_name' — skipping interface comparison"
+    echo "canary[admin 1/2] schema continuity: SKIPPED (no baseline)"
+  fi
+
+  say "Admin canary 2/2 — read call (liveness)"
+  set +e
+  stellar contract invoke --id "$ADMIN_CONTRACT_ID" --network "$network" -- governance_is_initialized \
+    > "$tmp/admin-read.log" 2>&1
+  admin_rc=$?
+  set -e
+  if [ "$admin_rc" -eq 0 ]; then
+    echo "canary[admin 2/2] liveness: OK"
+  else
+    cat "$tmp/admin-read.log" >&2
+    die "admin liveness check failed (rc=$admin_rc)"
+  fi
+
+  echo "canary (admin): PASS"
+fi

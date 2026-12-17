@@ -1,0 +1,263 @@
+{
+  "description": "Shared fixture matrix for template preflight (#793). Each case violates exactly one policy/template rule (or none) and pins the rule id, status, and exact bound. Base proposal: duration 3600s, minDeposit 360000 (rate 100/s), maxDeposit 720000. Base policy: minDeposit 1000, duration 60..86400, rate 10..1000, asset allowed.",
+  "baseProposal": {
+    "token": "CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC",
+    "durationSeconds": "3600",
+    "cancelable": true,
+    "minDeposit": "360000",
+    "maxDeposit": "720000"
+  },
+  "basePolicy": {
+    "minDeposit": "1000",
+    "minDuration": 60,
+    "maxDuration": 86400,
+    "minRate": "10",
+    "maxRate": "1000"
+  },
+  "cases": [
+    {
+      "name": "valid template passes every rule",
+      "proposal": {},
+      "policy": {},
+      "verdict": "pass",
+      "failingRules": []
+    },
+    {
+      "name": "rate exactly at floor passes",
+      "proposal": {
+        "minDeposit": "36000"
+      },
+      "policy": {},
+      "verdict": "pass",
+      "failingRules": []
+    },
+    {
+      "name": "rate exactly at ceiling passes",
+      "proposal": {
+        "minDeposit": "3600000",
+        "maxDeposit": "3600000"
+      },
+      "policy": {},
+      "verdict": "pass",
+      "failingRules": []
+    },
+    {
+      "name": "duration zero",
+      "proposal": {
+        "durationSeconds": "0"
+      },
+      "policy": {},
+      "verdict": "fail",
+      "failingRules": [
+        "duration_positive",
+        "rate_positive",
+        "policy_min_duration",
+        "policy_min_rate"
+      ]
+    },
+    {
+      "name": "duration over protocol max",
+      "proposal": {
+        "durationSeconds": "3155760001",
+        "minDeposit": "315576000100",
+        "maxDeposit": "315576000100"
+      },
+      "policy": {
+        "maxDuration": 0
+      },
+      "verdict": "fail",
+      "failingRules": [
+        "duration_max_protocol"
+      ]
+    },
+    {
+      "name": "min deposit zero",
+      "proposal": {
+        "minDeposit": "0"
+      },
+      "policy": {},
+      "verdict": "fail",
+      "failingRules": [
+        "min_deposit_positive",
+        "rate_positive",
+        "policy_min_deposit",
+        "policy_min_rate"
+      ]
+    },
+    {
+      "name": "max below min",
+      "proposal": {
+        "maxDeposit": "359999"
+      },
+      "policy": {},
+      "verdict": "fail",
+      "failingRules": [
+        "max_deposit_covers_min"
+      ]
+    },
+    {
+      "name": "rate floors to zero",
+      "proposal": {
+        "minDeposit": "3599",
+        "maxDeposit": "3599"
+      },
+      "policy": {
+        "minDeposit": "0",
+        "minRate": "0"
+      },
+      "verdict": "fail",
+      "failingRules": [
+        "rate_positive"
+      ]
+    },
+    {
+      "name": "policy deposit floor",
+      "proposal": {
+        "minDeposit": "999",
+        "maxDeposit": "999",
+        "durationSeconds": "60"
+      },
+      "policy": {
+        "minRate": "0"
+      },
+      "verdict": "fail",
+      "failingRules": [
+        "policy_min_deposit"
+      ]
+    },
+    {
+      "name": "policy duration floor",
+      "proposal": {
+        "durationSeconds": "59",
+        "minDeposit": "5900",
+        "maxDeposit": "5900"
+      },
+      "policy": {},
+      "verdict": "fail",
+      "failingRules": [
+        "policy_min_duration"
+      ]
+    },
+    {
+      "name": "policy duration ceiling",
+      "proposal": {
+        "durationSeconds": "86401",
+        "minDeposit": "8640100",
+        "maxDeposit": "8640100"
+      },
+      "policy": {},
+      "verdict": "fail",
+      "failingRules": [
+        "policy_max_duration"
+      ]
+    },
+    {
+      "name": "policy rate floor",
+      "proposal": {
+        "minDeposit": "35999",
+        "maxDeposit": "35999"
+      },
+      "policy": {},
+      "verdict": "fail",
+      "failingRules": [
+        "policy_min_rate"
+      ]
+    },
+    {
+      "name": "policy rate ceiling",
+      "proposal": {
+        "minDeposit": "3603600",
+        "maxDeposit": "3603600"
+      },
+      "policy": {},
+      "verdict": "fail",
+      "failingRules": [
+        "policy_max_rate"
+      ]
+    },
+    {
+      "name": "asset removed from allowlist",
+      "proposal": {},
+      "policy": {},
+      "assetAllowed": false,
+      "verdict": "fail",
+      "failingRules": [
+        "asset_allowlist"
+      ]
+    },
+    {
+      "name": "instantiation below template min",
+      "proposal": {
+        "instantiationDeposit": "359999"
+      },
+      "policy": {},
+      "verdict": "fail",
+      "failingRules": [
+        "instantiation_within_template"
+      ]
+    },
+    {
+      "name": "policy unavailable is unverified, never pass",
+      "proposal": {},
+      "policyUnavailable": true,
+      "verdict": "unverified",
+      "failingRules": []
+    },
+    {
+      "name": "no policy set onchain passes policy rules",
+      "proposal": {},
+      "policy": null,
+      "verdict": "pass",
+      "failingRules": []
+    }
+  ],
+  "simulation": {
+    "description": "Contract formula fixtures: deposit 360000 over 3600s from t=1000, withdrawn 10000. accrued = floor(360000 * clamp(elapsed,0,3600)/3600).",
+    "startTime": "1000",
+    "withdrawn": "10000",
+    "points": [
+      {
+        "at": "999",
+        "accrued": "0",
+        "withdrawable": "0",
+        "refundableOnCancel": "360000"
+      },
+      {
+        "at": "1000",
+        "accrued": "0",
+        "withdrawable": "0",
+        "refundableOnCancel": "360000"
+      },
+      {
+        "at": "1001",
+        "accrued": "100",
+        "withdrawable": "0",
+        "refundableOnCancel": "359900"
+      },
+      {
+        "at": "1900",
+        "accrued": "90000",
+        "withdrawable": "80000",
+        "refundableOnCancel": "270000"
+      },
+      {
+        "at": "4599",
+        "accrued": "359900",
+        "withdrawable": "349900",
+        "refundableOnCancel": "100"
+      },
+      {
+        "at": "4600",
+        "accrued": "360000",
+        "withdrawable": "350000",
+        "refundableOnCancel": "0"
+      },
+      {
+        "at": "9999",
+        "accrued": "360000",
+        "withdrawable": "350000",
+        "refundableOnCancel": "0"
+      }
+    ]
+  }
+}

@@ -1,12 +1,19 @@
+
 [workspace]
 resolver = "2"
 members = [
     "contracts/streaming-payments",
+    "contracts/stream-types",
+    "contracts/stream-admin",
+    "contracts/stream-nft",
     "contracts/passkey-signer",
+    "contracts/multisig",
     "contracts/vault",
+    "contracts/payout-router",
     "model",
     "tools/streampay-state",
 ]
+
 # The fuzz harness is its own workspace (cargo-fuzz needs nightly-only
 # settings that must not leak into the contract build).
 exclude = [
@@ -19,7 +26,7 @@ edition = "2021"
 license = "Apache-2.0"
 
 [workspace.dependencies]
-soroban-sdk = "29"
+soroban-sdk = "=30.0.0"
 
 [profile.release]
 opt-level = "z"

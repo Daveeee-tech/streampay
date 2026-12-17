@@ -37,7 +37,7 @@ def load_gate():
 
 
 GATE = load_gate()
-TODAY = "2026-11-20"
+TODAY = "2026-12-09"
 
 
 def vex_entry(ident, state="not_affected", *, expires="2027-06-30", package="left-pad",
@@ -601,7 +601,7 @@ class SbomVexGateTests(unittest.TestCase):
         # only appears in a comment, so it could pass while the real list moved.
         ignored = GATE.deny_ignores(ROOT / "deny.toml", gate)
         self.assertEqual(gate.failures, [], "\n".join(gate.failures))
-        self.assertEqual(ignored, ["RUSTSEC-2024-0436", "RUSTSEC-2026-0387"])
+        self.assertEqual(ignored, ["RUSTSEC-2024-0436", "RUSTSEC-2026-0387", "RUSTSEC-2026-0620"])
         for ident in ignored:
             self.assertIn(ident, entries, f"{ident} is ignored in deny.toml but has no VEX entry")
 

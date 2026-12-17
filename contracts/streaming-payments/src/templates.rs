@@ -6,10 +6,10 @@
 
 use soroban_sdk::{contracttype, Address, Env};
 
-use crate::errors::StreamError;
 use crate::events::TemplateApproved;
 use crate::stream::{DataKey, TTL_EXTEND_LEDGERS, TTL_THRESHOLD_LEDGERS};
 use crate::surface::{self, Branch};
+use streampay_types::StreamError;
 
 #[cfg_attr(
     not(target_family = "wasm"),

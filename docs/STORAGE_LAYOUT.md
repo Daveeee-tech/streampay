@@ -47,6 +47,24 @@ means extending `scenario.rs` (report oracle time, propose an ownership transfer
 propose and accept a rate change, pause a stream) and re-running the `#[ignore]`d generator with a
 release-line wasm, which is follow-up work rather than a merge condition.
 
+**The split (#441): two contracts, one golden.** The core contract's storage
+layout is unchanged by the split for stream state: lineage records
+(`record_lineage`), release conditions (`put_condition`) and condition
+attestations all still live in **core** storage, so this golden still pins
+them. What moved to the stream-admin contract is the *orchestration* state —
+governance proposals, the policy admin/handoff/timelock queue, sponsor
+configs, scheduled intents, disputes, ownership/sender-transfer pendings,
+pending rate changes — stored under the admin contract's own `AdminDataKey`.
+That state is **not** covered by this golden: there is no admin
+upgrade-replay golden yet because the admin contract is new in #441 and has
+no shipped baseline wasm to replay from. Its behaviour is covered by the
+admin crate's functional test suite (`contracts/stream-admin/src/*_test.rs`).
+An admin golden becomes possible once the admin contract ships a first
+version; until then, a change to admin storage keys needs the same
+review discipline as a core layout change (wire-form diff in the PR, migration
+story, two reviewers) but has no corpus to regenerate. The replay's removed
+intent/policy assertions are annotated with this at the call site.
+
 ## Layout
 
 ```
@@ -192,6 +210,8 @@ git switch <the released tag or main commit>
 (cd contracts/streaming-payments && stellar contract build)
 cp target/wasm32v1-none/release/streampay_contract.wasm \
    "$REPO/test_fixtures/storage/baseline/streampay-<new version>-baseline.wasm"
+(cd "$REPO/test_fixtures/storage/baseline" && sha256sum "streampay-<new version>-baseline.wasm") \
+   > "$REPO/digests/streampay-<new version>-baseline.sha256"
 ```
 
 Update `baseline_wasm_path()` in `storage_golden/mod.rs` and the file name here.
@@ -200,6 +220,10 @@ The replay asserts the running instance really is the committed artifact
 baseline fails loudly rather than upgrading from the wrong bytes. If the new
 baseline happens to hash equal to the in-development build, the replay prints a
 `NOTE:` and only the data-survival assertions carry signal.
+
+Both the offline CI integrity check (`Storage-layout corpus is intact` in
+`.github/workflows/ci.yml`) and the testnet smoke preflight
+(`scripts/storage_golden_smoke.sh`) verify this SHA-256 digest before running.
 
 `*.wasm` is gitignored repo-wide; `!test_fixtures/**/*.wasm` re-includes the
 fixture deliberately, so this artifact is a tracked file.

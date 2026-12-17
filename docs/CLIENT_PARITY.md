@@ -16,6 +16,13 @@ the frontend and `streampay-cli`. The generated TypeScript client in
 checked against the shared conformance vectors in `sdks/vectors` instead.
 Wiring it into these fixtures belongs with deciding which caller migrates
 onto it.
+
+Error classification parity across the TypeScript, Rust, Python, and React
+SDKs and the CLI is covered separately: every contract code and synthetic
+transport error maps to one category/retryable/hint/machineCode in
+[`ERROR_TAXONOMY.md`](ERROR_TAXONOMY.md) (fixture
+`sdks/spec/error-taxonomy.json`), and each SDK's parity test diffs its
+generated table — contract and synthetic entries — against that fixture.
 The matrix does not drive Freighter signing, submit operations to an RPC server,
 or cover pause, resume, cancel, top-up, authorization failures, and zero-max
 withdrawals. Fixture addresses are valid serialization inputs, not deployed

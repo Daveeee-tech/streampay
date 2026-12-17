@@ -81,8 +81,11 @@ same payout tail, and each emitting a `Withdrawn` event per stream paid:
 - `withdraw_many(recipient, stream_ids, strict)` — up to 20 ids in one
   transaction; a stream that cannot pay is skipped with a numeric code
   instead of reverting the batch, unless `strict` is set.
-- `withdraw_all(recipient, page_bounds)` — walks a page of the recipient's
-  own stream index and aggregates payouts per asset.
+- `withdraw_all(recipient, page_bounds)` — **cut in #441** (it pushed the
+  core wasm over budget). Claim-all is now a client flow: page the
+  recipient's ids through `recipient_streams`, then settle them in
+  `withdraw_many` chunks of at most 20 against the stream-admin contract
+  (see `docs/CLAIM_ALL.md`).
 - `sponsored_withdraw(...)` — the same claim relayed by a third party under
   a [sponsor](#sponsor)'s budget (see [sponsor](#sponsor)).
 

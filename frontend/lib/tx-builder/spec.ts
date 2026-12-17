@@ -28,6 +28,8 @@ export interface SpecFunction {
   returns?: TypeRef;
   error?: string | null;
   mutating?: boolean;
+  /** Owning contract (#441): `"core"` or `"admin"`. Absent on pre-split specs. */
+  contract?: string;
 }
 
 export interface SpecField {
@@ -79,13 +81,38 @@ export const CONTRACT_SPEC = rawSpec as unknown as ContractSpec;
 
 export const SPEC_FUNCTIONS = CONTRACT_SPEC.functions;
 
-const FUNCTIONS = new Map(SPEC_FUNCTIONS.map((entry) => [entry.name, entry]));
+// Since #441 the same name can exist on both contracts (read-only views the
+// admin mirrors so callers need not hop contracts). Uniqueness is per
+// (contract, name); the name-only map below is a fallback for callers that
+// do not know the contract, and is only safe because the shared names are
+// signature-identical on both contracts (asserted in tx-builder.spec.ts).
+const FUNCTIONS = new Map(
+  SPEC_FUNCTIONS.map((entry) => [
+    `${entry.contract ?? "core"}:${entry.name}`,
+    entry,
+  ])
+);
 const STRUCTS = new Map(CONTRACT_SPEC.structs.map((entry) => [entry.name, entry]));
 const ENUMS = new Map(CONTRACT_SPEC.enums.map((entry) => [entry.name, entry]));
 const UNIONS = new Map(CONTRACT_SPEC.unions.map((entry) => [entry.name, entry]));
 
-export function getFunctionSpec(name: string): SpecFunction | undefined {
-  return FUNCTIONS.get(name);
+/**
+ * The spec entry for a function. With `contract` given, the exact
+ * (contract, name) entry is returned. Without it, the unique entry by name
+ * is returned; for a name shared by both contracts the first copy is
+ * returned — safe only because the shared names are signature-identical
+ * (same args, returns, mutating flag) on both contracts.
+ */
+export function getFunctionSpec(
+  name: string,
+  contract?: string
+): SpecFunction | undefined {
+  if (contract !== undefined) {
+    return FUNCTIONS.get(`${contract}:${name}`);
+  }
+  return (
+    FUNCTIONS.get(`core:${name}`) ?? FUNCTIONS.get(`admin:${name}`)
+  );
 }
 
 export function getStructSpec(name: string): SpecStruct | undefined {

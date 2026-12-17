@@ -20,57 +20,20 @@
 //!   Blocking a stream for another week always costs the recipient, and the
 //!   cost escalates with every round.
 
-use soroban_sdk::{contracttype, Address, Env};
+pub use streampay_types::{
+    bond_shares, required_bond, Dispute, DISPUTE_BOND_BPS, DISPUTE_TIMEOUT_SECONDS,
+    MIN_DISPUTE_BOND,
+};
 
-use crate::errors::StreamError;
+use soroban_sdk::{contracttype, Env};
 
-/// How long a dispute freezes the stream before it can expire: 7 days.
-/// Long enough for a responsive sender to act, short enough that a
-/// griefing round blocks the sender for at most one week.
-pub const DISPUTE_TIMEOUT_SECONDS: u64 = 7 * 24 * 60 * 60;
-
-/// Base dispute bond as basis points of the stream deposit: 5%.
-pub const DISPUTE_BOND_BPS: u128 = 500;
-
-/// Floor for any dispute bond, in whole token units. Keeps disputes on
-/// dust-sized streams from being free.
-pub const MIN_DISPUTE_BOND: i128 = 1;
+use streampay_types::StreamError;
 
 /// TTL maintenance, in ledgers (~5 seconds per ledger on Stellar mainnet).
 /// Matches the stream entries: an open dispute is actively worked on, and
 /// the count stays hot alongside it.
 const TTL_THRESHOLD_LEDGERS: u32 = 200_000;
 const TTL_EXTEND_LEDGERS: u32 = 500_000;
-
-#[cfg_attr(
-    not(target_family = "wasm"),
-    doc = " An open dispute on a stream. Stored only while the dispute is live;"
-)]
-#[cfg_attr(
-    not(target_family = "wasm"),
-    doc = " resolution/expiry deletes the entry."
-)]
-#[contracttype]
-#[derive(Clone, Debug, Eq, PartialEq)]
-pub struct Dispute {
-    pub stream_id: u64,
-    #[cfg_attr(
-        not(target_family = "wasm"),
-        doc = " The stream recipient who raised it (always the stream's recipient)."
-    )]
-    pub raised_by: Address,
-    #[cfg_attr(
-        not(target_family = "wasm"),
-        doc = " Bond held by the contract for the duration of the dispute."
-    )]
-    pub bond: i128,
-    pub started_at: u64,
-    #[cfg_attr(
-        not(target_family = "wasm"),
-        doc = " First ledger timestamp at which the dispute can be expired."
-    )]
-    pub expires_at: u64,
-}
 
 #[cfg_attr(
     not(target_family = "wasm"),
@@ -97,44 +60,6 @@ pub enum DisputeKey {
         doc = " resolution/expiry; drives the escalating bond)."
     )]
     Count(u64),
-}
-
-/// Bond required to raise the next dispute on a stream with `deposit` that
-/// has already been disputed `prior_disputes` times.
-///
-/// `bond = max(MIN_DISPUTE_BOND, deposit * 5% * (prior + 1))`. Linear
-/// escalation makes serial griefing progressively more expensive: round n
-/// risks n-times the base bond. Pure and checked — returns
-/// [`StreamError::MathOverflow`] instead of panicking when the product
-/// leaves `u128` (unreachable for realistic deposits: it tolerates any
-/// amount below `u128::MAX / (500 * rounds)`).
-pub fn required_bond(deposit: i128, prior_disputes: u32) -> Result<i128, StreamError> {
-    if deposit <= 0 {
-        return Ok(MIN_DISPUTE_BOND);
-    }
-    let rounds = (prior_disputes as u128) + 1;
-    let scaled = (deposit as u128)
-        .checked_mul(DISPUTE_BOND_BPS)
-        .and_then(|p| p.checked_mul(rounds))
-        .ok_or(StreamError::MathOverflow)?;
-    let bond = (scaled / 10_000).max(MIN_DISPUTE_BOND as u128);
-    // `bond <= deposit * rounds * BPS / 10000 <= deposit * rounds`, and the
-    // checked product above guarantees it fits `u128` — but it may exceed
-    // `i128::MAX` for deposits near the top of `i128`; report as overflow.
-    i128::try_from(bond).map_err(|_| StreamError::MathOverflow)
-}
-
-/// Bond split when a dispute expires without a verdict:
-/// `(sender_share, recipient_share)`.
-///
-/// The sender is compensated for a week of frozen control even though no
-/// bad-faith verdict was reached; refunding the full bond on expiry would
-/// make serial disputes free for a patient griefer. Rounding favors the
-/// sender (odd bonds pay the extra unit there), and the shares always sum
-/// back to `bond`.
-pub fn bond_shares(bond: i128) -> (i128, i128) {
-    let recipient_share = bond / 2;
-    (bond - recipient_share, recipient_share)
 }
 
 /// Loads the open dispute of a stream, or returns

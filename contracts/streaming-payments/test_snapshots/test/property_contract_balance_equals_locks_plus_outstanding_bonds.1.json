@@ -605,7 +605,7 @@
                   "u64": "4"
                 },
                 {
-                  "i128": "21"
+                  "i128": "1000020"
                 }
               ]
             }
@@ -1019,7 +1019,7 @@
                   "u64": "1"
                 },
                 {
-                  "i128": "40"
+                  "i128": "1000039"
                 }
               ]
             }
@@ -1081,7 +1081,7 @@
                   "u64": "1"
                 },
                 {
-                  "i128": "42"
+                  "i128": "1000041"
                 }
               ]
             }
@@ -1520,7 +1520,7 @@
                   "u64": "3"
                 },
                 {
-                  "i128": "54"
+                  "i128": "1000053"
                 }
               ]
             }
@@ -1580,7 +1580,7 @@
                   "u64": "3"
                 },
                 {
-                  "i128": "58"
+                  "i128": "1000057"
                 }
               ]
             }
@@ -2940,6 +2940,158 @@
               "key": {
                 "vec": [
                   {
+                    "symbol": "Record"
+                  },
+                  {
+                    "address": "CAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAHK3M"
+                  }
+                ]
+              },
+              "durability": "persistent",
+              "val": {
+                "map": [
+                  {
+                    "key": {
+                      "symbol": "completed_streams"
+                    },
+                    "val": {
+                      "u32": 0
+                    }
+                  },
+                  {
+                    "key": {
+                      "symbol": "disputes_lost"
+                    },
+                    "val": {
+                      "u32": 1
+                    }
+                  },
+                  {
+                    "key": {
+                      "symbol": "disputes_won"
+                    },
+                    "val": {
+                      "u32": 3
+                    }
+                  },
+                  {
+                    "key": {
+                      "symbol": "last_activity"
+                    },
+                    "val": {
+                      "u64": "1857600"
+                    }
+                  },
+                  {
+                    "key": {
+                      "symbol": "refilled_completions"
+                    },
+                    "val": {
+                      "u32": 0
+                    }
+                  },
+                  {
+                    "key": {
+                      "symbol": "settled_total"
+                    },
+                    "val": {
+                      "i128": "0"
+                    }
+                  }
+                ]
+              }
+            }
+          },
+          "ext": "v0"
+        },
+        "live_until": 500000
+      },
+      {
+        "entry": {
+          "last_modified_ledger_seq": 0,
+          "data": {
+            "contract_data": {
+              "ext": "v0",
+              "contract": "CAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAMDR4",
+              "key": {
+                "vec": [
+                  {
+                    "symbol": "Record"
+                  },
+                  {
+                    "address": "CAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAITA4"
+                  }
+                ]
+              },
+              "durability": "persistent",
+              "val": {
+                "map": [
+                  {
+                    "key": {
+                      "symbol": "completed_streams"
+                    },
+                    "val": {
+                      "u32": 0
+                    }
+                  },
+                  {
+                    "key": {
+                      "symbol": "disputes_lost"
+                    },
+                    "val": {
+                      "u32": 3
+                    }
+                  },
+                  {
+                    "key": {
+                      "symbol": "disputes_won"
+                    },
+                    "val": {
+                      "u32": 1
+                    }
+                  },
+                  {
+                    "key": {
+                      "symbol": "last_activity"
+                    },
+                    "val": {
+                      "u64": "1857600"
+                    }
+                  },
+                  {
+                    "key": {
+                      "symbol": "refilled_completions"
+                    },
+                    "val": {
+                      "u32": 0
+                    }
+                  },
+                  {
+                    "key": {
+                      "symbol": "settled_total"
+                    },
+                    "val": {
+                      "i128": "0"
+                    }
+                  }
+                ]
+              }
+            }
+          },
+          "ext": "v0"
+        },
+        "live_until": 500000
+      },
+      {
+        "entry": {
+          "last_modified_ledger_seq": 0,
+          "data": {
+            "contract_data": {
+              "ext": "v0",
+              "contract": "CAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAMDR4",
+              "key": {
+                "vec": [
+                  {
                     "symbol": "SenderStreams"
                   },
                   {
@@ -3085,7 +3237,7 @@
                             "symbol": "withdrawn"
                           },
                           "val": {
-                            "i128": "82"
+                            "i128": "2000080"
                           }
                         }
                       ]
@@ -3359,7 +3511,7 @@
                             "symbol": "withdrawn"
                           },
                           "val": {
-                            "i128": "112"
+                            "i128": "2000110"
                           }
                         }
                       ]
@@ -3543,6 +3695,21 @@
                       },
                       "val": {
                         "address": "CAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAK3IM"
+                      }
+                    },
+                    {
+                      "key": {
+                        "vec": [
+                          {
+                            "symbol": "StreamRefills"
+                          },
+                          {
+                            "u64": "4"
+                          }
+                        ]
+                      },
+                      "val": {
+                        "bool": true
                       }
                     }
                   ]
@@ -3753,7 +3920,7 @@
                       "symbol": "amount"
                     },
                     "val": {
-                      "i128": "6333329890"
+                      "i128": "6337329886"
                     }
                   },
                   {
@@ -3805,7 +3972,7 @@
                       "symbol": "amount"
                     },
                     "val": {
-                      "i128": "12416674110"
+                      "i128": "12412674114"
                     }
                   },
                   {

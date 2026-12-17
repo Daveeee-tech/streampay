@@ -78,6 +78,13 @@ contracts/streaming-payments/test_snapshots/storage_golden/
 # SDK build artifacts
 sdks/typescript/dist/
 sdks/typescript/*.tgz
+sdks/react/dist/
+sdks/react/storybook-static/
+sdks/react/*.tgz
+sdks/python/build/
+sdks/python/dist/
+sdks/python/*.egg-info/
+sdks/python/src/*.egg-info/
 
 # Campaign output and triage bundles: per-run, versioned on the fuzz-corpus
 # branch instead (see docs/FUZZ_CAMPAIGN.md). fuzz/known/ and
@@ -103,3 +110,8 @@ override.tf.json
 # Rendered bundles and manifest streams: reproducible from the modules, and the
 # bundle manifest hashes files that only exist after install.sh runs.
 infra/terraform/stacks/*/build/
+
+# SDK conformance artifacts and sandbox state
+sdks/conformance/out/
+sdks/conformance/.sandbox-state.json
+sdks/mobile/build/

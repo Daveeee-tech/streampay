@@ -17,10 +17,16 @@
 //! `test::empty_plan_matches_single_window_formula` proves by exhaustive
 //! comparison.
 
+pub use streampay_types::{Stream, StreamStatus};
+
 use soroban_sdk::{contracttype, Address, BytesN, Env, MuxedAddress, Symbol, TryFromVal, Val, Vec};
 
-use crate::errors::StreamError;
 use crate::surface::{self, Branch};
+use streampay_types::StreamError;
+pub use streampay_types::{
+    OwnershipRole, PendingOwnership, PendingRateChange, PendingSenderTransfer, SenderHistory,
+    SenderTransferRecord, OWNERSHIP_PROPOSAL_TTL_SECONDS, RATE_PROPOSAL_TTL_SECONDS,
+};
 
 /// Minimum delay for an upgrade proposal timelock: 24 hours.
 pub const MIN_UPGRADE_DELAY_SECONDS: u64 = 86_400;
@@ -48,11 +54,6 @@ pub const STREAM_RECORD_VERSION_V2: u32 = 2;
 /// bumping this constant (and, if the field is not an `Option`, adding a
 /// migration step in [`migrate_stream_record`]).
 pub const CURRENT_STREAM_RECORD_VERSION: u32 = STREAM_RECORD_VERSION_V2;
-
-/// Maximum supported stream duration: 100 years, including leap days
-/// (36,525 days). Bounds worst-case rate multiplications and rejects
-/// nonsensical windows early.
-pub const MAX_DURATION_SECONDS: u64 = 3_155_760_000;
 
 /// Maximum number of stream ids a single paginated index query may return.
 /// Callers asking for more are clamped down; this bounds per-call footprint
@@ -82,34 +83,6 @@ pub const MAX_BATCH: u32 = 25;
 /// `test.rs::withdraw_many_footprint_harness` and `docs/FOOTPRINT.md` §4.1.
 pub const MAX_WITHDRAW_BATCH: u32 = 20;
 
-/// Lifetime of a pending ownership proposal, in seconds (7 days).
-///
-/// A proposal that is not accepted within this window becomes stale: it can no
-/// longer be accepted (the target must ask the current role holder to propose
-/// again), but the current holder can still cancel it explicitly or replace it
-/// with a fresh proposal. Expiry is enforced against the ledger timestamp, not
-/// storage TTL, so the semantics are identical on every network.
-pub const OWNERSHIP_PROPOSAL_TTL_SECONDS: u64 = 7 * 24 * 60 * 60;
-
-/// Lifetime of a pending rate-change proposal, in seconds (7 days).
-///
-/// Same window and same semantics as [`OWNERSHIP_PROPOSAL_TTL_SECONDS`], and
-/// deliberately a separate constant: the two are independent knobs, and a
-/// negotiation that must be re-priced (a rate is only fair at the moment it is
-/// accepted) can need a different horizon from a name change. Expiry is
-/// enforced against the ledger timestamp, not storage TTL.
-pub const RATE_PROPOSAL_TTL_SECONDS: u64 = 7 * 24 * 60 * 60;
-
-/// Maximum number of rate segments one stream may carry.
-///
-/// Every renegotiation replaces the tail of the schedule with one new window,
-/// so a stream accumulates at most one segment per accepted change. The cap
-/// bounds the size of the stored schedule (and therefore the footprint of every
-/// accrual read, which walks it): 32 segments is under 2 KB of entries, well
-/// inside Soroban's per-entry limits, and far more rate changes than a
-/// human-scale payroll stream will ever hold.
-pub const MAX_RATE_SEGMENTS: u32 = 32;
-
 /// TTL maintenance, in ledgers (~5 seconds per ledger on Stellar mainnet).
 ///
 /// Streams live in persistent storage: entries that go untouched are
@@ -118,66 +91,6 @@ pub const MAX_RATE_SEGMENTS: u32 = 32;
 /// is actually being used never goes cold.
 pub(crate) const TTL_THRESHOLD_LEDGERS: u32 = 200_000; // extend when TTL drops below ~11.5 days
 pub(crate) const TTL_EXTEND_LEDGERS: u32 = 500_000; // extend to ~29 days
-
-#[cfg_attr(
-    not(target_family = "wasm"),
-    doc = " The role being handed over by a two-step ownership transfer."
-)]
-#[contracttype]
-#[derive(Copy, Clone, Debug, Eq, PartialEq)]
-pub enum OwnershipRole {
-    #[cfg_attr(
-        not(target_family = "wasm"),
-        doc = " The payer: may top up and cancel, and receives cancellation refunds."
-    )]
-    Sender,
-    #[cfg_attr(
-        not(target_family = "wasm"),
-        doc = " The claimant: may withdraw accrued funds."
-    )]
-    Recipient,
-}
-
-#[cfg_attr(
-    not(target_family = "wasm"),
-    doc = " A pending two-step ownership proposal for one stream."
-)]
-#[cfg_attr(not(target_family = "wasm"), doc = "")]
-#[cfg_attr(
-    not(target_family = "wasm"),
-    doc = " Proposals live under their own storage key ([`DataKey::PendingOwnership`])"
-)]
-#[cfg_attr(
-    not(target_family = "wasm"),
-    doc = " rather than inside [`Stream`], so accepting or cancelling one leaves the"
-)]
-#[cfg_attr(
-    not(target_family = "wasm"),
-    doc = " stream's accounting fields untouched and the dedicated key can be given its"
-)]
-#[cfg_attr(not(target_family = "wasm"), doc = " own TTL treatment.")]
-#[contracttype]
-#[derive(Clone, Debug, Eq, PartialEq)]
-pub struct PendingOwnership {
-    pub stream_id: u64,
-    #[cfg_attr(
-        not(target_family = "wasm"),
-        doc = " The current role holder that created the proposal (and the only address"
-    )]
-    #[cfg_attr(not(target_family = "wasm"), doc = " allowed to cancel it).")]
-    pub proposed_by: Address,
-    #[cfg_attr(
-        not(target_family = "wasm"),
-        doc = " The address that must accept the role before it takes effect."
-    )]
-    pub new_owner: Address,
-    pub role: OwnershipRole,
-    #[cfg_attr(
-        not(target_family = "wasm"),
-        doc = " Ledger timestamp at or after which the proposal is stale."
-    )]
-    pub expires_at: u64,
-}
 
 #[cfg_attr(not(target_family = "wasm"), doc = " Lifecycle state of a stream.")]
 #[cfg_attr(
@@ -209,233 +122,7 @@ pub struct PendingOwnership {
     not(target_family = "wasm"),
     doc = " (`accept_sender_transfer`), inside the proposal's window."
 )]
-#[cfg_attr(not(target_family = "wasm"), doc = "")]
-#[cfg_attr(
-    not(target_family = "wasm"),
-    doc = " `nonce` is the caller's freshness marker: it is stored with the proposal,"
-)]
-#[cfg_attr(
-    not(target_family = "wasm"),
-    doc = " echoed by every event in its lifecycle, and must be repeated exactly by the"
-)]
-#[cfg_attr(
-    not(target_family = "wasm"),
-    doc = " consenting call. A proposal that was replaced (and so carries a different"
-)]
-#[cfg_attr(
-    not(target_family = "wasm"),
-    doc = " nonce) cannot be executed by accident."
-)]
-#[contracttype]
-#[derive(Clone, Debug, Eq, PartialEq)]
-pub struct PendingSenderTransfer {
-    pub stream_id: u64,
-    #[cfg_attr(
-        not(target_family = "wasm"),
-        doc = " The sender at the time the proposal was made, and the address whose"
-    )]
-    #[cfg_attr(
-        not(target_family = "wasm"),
-        doc = " authorization is required to propose it."
-    )]
-    pub sender_from: Address,
-    #[cfg_attr(
-        not(target_family = "wasm"),
-        doc = " The address that will hold the sender role once the recipient consents."
-    )]
-    pub new_sender: Address,
-    pub nonce: u64,
-    #[cfg_attr(
-        not(target_family = "wasm"),
-        doc = " Ledger timestamp at or after which the proposal is stale."
-    )]
-    pub expires_at: u64,
-    #[cfg_attr(
-        not(target_family = "wasm"),
-        doc = " Whether consenting also moves the refund claim for the existing deposit"
-    )]
-    #[cfg_attr(
-        not(target_family = "wasm"),
-        doc = " (see [`SenderTransferRecord::refund_rights_transferred`]). Fixed at"
-    )]
-    #[cfg_attr(
-        not(target_family = "wasm"),
-        doc = " proposal time so the recipient consents to exactly one meaning."
-    )]
-    pub transfer_refund_rights: bool,
-}
-
-#[cfg_attr(
-    not(target_family = "wasm"),
-    doc = " One executed sender transfer, appended to [`SenderHistory::transfers`]."
-)]
-#[contracttype]
-#[derive(Clone, Debug, Eq, PartialEq)]
-pub struct SenderTransferRecord {
-    pub sender_from: Address,
-    pub sender_to: Address,
-    pub nonce: u64,
-    #[cfg_attr(
-        not(target_family = "wasm"),
-        doc = " Ledger timestamp at which the recipient's consent executed the transfer."
-    )]
-    pub at: u64,
-    #[cfg_attr(
-        not(target_family = "wasm"),
-        doc = " True when the amendment explicitly moved the refund claim for the"
-    )]
-    #[cfg_attr(
-        not(target_family = "wasm"),
-        doc = " existing deposit to `sender_to`. False means the deposit keeps accruing"
-    )]
-    #[cfg_attr(
-        not(target_family = "wasm"),
-        doc = " to the original sender's claim even though the role moved — refund"
-    )]
-    #[cfg_attr(
-        not(target_family = "wasm"),
-        doc = " rights are only ever moved on purpose, never implied by a role change."
-    )]
-    pub refund_rights_transferred: bool,
-}
-
-#[cfg_attr(
-    not(target_family = "wasm"),
-    doc = " Append-only ledger of who held the sender role for one stream."
-)]
-#[cfg_attr(not(target_family = "wasm"), doc = "")]
-#[cfg_attr(
-    not(target_family = "wasm"),
-    doc = " `sender_at_creation` is the first entry of the record kept for a stream, and"
-)]
-#[cfg_attr(
-    not(target_family = "wasm"),
-    doc = " the log is never rewritten: consenting to a transfer appends exactly one"
-)]
-#[cfg_attr(
-    not(target_family = "wasm"),
-    doc = " [`SenderTransferRecord`]. That is what lets an auditor answer \"who funded"
-)]
-#[cfg_attr(
-    not(target_family = "wasm"),
-    doc = " this deposit?\" after several hops, which the mutable `Stream::sender` field"
-)]
-#[cfg_attr(not(target_family = "wasm"), doc = " alone cannot.")]
-#[contracttype]
-#[derive(Clone, Debug, Eq, PartialEq)]
-pub struct SenderHistory {
-    pub stream_id: u64,
-    pub sender_at_creation: Address,
-    pub transfers: Vec<SenderTransferRecord>,
-}
-
-#[cfg_attr(not(target_family = "wasm"), doc = " Lifecycle state of a stream.")]
-#[contracttype]
-#[derive(Copy, Clone, Debug, Eq, PartialEq)]
-pub enum StreamStatus {
-    #[cfg_attr(
-        not(target_family = "wasm"),
-        doc = " Running; funds accrue and can be withdrawn or topped up."
-    )]
-    Active,
-    #[cfg_attr(
-        not(target_family = "wasm"),
-        doc = " Cancelled; remaining funds were split at cancellation. Terminal."
-    )]
-    Cancelled,
-    #[cfg_attr(
-        not(target_family = "wasm"),
-        doc = " Fully streamed and fully withdrawn. Terminal."
-    )]
-    Depleted,
-}
-
-#[cfg_attr(
-    not(target_family = "wasm"),
-    doc = " One window of a stream's piecewise rate schedule."
-)]
-#[cfg_attr(not(target_family = "wasm"), doc = "")]
-#[cfg_attr(
-    not(target_family = "wasm"),
-    doc = " A segment reserves `allocation` tokens for the half-open window"
-)]
-#[cfg_attr(
-    not(target_family = "wasm"),
-    doc = " `[start_time, end_time)` and accrues them pro rata over `basis_seconds`:"
-)]
-#[cfg_attr(not(target_family = "wasm"), doc = "")]
-#[cfg_attr(not(target_family = "wasm"), doc = " ```text")]
-#[cfg_attr(
-    not(target_family = "wasm"),
-    doc = " floor(allocation * elapsed_within_window / basis_seconds)"
-)]
-#[cfg_attr(not(target_family = "wasm"), doc = " ```")]
-#[cfg_attr(not(target_family = "wasm"), doc = "")]
-#[cfg_attr(
-    not(target_family = "wasm"),
-    doc = " `basis_seconds` is normally the window's own length, which makes the term"
-)]
-#[cfg_attr(
-    not(target_family = "wasm"),
-    doc = " exact (no rounding at all) whenever `allocation` is a whole multiple of it —"
-)]
-#[cfg_attr(
-    not(target_family = "wasm"),
-    doc = " the shape every renegotiated segment has, because it is priced as"
-)]
-#[cfg_attr(
-    not(target_family = "wasm"),
-    doc = " `amount_per_second * window_length`. It is the *original* stream duration for"
-)]
-#[cfg_attr(
-    not(target_family = "wasm"),
-    doc = " the first segment of a renegotiated stream, whose `allocation` is the deposit"
-)]
-#[cfg_attr(
-    not(target_family = "wasm"),
-    doc = " the schedule started from: keeping that pair untouched is what makes an"
-)]
-#[cfg_attr(
-    not(target_family = "wasm"),
-    doc = " accepted change unable to re-price the past."
-)]
-#[cfg_attr(not(target_family = "wasm"), doc = "")]
-#[cfg_attr(
-    not(target_family = "wasm"),
-    doc = " Because each window is a sub-interval of the stream, the elapsed part of it"
-)]
-#[cfg_attr(
-    not(target_family = "wasm"),
-    doc = " is never longer than `basis_seconds`, which is the condition"
-)]
-#[cfg_attr(
-    not(target_family = "wasm"),
-    doc = " [`validate_capacity`] needs to guarantee the product cannot overflow."
-)]
-#[contracttype]
-#[derive(Clone, Debug, Eq, PartialEq)]
-pub struct RateSegment {
-    #[cfg_attr(
-        not(target_family = "wasm"),
-        doc = " First timestamp this segment accrues at (inclusive)."
-    )]
-    pub start_time: u64,
-    #[cfg_attr(
-        not(target_family = "wasm"),
-        doc = " Last timestamp this segment accrues at (exclusive)."
-    )]
-    pub end_time: u64,
-    #[cfg_attr(
-        not(target_family = "wasm"),
-        doc = " Tokens reserved for the window, as of the segment being accepted."
-    )]
-    pub allocation: i128,
-    #[cfg_attr(
-        not(target_family = "wasm"),
-        doc = " Divisor of the pro-rata term; see the struct docs."
-    )]
-    pub basis_seconds: u64,
-}
+pub use streampay_types::{RateSegment, MAX_DURATION_SECONDS, MAX_RATE_SEGMENTS};
 
 #[cfg_attr(
     not(target_family = "wasm"),
@@ -444,11 +131,7 @@ pub struct RateSegment {
 #[cfg_attr(not(target_family = "wasm"), doc = "")]
 #[cfg_attr(
     not(target_family = "wasm"),
-    doc = " Like [`PendingOwnership`], this lives under its own storage key"
-)]
-#[cfg_attr(
-    not(target_family = "wasm"),
-    doc = " ([`DataKey::PendingRateChange`]) rather than inside [`Stream`], and the"
+    doc = " Like [`PendingOwnership`], the rate proposal lives outside [`Stream`], and the"
 )]
 #[cfg_attr(
     not(target_family = "wasm"),
@@ -466,123 +149,6 @@ pub struct RateSegment {
     not(target_family = "wasm"),
     doc = " rate change that is proposed and then cancelled leaves no trace in the"
 )]
-#[cfg_attr(not(target_family = "wasm"), doc = " stream's accounting fields.")]
-#[contracttype]
-#[derive(Clone, Debug, Eq, PartialEq)]
-pub struct PendingRateChange {
-    pub stream_id: u64,
-    #[cfg_attr(
-        not(target_family = "wasm"),
-        doc = " The stream party that created the proposal (and the only address allowed"
-    )]
-    #[cfg_attr(not(target_family = "wasm"), doc = " to cancel it).")]
-    pub proposed_by: Address,
-    #[cfg_attr(
-        not(target_family = "wasm"),
-        doc = " The other party: the address whose acceptance makes the change effective."
-    )]
-    pub counterparty: Address,
-    #[cfg_attr(
-        not(target_family = "wasm"),
-        doc = " The proposed rate, in whole token units per second, for the window that"
-    )]
-    #[cfg_attr(
-        not(target_family = "wasm"),
-        doc = " starts when the proposal is accepted."
-    )]
-    pub amount_per_second: i128,
-    #[cfg_attr(
-        not(target_family = "wasm"),
-        doc = " Ledger timestamp at or after which the proposal is stale. What the"
-    )]
-    #[cfg_attr(
-        not(target_family = "wasm"),
-        doc = " proposal commits to is the *rate*; the funds movement it implies is"
-    )]
-    #[cfg_attr(
-        not(target_family = "wasm"),
-        doc = " computed from the schedule at the moment it is accepted."
-    )]
-    pub expires_at: u64,
-}
-
-#[cfg_attr(not(target_family = "wasm"), doc = " Full state of a payment stream.")]
-#[cfg_attr(not(target_family = "wasm"), doc = "")]
-#[cfg_attr(
-    not(target_family = "wasm"),
-    doc = " Field order and names are the storage wire format: appending a field is a"
-)]
-#[cfg_attr(
-    not(target_family = "wasm"),
-    doc = " schema change that bumps [`CURRENT_STREAM_RECORD_VERSION`], and the field"
-)]
-#[cfg_attr(
-    not(target_family = "wasm"),
-    doc = " must be an `Option` (or defaulted by a migration) so older records keep"
-)]
-#[cfg_attr(not(target_family = "wasm"), doc = " decoding.")]
-#[contracttype]
-#[derive(Clone, Debug, Eq, PartialEq)]
-pub struct Stream {
-    pub id: u64,
-    pub sender: Address,
-    pub recipient: Address,
-    pub token: Address,
-    #[cfg_attr(
-        not(target_family = "wasm"),
-        doc = " Total amount funded into the stream (original deposit + top-ups)."
-    )]
-    pub deposit: i128,
-    #[cfg_attr(
-        not(target_family = "wasm"),
-        doc = " Total amount paid to the recipient so far (withdrawals + cancel payout)."
-    )]
-    pub withdrawn: i128,
-    pub start_time: u64,
-    pub end_time: u64,
-    #[cfg_attr(
-        not(target_family = "wasm"),
-        doc = " If true, the recipient may also cancel and reclaim their accrued balance."
-    )]
-    pub cancelable: bool,
-    pub status: StreamStatus,
-    #[cfg_attr(
-        not(target_family = "wasm"),
-        doc = " If true, settles against external oracle time feed instead of ledger time."
-    )]
-    #[cfg_attr(
-        not(target_family = "wasm"),
-        doc = " Optional because records written before the oracle clock existed carry no"
-    )]
-    #[cfg_attr(
-        not(target_family = "wasm"),
-        doc = " `use_oracle` key at all; the SDK decodes an absent field as `None`, which"
-    )]
-    #[cfg_attr(
-        not(target_family = "wasm"),
-        doc = " means ledger time. Every stream this build writes sets `Some(_)`, so the"
-    )]
-    #[cfg_attr(
-        not(target_family = "wasm"),
-        doc = " on-ledger shape of new records is unchanged."
-    )]
-    pub use_oracle: Option<bool>,
-}
-
-impl Stream {
-    /// Seconds in the stream's full window. Always `>= 1` for a stored stream
-    /// (`create_stream` rejects `end_time <= start_time`).
-    pub fn duration(&self) -> u64 {
-        self.end_time - self.start_time
-    }
-
-    /// The oracle flag as behaviour. `None` is a pre-oracle record and settles
-    /// against ledger time, exactly like `Some(false)`.
-    pub fn uses_oracle(&self) -> bool {
-        self.use_oracle.unwrap_or(false)
-    }
-}
-
 #[cfg_attr(
     not(target_family = "wasm"),
     doc = " Parameters for creating a single stream within a batch creation call."
@@ -667,87 +233,7 @@ pub struct BatchEntry {
     doc = " One settled entry of a `withdraw_many` batch claim."
 )]
 #[cfg_attr(not(target_family = "wasm"), doc = "")]
-#[cfg_attr(
-    not(target_family = "wasm"),
-    doc = " `withdraw_many` answers every requested id (see [`WithdrawEntry`]) and this"
-)]
-#[cfg_attr(
-    not(target_family = "wasm"),
-    doc = " type describes money that actually moved, so it is also what the batch's"
-)]
-#[cfg_attr(
-    not(target_family = "wasm"),
-    doc = " [`crate::BatchWithdrawSummary`] event lists."
-)]
-#[contracttype]
-#[derive(Clone, Debug, Eq, PartialEq)]
-pub struct WithdrawOutcome {
-    pub stream_id: u64,
-    #[cfg_attr(
-        not(target_family = "wasm"),
-        doc = " The whole accrued-but-unwithdrawn balance delivered for this stream."
-    )]
-    #[cfg_attr(
-        not(target_family = "wasm"),
-        doc = " Always positive: an entry that had nothing to pay is an `Err`, not a"
-    )]
-    #[cfg_attr(not(target_family = "wasm"), doc = " zero-amount outcome.")]
-    pub amount: i128,
-}
-
-#[cfg_attr(
-    not(target_family = "wasm"),
-    doc = " The per-entry answer of [`crate::StreamingPayments::withdraw_many`], one per"
-)]
-#[cfg_attr(
-    not(target_family = "wasm"),
-    doc = " requested id and in request order."
-)]
-#[cfg_attr(not(target_family = "wasm"), doc = "")]
-#[cfg_attr(
-    not(target_family = "wasm"),
-    doc = " This is deliberately a struct carrying an amount *or* a code, rather than a"
-)]
-#[cfg_attr(
-    not(target_family = "wasm"),
-    doc = " `Vec<Result<WithdrawOutcome, StreamError>>`. Soroban encodes `Result::Err` as"
-)]
-#[cfg_attr(
-    not(target_family = "wasm"),
-    doc = " an `ScError`, and the off-chain ScVal decoder (`scValToNative` in"
-)]
-#[cfg_attr(
-    not(target_family = "wasm"),
-    doc = " `@stellar/stellar-sdk`) has no conversion for it, so a batch with even one"
-)]
-#[cfg_attr(
-    not(target_family = "wasm"),
-    doc = " skipped entry would arrive as a decode failure instead of a partial result —"
-)]
-#[cfg_attr(
-    not(target_family = "wasm"),
-    doc = " defeating the point of per-entry isolation. A map per entry always decodes,"
-)]
-#[cfg_attr(
-    not(target_family = "wasm"),
-    doc = " and `code` is the same stable discriminant the contract reports on a revert."
-)]
-#[contracttype]
-#[derive(Clone, Debug, Eq, PartialEq)]
-pub struct WithdrawEntry {
-    pub stream_id: u64,
-    #[cfg_attr(
-        not(target_family = "wasm"),
-        doc = " Tokens delivered for this stream; `0` when the entry was skipped."
-    )]
-    pub amount: i128,
-    #[cfg_attr(
-        not(target_family = "wasm"),
-        doc = " `0` once the entry settled, otherwise the [`crate::StreamError`] that"
-    )]
-    #[cfg_attr(not(target_family = "wasm"), doc = " skipped it, as its numeric code.")]
-    pub code: u32,
-}
+pub use streampay_types::{WithdrawEntry, WithdrawOutcome};
 
 #[cfg_attr(
     not(target_family = "wasm"),
@@ -921,6 +407,27 @@ pub enum DataKey {
     Governor,
     #[cfg_attr(
         not(target_family = "wasm"),
+        doc = " Address of the admin (`stream-admin`) contract (instance storage;"
+    )]
+    #[cfg_attr(
+        not(target_family = "wasm"),
+        doc = " set once by `set_admin_contract`). Once set, the direct admin"
+    )]
+    #[cfg_attr(
+        not(target_family = "wasm"),
+        doc = " entry points are closed and admin actions must arrive as executed"
+    )]
+    #[cfg_attr(
+        not(target_family = "wasm"),
+        doc = " proposals through `admin_apply`. Absent on instances deployed"
+    )]
+    #[cfg_attr(
+        not(target_family = "wasm"),
+        doc = " before the split, where the governor still calls directly."
+    )]
+    AdminContract,
+    #[cfg_attr(
+        not(target_family = "wasm"),
         doc = " Pending governor nominee (instance storage; set by"
     )]
     #[cfg_attr(
@@ -987,24 +494,6 @@ pub enum DataKey {
     OracleReport(Address),
     #[cfg_attr(
         not(target_family = "wasm"),
-        doc = " The pending two-step ownership proposal for the given stream, if any."
-    )]
-    #[cfg_attr(
-        not(target_family = "wasm"),
-        doc = " At most one proposal exists per stream at a time."
-    )]
-    PendingOwnership(u64),
-    #[cfg_attr(
-        not(target_family = "wasm"),
-        doc = " The pending two-step rate-change proposal for the given stream, if any."
-    )]
-    #[cfg_attr(
-        not(target_family = "wasm"),
-        doc = " At most one proposal exists per stream at a time."
-    )]
-    PendingRateChange(u64),
-    #[cfg_attr(
-        not(target_family = "wasm"),
         doc = " The stream's piecewise rate schedule, as segments in window order."
     )]
     #[cfg_attr(
@@ -1026,11 +515,6 @@ pub enum DataKey {
     )]
     #[cfg_attr(
         not(target_family = "wasm"),
-        doc = " so the record layout tag of a stream is untouched by role plumbing."
-    )]
-    PendingSenderTransfer(u64),
-    #[cfg_attr(
-        not(target_family = "wasm"),
         doc = " Append-only sender-role transfer log for the given stream. Absent until"
     )]
     #[cfg_attr(
@@ -1039,6 +523,23 @@ pub enum DataKey {
     )]
     #[cfg_attr(not(target_family = "wasm"), doc = " `sender_at_creation` is fixed.")]
     SenderHistory(u64),
+    #[cfg_attr(
+        not(target_family = "wasm"),
+        doc = " Whether an ownership or sender-transfer proposal is pending for the"
+    )]
+    #[cfg_attr(
+        not(target_family = "wasm"),
+        doc = " given stream. Set by the admin contract (which owns the proposals)"
+    )]
+    #[cfg_attr(
+        not(target_family = "wasm"),
+        doc = " so the sweep encumbrance check can still see it without reading"
+    )]
+    #[cfg_attr(
+        not(target_family = "wasm"),
+        doc = " admin storage. Absent means no proposal is pending."
+    )]
+    TransferPending(u64),
     #[cfg_attr(
         not(target_family = "wasm"),
         doc = " The address whose deposit-backed claim receives cancellation refunds for"
@@ -1115,6 +616,29 @@ pub enum DataKey {
         doc = " Reentrancy lock flag for stream id during hook callback (temporary/persistent storage)."
     )]
     StreamReentrancyLock(u64),
+    #[cfg_attr(
+        not(target_family = "wasm"),
+        doc = " Split/merge lineage of a stream: the ids it came from and went to."
+    )]
+    StreamLineage(u64),
+    #[cfg_attr(
+        not(target_family = "wasm"),
+        doc = " NFT contract linked to a stream at atomic creation (persistent storage);"
+    )]
+    #[cfg_attr(
+        not(target_family = "wasm"),
+        doc = " written only by `create_stream_with_nft` after the mint succeeds."
+    )]
+    StreamNftLink(u64),
+    #[cfg_attr(
+        not(target_family = "wasm"),
+        doc = " Atomic create+mint in-flight lock (temporary storage): set before the"
+    )]
+    #[cfg_attr(
+        not(target_family = "wasm"),
+        doc = " external mint call, cleared after it; blocks reentrant atomic creation."
+    )]
+    AtomicMintLock,
 }
 
 /// Freeze point of stream `id` while it is paused; `None` while it streams.
@@ -1442,6 +966,14 @@ pub fn next_stream_id(env: &Env) -> u64 {
     id
 }
 
+/// The id [`next_stream_id`] would hand out next, without consuming it.
+pub fn peek_stream_id(env: &Env) -> u64 {
+    env.storage()
+        .persistent()
+        .get(&DataKey::NextStreamId)
+        .unwrap_or(1)
+}
+
 /// Reserves a contiguous range of stream ids with one persistent write.
 pub fn reserve_stream_ids(env: &Env, count: u32) -> Result<u64, StreamError> {
     let key = DataKey::NextStreamId;
@@ -1561,109 +1093,40 @@ pub fn index_sender(env: &Env, sender: &Address, id: u64) {
     push_to_index(env, &DataKey::SenderStreams(sender.clone()), id);
 }
 
-/// Drops `id` from a sender's discovery index — the prune half of a sender-role
-/// transfer, so the outgoing sender's listing stops offering a stream they no
-/// longer control while the incoming sender's starts offering it.
-pub fn unindex_sender(env: &Env, sender: &Address, id: u64) {
-    remove_from_index(env, &DataKey::SenderStreams(sender.clone()), id);
-}
-
 /// Appends `id` to the recipient's discovery index. Called on creation and
 /// when an accepted ownership transfer installs a new recipient.
 pub fn index_recipient(env: &Env, recipient: &Address, id: u64) {
     push_to_index(env, &DataKey::RecipientStreams(recipient.clone()), id);
 }
 
-/// Loads the pending ownership proposal for `id`, if one exists, and extends
-/// its storage TTL.
-///
-/// The `Some` check matters: `extend_ttl` on a key that was never written (or
-/// was removed) fails, so we only extend after a successful read.
-pub fn get_pending_ownership(env: &Env, id: u64) -> Option<PendingOwnership> {
-    let key = DataKey::PendingOwnership(id);
-    let storage = env.storage().persistent();
-    let pending: PendingOwnership = storage.get(&key)?;
-    storage.extend_ttl(&key, TTL_THRESHOLD_LEDGERS, TTL_EXTEND_LEDGERS);
-    Some(pending)
+/// Removes `id` from the sender's discovery index. Called when an accepted
+/// sender transfer installs a new sender.
+pub fn unindex_sender(env: &Env, sender: &Address, id: u64) {
+    remove_from_index(env, &DataKey::SenderStreams(sender.clone()), id);
 }
 
-/// Persists a pending ownership proposal and extends its storage TTL.
-pub fn put_pending_ownership(env: &Env, pending: &PendingOwnership) {
-    let key = DataKey::PendingOwnership(pending.stream_id);
-    env.storage().persistent().set(&key, pending);
+/// Whether an ownership or sender-transfer proposal is pending for `id`
+/// (set by the admin contract, which owns the proposals). Used by the sweep
+/// encumbrance check.
+pub fn is_transfer_pending(env: &Env, id: u64) -> bool {
     env.storage()
         .persistent()
-        .extend_ttl(&key, TTL_THRESHOLD_LEDGERS, TTL_EXTEND_LEDGERS);
+        .get::<DataKey, bool>(&DataKey::TransferPending(id))
+        .unwrap_or(false)
 }
 
-/// Removes a pending ownership proposal. No-op if none exists.
-pub fn remove_pending_ownership(env: &Env, id: u64) {
-    env.storage()
-        .persistent()
-        .remove(&DataKey::PendingOwnership(id));
-}
-
-/// Loads the pending rate-change proposal for `id`, if one exists, and extends
-/// its storage TTL.
-///
-/// Same `Some` discipline as [`get_pending_ownership`]: `extend_ttl` on a key
-/// that was never written fails, so it only runs after a successful read.
-pub fn get_pending_rate_change(env: &Env, id: u64) -> Option<PendingRateChange> {
-    let key = DataKey::PendingRateChange(id);
-    let storage = env.storage().persistent();
-    let pending: PendingRateChange = storage.get(&key)?;
-    storage.extend_ttl(&key, TTL_THRESHOLD_LEDGERS, TTL_EXTEND_LEDGERS);
-    Some(pending)
-}
-
-/// Loads the pending sender transfer for `id`, if one exists, and extends its
-/// storage TTL (the same read-then-extend shape as [`get_pending_ownership`]:
-/// extending a key that is absent fails).
-pub fn get_pending_sender_transfer(env: &Env, id: u64) -> Option<PendingSenderTransfer> {
-    #[cfg(test)]
-    crate::cei_trace::record(&std::format!("read persistent PendingSenderTransfer({id})"));
-    let key = DataKey::PendingSenderTransfer(id);
-    let storage = env.storage().persistent();
-    let pending: PendingSenderTransfer = storage.get(&key)?;
-    storage.extend_ttl(&key, TTL_THRESHOLD_LEDGERS, TTL_EXTEND_LEDGERS);
-    Some(pending)
-}
-
-/// Persists a pending rate-change proposal and extends its storage TTL.
-pub fn put_pending_rate_change(env: &Env, pending: &PendingRateChange) {
-    #[cfg(test)]
-    crate::cei_trace::record(&std::format!(
-        "write persistent PendingRateChange({})",
-        pending.stream_id
-    ));
-    let key = DataKey::PendingRateChange(pending.stream_id);
-    env.storage().persistent().set(&key, pending);
-    env.storage()
-        .persistent()
-        .extend_ttl(&key, TTL_THRESHOLD_LEDGERS, TTL_EXTEND_LEDGERS);
-}
-
-/// Persists a pending sender transfer and extends its storage TTL.
-pub fn put_pending_sender_transfer(env: &Env, pending: &PendingSenderTransfer) {
-    #[cfg(test)]
-    crate::cei_trace::record(&std::format!(
-        "write persistent PendingSenderTransfer({})",
-        pending.stream_id
-    ));
-    let key = DataKey::PendingSenderTransfer(pending.stream_id);
-    env.storage().persistent().set(&key, pending);
-    env.storage()
-        .persistent()
-        .extend_ttl(&key, TTL_THRESHOLD_LEDGERS, TTL_EXTEND_LEDGERS);
-}
-
-/// Removes a pending rate-change proposal. No-op if none exists.
-pub fn remove_pending_rate_change(env: &Env, id: u64) {
-    #[cfg(test)]
-    crate::cei_trace::record(&std::format!("remove persistent PendingRateChange({id})"));
-    env.storage()
-        .persistent()
-        .remove(&DataKey::PendingRateChange(id));
+/// Sets/clears the pending-transfer flag for `id` (called by the admin
+/// contract when a proposal is created or resolved).
+pub fn set_transfer_pending(env: &Env, id: u64, pending: bool) {
+    let key = DataKey::TransferPending(id);
+    if pending {
+        env.storage().persistent().set(&key, &true);
+        env.storage()
+            .persistent()
+            .extend_ttl(&key, TTL_THRESHOLD_LEDGERS, TTL_EXTEND_LEDGERS);
+    } else {
+        env.storage().persistent().remove(&key);
+    }
 }
 
 /// Loads a stream's rate schedule; empty when it still accrues at its original
@@ -1705,17 +1168,6 @@ pub fn put_rate_segments(env: &Env, id: u64, segments: &Vec<RateSegment>) {
     env.storage()
         .persistent()
         .extend_ttl(&key, TTL_THRESHOLD_LEDGERS, TTL_EXTEND_LEDGERS);
-}
-
-/// Removes a pending sender transfer. No-op if none exists.
-pub fn remove_pending_sender_transfer(env: &Env, id: u64) {
-    #[cfg(test)]
-    crate::cei_trace::record(&std::format!(
-        "remove persistent PendingSenderTransfer({id})"
-    ));
-    env.storage()
-        .persistent()
-        .remove(&DataKey::PendingSenderTransfer(id));
 }
 
 /// The address whose refund claim the remaining deposit belongs to.
@@ -1975,6 +1427,19 @@ pub fn set_schema_version(env: &Env, version: u32) {
     env.storage()
         .instance()
         .extend_ttl(TTL_THRESHOLD_LEDGERS, TTL_EXTEND_LEDGERS);
+}
+
+/// The admin (`stream-admin`) contract address, if the split has been wired
+/// on this instance via `set_admin_contract`. `None` on instances deployed
+/// before the split, where the governor still calls admin entry points
+/// directly.
+pub fn admin_contract(env: &Env) -> Option<Address> {
+    env.storage().instance().get(&DataKey::AdminContract)
+}
+
+/// Whether the admin contract has been wired on this instance.
+pub fn is_admin_set(env: &Env) -> bool {
+    admin_contract(env).is_some()
 }
 
 /// Checks whether the contract is currently frozen.

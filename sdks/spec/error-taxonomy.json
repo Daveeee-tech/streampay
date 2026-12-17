@@ -1,0 +1,1301 @@
+{
+  "version": 1,
+  "description": "Canonical StreamPay error taxonomy. retryable means safe to retry unchanged (automatic retry); hint is the user action that can change the outcome. Contract errors are never auto-retryable and never network/rate_limit: those categories are reserved for synthetic transport failures. A request timeout before submission is network/retryable; a confirmation timeout after submission (outcome unknown) is unknown/non-retryable - reconcile by transaction hash instead of resubmitting.",
+  "categories": [
+    "validation",
+    "auth",
+    "insufficient_funds",
+    "state_conflict",
+    "rate_limit",
+    "network",
+    "unknown"
+  ],
+  "cliExitCodes": {
+    "validation": 2,
+    "auth": 3,
+    "insufficient_funds": 4,
+    "state_conflict": 5,
+    "rate_limit": 6,
+    "network": 1,
+    "unknown": 1
+  },
+  "contractErrors": [
+    {
+      "code": 1,
+      "name": "StreamNotFound",
+      "machineCode": "contract.stream_not_found",
+      "category": "state_conflict",
+      "retryable": false,
+      "hint": "Verify the stream ID exists in your transaction history or recipient dashboard before calling any stream entrypoint."
+    },
+    {
+      "code": 2,
+      "name": "NotStreamSender",
+      "machineCode": "contract.not_stream_sender",
+      "category": "auth",
+      "retryable": false,
+      "hint": "This role check is retired on-chain. Ensure the caller owns or is authorized on the stream via NotAuthorized (#12) checks."
+    },
+    {
+      "code": 3,
+      "name": "NotStreamRecipient",
+      "machineCode": "contract.not_stream_recipient",
+      "category": "auth",
+      "retryable": false,
+      "hint": "This role check is retired on-chain. Ensure the caller is the registered stream recipient via NotAuthorized (#12) checks."
+    },
+    {
+      "code": 4,
+      "name": "StreamNotCancellable",
+      "machineCode": "contract.stream_not_cancellable",
+      "category": "state_conflict",
+      "retryable": false,
+      "hint": "Check the stream cancelable flag before calling cancel_stream; non-cancelable streams run until their duration ends."
+    },
+    {
+      "code": 5,
+      "name": "StreamNotActive",
+      "machineCode": "contract.stream_not_active",
+      "category": "state_conflict",
+      "retryable": false,
+      "hint": "Query the stream status before mutating it; completed or cancelled streams cannot be withdrawn from, topped up, or cancelled again."
+    },
+    {
+      "code": 6,
+      "name": "StartTimeInPast",
+      "machineCode": "contract.start_time_in_past",
+      "category": "validation",
+      "retryable": false,
+      "hint": "Read the current ledger close time and set start_time at or after that value."
+    },
+    {
+      "code": 7,
+      "name": "InvalidTimeRange",
+      "machineCode": "contract.invalid_time_range",
+      "category": "validation",
+      "retryable": false,
+      "hint": "Ensure end_time is strictly greater than start_time by at least 1 second before calling create_stream."
+    },
+    {
+      "code": 8,
+      "name": "DurationTooLong",
+      "machineCode": "contract.duration_too_long",
+      "category": "validation",
+      "retryable": false,
+      "hint": "Reduce the stream duration to at most MAX_DURATION_SECONDS (10 years)."
+    },
+    {
+      "code": 9,
+      "name": "ZeroAmount",
+      "machineCode": "contract.zero_amount",
+      "category": "validation",
+      "retryable": false,
+      "hint": "Pass a deposit amount greater than zero to create_stream, withdraw, or top_up."
+    },
+    {
+      "code": 10,
+      "name": "AmountExceedsAvailable",
+      "machineCode": "contract.amount_exceeds_available",
+      "category": "insufficient_funds",
+      "retryable": false,
+      "hint": "Query get_stream to read the current accrued amount, then request at most that value or call withdraw_max."
+    },
+    {
+      "code": 11,
+      "name": "MathOverflow",
+      "machineCode": "contract.math_overflow",
+      "category": "validation",
+      "retryable": false,
+      "hint": "Reduce the deposit amount or the stream duration so that deposit * duration fits within u128 arithmetic bounds."
+    },
+    {
+      "code": 12,
+      "name": "NotAuthorized",
+      "machineCode": "contract.not_authorized",
+      "category": "auth",
+      "retryable": false,
+      "hint": "Sign the transaction with the sender, recipient, or designated governor account required for this call."
+    },
+    {
+      "code": 13,
+      "name": "NothingToWithdraw",
+      "machineCode": "contract.nothing_to_withdraw",
+      "category": "insufficient_funds",
+      "retryable": false,
+      "hint": "Wait until the stream has started and funds have accrued, then retry withdraw or withdraw_max after the ledger timestamp advances."
+    },
+    {
+      "code": 14,
+      "name": "FeeRateTooHigh",
+      "machineCode": "contract.fee_rate_too_high",
+      "category": "validation",
+      "retryable": false,
+      "hint": "Set the fee rate to at most MAX_FEE_BPS (1,000 bps = 10%) when calling set_fee_bps."
+    },
+    {
+      "code": 15,
+      "name": "NotGovernor",
+      "machineCode": "contract.not_governor",
+      "category": "auth",
+      "retryable": false,
+      "hint": "Switch to the authorized governor wallet before calling treasury or governance entrypoints."
+    },
+    {
+      "code": 16,
+      "name": "NoPendingGovernor",
+      "machineCode": "contract.no_pending_governor",
+      "category": "state_conflict",
+      "retryable": false,
+      "hint": "Ask the current governor to call nominate_governor with the target address before calling accept_governor."
+    },
+    {
+      "code": 17,
+      "name": "InsufficientTreasuryBalance",
+      "machineCode": "contract.insufficient_treasury_balance",
+      "category": "insufficient_funds",
+      "retryable": false,
+      "hint": "Query the collected fee balance for the token before calling withdraw_treasury; request at most the available amount."
+    },
+    {
+      "code": 49,
+      "name": "SponsorNotFound",
+      "machineCode": "contract.sponsor_not_found",
+      "category": "state_conflict",
+      "retryable": false,
+      "hint": "Ensure the sponsor address is registered before calling sponsored_withdraw. Register via register_sponsor if needed."
+    },
+    {
+      "code": 50,
+      "name": "SponsorInactive",
+      "machineCode": "contract.sponsor_inactive",
+      "category": "state_conflict",
+      "retryable": false,
+      "hint": "Resume the sponsor budget with `set_sponsor_active(sponsor, true)` before relaying, and submit the signed claim before its `deadline`."
+    },
+    {
+      "code": 51,
+      "name": "BeneficiaryNotEnrolled",
+      "machineCode": "contract.beneficiary_not_enrolled",
+      "category": "state_conflict",
+      "retryable": false,
+      "hint": "Enroll the beneficiary's ed25519 consent key with `enroll_beneficiary` before the relay; `sponsored_withdraw` verifies the signed claim against that enrolled key."
+    },
+    {
+      "code": 52,
+      "name": "ClaimExpired",
+      "machineCode": "contract.claim_expired",
+      "category": "state_conflict",
+      "retryable": false,
+      "hint": "Sign and relay the claim before its `deadline`; if the deadline passed, generate a new signed claim with a later deadline."
+    },
+    {
+      "code": 53,
+      "name": "ClaimNonceReplay",
+      "machineCode": "contract.claim_nonce_replay",
+      "category": "state_conflict",
+      "retryable": false,
+      "hint": "Use a nonce that has never been spent for this `(sponsor, beneficiary)` pair; a successful claim consumes the nonce permanently."
+    },
+    {
+      "code": 54,
+      "name": "SponsorBudgetExceeded",
+      "machineCode": "contract.sponsor_budget_exceeded",
+      "category": "insufficient_funds",
+      "retryable": false,
+      "hint": "Wait for the sponsor's budget window to roll over, or have the sponsor raise the per-period cap; the claim must fit the remaining period allowance."
+    },
+    {
+      "code": 55,
+      "name": "BeneficiaryBudgetExceeded",
+      "machineCode": "contract.beneficiary_budget_exceeded",
+      "category": "insufficient_funds",
+      "retryable": false,
+      "hint": "Wait for the sponsor window to roll or reduce the claim; the per-beneficiary cap is enforced separately from the sponsor's overall period cap."
+    },
+    {
+      "code": 18,
+      "name": "IntentNotFound",
+      "machineCode": "contract.intent_not_found",
+      "category": "state_conflict",
+      "retryable": false,
+      "hint": "Verify the scheduled intent ID from your scheduling transaction receipt before calling execute_scheduled or cancel_scheduled."
+    },
+    {
+      "code": 19,
+      "name": "IntentNotPending",
+      "machineCode": "contract.intent_not_pending",
+      "category": "state_conflict",
+      "retryable": false,
+      "hint": "Check the intent status before calling execute_scheduled; already executed, cancelled, or expired intents cannot be re-executed."
+    },
+    {
+      "code": 20,
+      "name": "IntentNotYetExecutable",
+      "machineCode": "contract.intent_not_yet_executable",
+      "category": "state_conflict",
+      "retryable": false,
+      "hint": "Wait until the current ledger timestamp reaches the intent execute_after time before calling execute_scheduled."
+    },
+    {
+      "code": 21,
+      "name": "IntentExpired",
+      "machineCode": "contract.intent_expired",
+      "category": "state_conflict",
+      "retryable": false,
+      "hint": "The intent has expired. Call reclaim_expired to recover deposited funds, then schedule a new intent if needed."
+    },
+    {
+      "code": 22,
+      "name": "IntentNotCancellable",
+      "machineCode": "contract.intent_not_cancellable",
+      "category": "state_conflict",
+      "retryable": false,
+      "hint": "Cancel the scheduled intent before its execute_after timestamp; once the execution window opens, cancellation is no longer allowed."
+    },
+    {
+      "code": 23,
+      "name": "InvalidScheduleParameters",
+      "machineCode": "contract.invalid_schedule_parameters",
+      "category": "validation",
+      "retryable": false,
+      "hint": "Validate occurrence_count > 0, interval > 0, and expires_at > execute_after before calling schedule_stream."
+    },
+    {
+      "code": 24,
+      "name": "IntentParamsMismatch",
+      "machineCode": "contract.intent_params_mismatch",
+      "category": "validation",
+      "retryable": false,
+      "hint": "This is a security invariant failure. Stored intent parameters were tampered with. Report the incident to the protocol security oncall immediately."
+    },
+    {
+      "code": 25,
+      "name": "IntentNotExpired",
+      "machineCode": "contract.intent_not_expired",
+      "category": "state_conflict",
+      "retryable": false,
+      "hint": "Wait until the current ledger timestamp is past the intent expires_at before calling reclaim_expired."
+    },
+    {
+      "code": 26,
+      "name": "DepositTransferFailed",
+      "machineCode": "contract.deposit_transfer_failed",
+      "category": "insufficient_funds",
+      "retryable": false,
+      "hint": "Check the sender token balance and allowance cover deposit_amount + fee before calling create_stream."
+    },
+    {
+      "code": 27,
+      "name": "TopUpTransferFailed",
+      "machineCode": "contract.top_up_transfer_failed",
+      "category": "insufficient_funds",
+      "retryable": false,
+      "hint": "Ensure the caller has sufficient token balance and an active trustline authorization before calling top_up."
+    },
+    {
+      "code": 28,
+      "name": "RecipientPayoutFailed",
+      "machineCode": "contract.recipient_payout_failed",
+      "category": "state_conflict",
+      "retryable": false,
+      "hint": "Verify the recipient address has a valid trustline for the stream asset token and is authorized to receive transfers."
+    },
+    {
+      "code": 29,
+      "name": "SenderRefundFailed",
+      "machineCode": "contract.sender_refund_failed",
+      "category": "state_conflict",
+      "retryable": false,
+      "hint": "Check the sender token account status and trustline before cancelling; the refund transfer must be receivable."
+    },
+    {
+      "code": 30,
+      "name": "TreasuryPayoutFailed",
+      "machineCode": "contract.treasury_payout_failed",
+      "category": "state_conflict",
+      "retryable": false,
+      "hint": "Ensure the destination treasury account has an active trustline for the token and can receive transfers."
+    },
+    {
+      "code": 31,
+      "name": "PolicyAssetNotAllowed",
+      "machineCode": "contract.policy_asset_not_allowed",
+      "category": "state_conflict",
+      "retryable": false,
+      "hint": "Check the governance policy allowlist for the asset token before creating a stream; propose adding the asset via the governor."
+    },
+    {
+      "code": 32,
+      "name": "PolicyTimelockNotElapsed",
+      "machineCode": "contract.policy_timelock_not_elapsed",
+      "category": "state_conflict",
+      "retryable": false,
+      "hint": "Wait until the queued policy change timelock delay has elapsed before calling policy_execute_asset."
+    },
+    {
+      "code": 33,
+      "name": "PolicyNoQueuedChange",
+      "machineCode": "contract.policy_no_queued_change",
+      "category": "state_conflict",
+      "retryable": false,
+      "hint": "Call policy_propose_asset to queue a change before calling policy_execute_asset."
+    },
+    {
+      "code": 34,
+      "name": "PolicyNotInitialized",
+      "machineCode": "contract.policy_not_initialized",
+      "category": "state_conflict",
+      "retryable": false,
+      "hint": "Call policy_init with the initial governor and parameters before using any policy entrypoint."
+    },
+    {
+      "code": 35,
+      "name": "PolicyNoPendingHandoff",
+      "machineCode": "contract.policy_no_pending_handoff",
+      "category": "state_conflict",
+      "retryable": false,
+      "hint": "Ask the current policy admin to call policy_propose_handoff before calling policy_accept_handoff."
+    },
+    {
+      "code": 36,
+      "name": "ContractFrozen",
+      "machineCode": "contract.contract_frozen",
+      "category": "state_conflict",
+      "retryable": false,
+      "hint": "The contract is frozen for maintenance. Wait for the governor to call set_frozen(false) before retrying operations."
+    },
+    {
+      "code": 37,
+      "name": "ContractNotFrozen",
+      "machineCode": "contract.contract_not_frozen",
+      "category": "state_conflict",
+      "retryable": false,
+      "hint": "Call set_frozen(true) before invoking migrate_storage; migration requires the contract to be frozen first."
+    },
+    {
+      "code": 38,
+      "name": "NoPendingUpgrade",
+      "machineCode": "contract.no_pending_upgrade",
+      "category": "state_conflict",
+      "retryable": false,
+      "hint": "Call propose_upgrade before calling execute_upgrade or cancel_upgrade."
+    },
+    {
+      "code": 39,
+      "name": "TimelockNotExpired",
+      "machineCode": "contract.timelock_not_expired",
+      "category": "state_conflict",
+      "retryable": false,
+      "hint": "Wait until the upgrade timelock delay has fully elapsed before calling execute_upgrade."
+    },
+    {
+      "code": 40,
+      "name": "UpgradeDelayTooShort",
+      "machineCode": "contract.upgrade_delay_too_short",
+      "category": "validation",
+      "retryable": false,
+      "hint": "Set the upgrade delay to at least MIN_UPGRADE_DELAY_SECONDS when calling propose_upgrade."
+    },
+    {
+      "code": 41,
+      "name": "AlreadyMigrated",
+      "machineCode": "contract.already_migrated",
+      "category": "state_conflict",
+      "retryable": false,
+      "hint": "Storage migration is a one-time operation. No action needed; the contract is already up to date."
+    },
+    {
+      "code": 42,
+      "name": "PolicyRateBelowFloor",
+      "machineCode": "contract.policy_rate_below_floor",
+      "category": "validation",
+      "retryable": false,
+      "hint": "Increase the deposit amount or decrease the duration so the payment rate meets the governance policy floor."
+    },
+    {
+      "code": 43,
+      "name": "PolicyRateAboveCeiling",
+      "machineCode": "contract.policy_rate_above_ceiling",
+      "category": "validation",
+      "retryable": false,
+      "hint": "Decrease the deposit amount or increase the duration so the payment rate stays at or below the governance policy ceiling."
+    },
+    {
+      "code": 44,
+      "name": "PolicyDurationBelowFloor",
+      "machineCode": "contract.policy_duration_below_floor",
+      "category": "validation",
+      "retryable": false,
+      "hint": "Increase the stream duration to at least the governance policy min_duration for this asset."
+    },
+    {
+      "code": 45,
+      "name": "PolicyDurationAboveCeiling",
+      "machineCode": "contract.policy_duration_above_ceiling",
+      "category": "validation",
+      "retryable": false,
+      "hint": "Decrease the stream duration to at most the governance policy max_duration for this asset."
+    },
+    {
+      "code": 46,
+      "name": "PolicyDepositBelowFloor",
+      "machineCode": "contract.policy_deposit_below_floor",
+      "category": "validation",
+      "retryable": false,
+      "hint": "Increase the initial deposit to at least the governance policy min_deposit for this asset."
+    },
+    {
+      "code": 47,
+      "name": "BatchEmpty",
+      "machineCode": "contract.batch_empty",
+      "category": "validation",
+      "retryable": false,
+      "hint": "Submit at least one entry in the create_streams_batch call."
+    },
+    {
+      "code": 48,
+      "name": "BatchTooLarge",
+      "machineCode": "contract.batch_too_large",
+      "category": "validation",
+      "retryable": false,
+      "hint": "Reduce the batch size to at most MAX_BATCH entries when calling create_streams_batch."
+    },
+    {
+      "code": 56,
+      "name": "InvalidOracleThreshold",
+      "machineCode": "contract.invalid_oracle_threshold",
+      "category": "validation",
+      "retryable": false,
+      "hint": "Set `threshold` to at least 1 and no greater than the number of configured oracle publishers, then re-run `set_oracle_config`."
+    },
+    {
+      "code": 57,
+      "name": "OraclePublishersNotConfigured",
+      "machineCode": "contract.oracle_publishers_not_configured",
+      "category": "state_conflict",
+      "retryable": false,
+      "hint": "Call `set_oracle_config` with a non-empty publisher set before submitting a report or reading an oracle-priced stream."
+    },
+    {
+      "code": 58,
+      "name": "OracleReportTooOld",
+      "machineCode": "contract.oracle_report_too_old",
+      "category": "state_conflict",
+      "retryable": false,
+      "hint": "Submit a report timestamp within the configured `max_stale_seconds` of ledger time; a future timestamp beyond that bound is rejected too."
+    },
+    {
+      "code": 59,
+      "name": "NotOraclePublisher",
+      "machineCode": "contract.not_oracle_publisher",
+      "category": "auth",
+      "retryable": false,
+      "hint": "Call `submit_oracle_time` from an address in the configured publisher set; rotate the set through governance if the caller should be authorized."
+    },
+    {
+      "code": 60,
+      "name": "NoPendingOwnership",
+      "machineCode": "contract.no_pending_ownership",
+      "category": "state_conflict",
+      "retryable": false,
+      "hint": "Call `propose_ownership_transfer` and wait for the proposal before accepting or cancelling it; check the pending proposal for the stream first."
+    },
+    {
+      "code": 61,
+      "name": "OwnershipProposalExpired",
+      "machineCode": "contract.ownership_proposal_expired",
+      "category": "state_conflict",
+      "retryable": false,
+      "hint": "Propose a fresh ownership transfer; the acceptance window is `OWNERSHIP_PROPOSAL_TTL_SECONDS` and an expired proposal cannot be accepted."
+    },
+    {
+      "code": 62,
+      "name": "InvalidTransferTarget",
+      "machineCode": "contract.invalid_transfer_target",
+      "category": "validation",
+      "retryable": false,
+      "hint": "Choose a transfer target that does not already hold the role being transferred; the current sender and recipient cannot be the new target for that role."
+    },
+    {
+      "code": 63,
+      "name": "OwnershipProposalPending",
+      "machineCode": "contract.ownership_proposal_pending",
+      "category": "state_conflict",
+      "retryable": false,
+      "hint": "Cancel the existing unexpired ownership proposal or wait for it to expire before proposing another transfer."
+    },
+    {
+      "code": 64,
+      "name": "GovernanceNotInitialized",
+      "machineCode": "contract.governance_not_initialized",
+      "category": "state_conflict",
+      "retryable": false,
+      "hint": "Call `governance_bootstrap` with a signer set and veto window before using governance-gated actions; use the documented legacy governor path only where it remains open."
+    },
+    {
+      "code": 65,
+      "name": "GovernanceAlreadyInitialized",
+      "machineCode": "contract.governance_already_initialized",
+      "category": "state_conflict",
+      "retryable": false,
+      "hint": "Do not call `governance_bootstrap` again; rotate the signer set through `governance_propose`, the required signatures, and execution."
+    },
+    {
+      "code": 66,
+      "name": "NotGovernanceSigner",
+      "machineCode": "contract.not_governance_signer",
+      "category": "auth",
+      "retryable": false,
+      "hint": "Sign with an address in the current governance signer set; rotate the set through governance if the caller should be a signer."
+    },
+    {
+      "code": 67,
+      "name": "GovernanceDuplicateSigner",
+      "machineCode": "contract.governance_duplicate_signer",
+      "category": "validation",
+      "retryable": false,
+      "hint": "Provide a signer set with each address at most once; duplicate entries are rejected even when the set is within `MAX_SIGNERS`."
+    },
+    {
+      "code": 68,
+      "name": "GovernanceSignerSetEmpty",
+      "machineCode": "contract.governance_signer_set_empty",
+      "category": "validation",
+      "retryable": false,
+      "hint": "Provide at least two distinct signer addresses to `governance_bootstrap`; an empty set cannot govern."
+    },
+    {
+      "code": 69,
+      "name": "GovernanceTooManySigners",
+      "machineCode": "contract.governance_too_many_signers",
+      "category": "state_conflict",
+      "retryable": false,
+      "hint": "Reduce the signer set to at most `MAX_SIGNERS` distinct addresses before bootstrapping or rotating."
+    },
+    {
+      "code": 70,
+      "name": "GovernanceSignersNotDistinct",
+      "machineCode": "contract.governance_signers_not_distinct",
+      "category": "validation",
+      "retryable": false,
+      "hint": "Provide at least two distinct signer addresses; one key, or the same key twice, cannot satisfy the two-key governance threshold."
+    },
+    {
+      "code": 71,
+      "name": "GovernanceProposalNotFound",
+      "machineCode": "contract.governance_proposal_not_found",
+      "category": "state_conflict",
+      "retryable": false,
+      "hint": "Use an existing proposal id returned by `governance_propose`; ids are sequential and unknown ids are rejected by sign, veto, and execute."
+    },
+    {
+      "code": 72,
+      "name": "GovernanceVetoWindowOpen",
+      "machineCode": "contract.governance_veto_window_open",
+      "category": "state_conflict",
+      "retryable": false,
+      "hint": "Wait until the veto window closes before executing; execution before the window closes reverts even with enough signatures."
+    },
+    {
+      "code": 73,
+      "name": "GovernanceVetoWindowClosed",
+      "machineCode": "contract.governance_veto_window_closed",
+      "category": "state_conflict",
+      "retryable": false,
+      "hint": "Veto before the veto window closes; after the execution instant the proposal can only be executed, not vetoed."
+    },
+    {
+      "code": 74,
+      "name": "GovernanceVetoWindowTooShort",
+      "machineCode": "contract.governance_veto_window_too_short",
+      "category": "validation",
+      "retryable": false,
+      "hint": "Choose a veto window of at least `MIN_VETO_WINDOW_SECONDS` when bootstrapping or proposing a governance change."
+    },
+    {
+      "code": 75,
+      "name": "GovernanceAlreadyVetoed",
+      "machineCode": "contract.governance_already_vetoed",
+      "category": "state_conflict",
+      "retryable": false,
+      "hint": "Create a new proposal; a vetoed proposal is permanently dead and cannot be signed, executed, or vetoed again."
+    },
+    {
+      "code": 76,
+      "name": "GovernanceAlreadyExecuted",
+      "machineCode": "contract.governance_already_executed",
+      "category": "state_conflict",
+      "retryable": false,
+      "hint": "Create a new proposal for a fresh action; an executed proposal id is consumed and cannot be replayed."
+    },
+    {
+      "code": 77,
+      "name": "GovernanceDuplicateSignature",
+      "machineCode": "contract.governance_duplicate_signature",
+      "category": "validation",
+      "retryable": false,
+      "hint": "Collect signatures from two distinct current signer keys; signing twice with the same key does not advance the threshold."
+    },
+    {
+      "code": 78,
+      "name": "GovernanceSignaturesInsufficient",
+      "machineCode": "contract.governance_signatures_insufficient",
+      "category": "auth",
+      "retryable": false,
+      "hint": "Collect the required number of distinct signatures from signers still in the current set; a rotation revokes signatures from removed keys."
+    },
+    {
+      "code": 79,
+      "name": "GovernanceTimelockRequired",
+      "machineCode": "contract.governance_timelock_required",
+      "category": "state_conflict",
+      "retryable": false,
+      "hint": "Route the gated action through `governance_propose` and execution after bootstrap; freezing stays immediate, but unfreezing requires a proposal."
+    },
+    {
+      "code": 80,
+      "name": "DisputeActive",
+      "machineCode": "contract.dispute_active",
+      "category": "state_conflict",
+      "retryable": false,
+      "hint": "Resolve or expire the open dispute before cancelling, topping up, or raising another dispute; re-read the dispute overlay first."
+    },
+    {
+      "code": 81,
+      "name": "DisputeNotFound",
+      "machineCode": "contract.dispute_not_found",
+      "category": "state_conflict",
+      "retryable": false,
+      "hint": "Raise a dispute before resolving, expiring, or reading dispute data; no dispute means there is nothing to settle."
+    },
+    {
+      "code": 82,
+      "name": "DisputeNotExpired",
+      "machineCode": "contract.dispute_not_expired",
+      "category": "state_conflict",
+      "retryable": false,
+      "hint": "Wait until the dispute timelock elapses before `expire_dispute`; the sender can resolve earlier, but permissionless expiry needs the full window."
+    },
+    {
+      "code": 83,
+      "name": "NoPendingRateChange",
+      "machineCode": "contract.no_pending_rate_change",
+      "category": "state_conflict",
+      "retryable": false,
+      "hint": "Call `propose_rate_change` and let the counterparty accept it before accepting or cancelling; check the pending rate proposal first."
+    },
+    {
+      "code": 84,
+      "name": "RateProposalExpired",
+      "machineCode": "contract.rate_proposal_expired",
+      "category": "state_conflict",
+      "retryable": false,
+      "hint": "Propose a fresh rate change; the acceptance window is bounded by the stream's `end_time`, and an expired proposal cannot be accepted."
+    },
+    {
+      "code": 85,
+      "name": "RateProposalPending",
+      "machineCode": "contract.rate_proposal_pending",
+      "category": "state_conflict",
+      "retryable": false,
+      "hint": "Cancel or wait out the existing unexpired rate proposal before proposing another one."
+    },
+    {
+      "code": 86,
+      "name": "TooManyRateSegments",
+      "machineCode": "contract.too_many_rate_segments",
+      "category": "validation",
+      "retryable": false,
+      "hint": "Do not exceed `MAX_RATE_SEGMENTS` renegotiations on one stream; create a new stream for further rate changes."
+    },
+    {
+      "code": 87,
+      "name": "SchemaVersionUnsupported",
+      "machineCode": "contract.schema_version_unsupported",
+      "category": "validation",
+      "retryable": false,
+      "hint": "Upgrade the client/indexer to a build that understands the stored record version, or migrate the record with `migrate_stream_version`; never decode an unknown layout."
+    },
+    {
+      "code": 88,
+      "name": "SenderTransferNotFound",
+      "machineCode": "contract.sender_transfer_not_found",
+      "category": "state_conflict",
+      "retryable": false,
+      "hint": "Propose a sender transfer first; `accept_sender_transfer` and `expire_sender_transfer` require a stored proposal for that stream."
+    },
+    {
+      "code": 89,
+      "name": "SenderTransferExpired",
+      "machineCode": "contract.sender_transfer_expired",
+      "category": "state_conflict",
+      "retryable": false,
+      "hint": "Propose a fresh sender transfer; the recipient must accept before the proposal's acceptance window elapses."
+    },
+    {
+      "code": 90,
+      "name": "SenderTransferNotExpired",
+      "machineCode": "contract.sender_transfer_not_expired",
+      "category": "state_conflict",
+      "retryable": false,
+      "hint": "Wait until the transfer's acceptance window elapses before calling `expire_sender_transfer`; a live proposal cannot be reclaimed."
+    },
+    {
+      "code": 91,
+      "name": "SenderTransferNonceMismatch",
+      "machineCode": "contract.sender_transfer_nonce_mismatch",
+      "category": "validation",
+      "retryable": false,
+      "hint": "Present the exact nonce stored in the pending sender-transfer proposal in the recipient's consent signature; re-read the proposal before signing."
+    },
+    {
+      "code": 92,
+      "name": "SenderTransferPending",
+      "machineCode": "contract.sender_transfer_pending",
+      "category": "state_conflict",
+      "retryable": false,
+      "hint": "Cancel or wait for the existing unexpired sender transfer to expire before proposing another one."
+    },
+    {
+      "code": 93,
+      "name": "SenderTransferNotConsenter",
+      "machineCode": "contract.sender_transfer_not_consenter",
+      "category": "auth",
+      "retryable": false,
+      "hint": "Only the stream's current recipient can execute or consent to a sender transfer; have the recipient sign the consent."
+    },
+    {
+      "code": 94,
+      "name": "RefundTargetNotSender",
+      "machineCode": "contract.refund_target_not_sender",
+      "category": "auth",
+      "retryable": false,
+      "hint": "Call `set_refund_target` as the stream's current sender; the sender owns the deposit being re-routed."
+    },
+    {
+      "code": 95,
+      "name": "RefundTargetUnchanged",
+      "machineCode": "contract.refund_target_unchanged",
+      "category": "state_conflict",
+      "retryable": false,
+      "hint": "Choose a refund target different from the address that already holds the refund claim; routing to the same address is a no-op and reverts."
+    },
+    {
+      "code": 96,
+      "name": "WithdrawBatchEmpty",
+      "machineCode": "contract.withdraw_batch_empty",
+      "category": "validation",
+      "retryable": false,
+      "hint": "Pass at least one stream id to `withdraw_many`; an empty batch is rejected."
+    },
+    {
+      "code": 97,
+      "name": "WithdrawBatchTooLarge",
+      "machineCode": "contract.withdraw_batch_too_large",
+      "category": "validation",
+      "retryable": false,
+      "hint": "Split the batch so it contains at most `MAX_WITHDRAW_BATCH` stream ids."
+    },
+    {
+      "code": 98,
+      "name": "WithdrawDuplicateStreamIds",
+      "machineCode": "contract.withdraw_duplicate_stream_ids",
+      "category": "validation",
+      "retryable": false,
+      "hint": "Deduplicate stream ids before calling `withdraw_many`; each id may appear only once in the batch."
+    },
+    {
+      "code": 99,
+      "name": "InvalidPauseTransition",
+      "machineCode": "contract.invalid_pause_transition",
+      "category": "validation",
+      "retryable": false,
+      "hint": "Call `pause_stream` only while the stream is active and unpaused, and `resume_stream` only while it is paused; re-read the stream status before retrying."
+    },
+    {
+      "code": 100,
+      "name": "AdvanceExceedsMaxLtv",
+      "machineCode": "contract.advance_exceeds_max_ltv",
+      "category": "insufficient_funds",
+      "retryable": false,
+      "hint": "Reduce the advance so it stays within the maximum loan-to-value for the stream's remaining accrual."
+    },
+    {
+      "code": 101,
+      "name": "AdvanceAmountNonPositive",
+      "machineCode": "contract.advance_amount_non_positive",
+      "category": "validation",
+      "retryable": false,
+      "hint": "Pass an advance amount greater than zero."
+    },
+    {
+      "code": 102,
+      "name": "AdvanceAlreadyActive",
+      "machineCode": "contract.advance_already_active",
+      "category": "state_conflict",
+      "retryable": false,
+      "hint": "Repay or liquidate the existing advance before opening another one on this stream."
+    },
+    {
+      "code": 103,
+      "name": "AdvanceNotFound",
+      "machineCode": "contract.advance_not_found",
+      "category": "state_conflict",
+      "retryable": false,
+      "hint": "Verify the advance ID against the stream's advance record before calling advance entrypoints."
+    },
+    {
+      "code": 104,
+      "name": "AdvanceRepaymentNonPositive",
+      "machineCode": "contract.advance_repayment_non_positive",
+      "category": "validation",
+      "retryable": false,
+      "hint": "Pass a repayment amount greater than zero."
+    },
+    {
+      "code": 105,
+      "name": "AdvanceRepaymentExceedsBalance",
+      "machineCode": "contract.advance_repayment_exceeds_balance",
+      "category": "insufficient_funds",
+      "retryable": false,
+      "hint": "Repay at most the outstanding advance balance; read it from the advance record first."
+    },
+    {
+      "code": 106,
+      "name": "InvalidLtvBps",
+      "machineCode": "contract.invalid_ltv_bps",
+      "category": "validation",
+      "retryable": false,
+      "hint": "Set the LTV in basis points within the allowed range (at most 10000 bps and any governance cap)."
+    },
+    {
+      "code": 107,
+      "name": "StreamNotEligibleForAdvance",
+      "machineCode": "contract.stream_not_eligible_for_advance",
+      "category": "state_conflict",
+      "retryable": false,
+      "hint": "Check the stream is active, unencumbered, and otherwise eligible before requesting an advance."
+    },
+    {
+      "code": 108,
+      "name": "ConditionNotMet",
+      "machineCode": "contract.condition_not_met",
+      "category": "state_conflict",
+      "retryable": false,
+      "hint": "Wait until the registered condition is met, then retry; do not retry unchanged before it is met."
+    },
+    {
+      "code": 109,
+      "name": "ConditionExpired",
+      "machineCode": "contract.condition_expired",
+      "category": "state_conflict",
+      "retryable": false,
+      "hint": "The condition has expired; register a new condition instead of retrying this one."
+    },
+    {
+      "code": 110,
+      "name": "ConditionAlreadyRegistered",
+      "machineCode": "contract.condition_already_registered",
+      "category": "state_conflict",
+      "retryable": false,
+      "hint": "A condition is already registered for this stream; use or expire it before registering another."
+    },
+    {
+      "code": 111,
+      "name": "ConditionNotFound",
+      "machineCode": "contract.condition_not_found",
+      "category": "state_conflict",
+      "retryable": false,
+      "hint": "Verify the condition ID before calling condition entrypoints."
+    },
+    {
+      "code": 112,
+      "name": "ConditionAlreadySatisfied",
+      "machineCode": "contract.condition_already_satisfied",
+      "category": "state_conflict",
+      "retryable": false,
+      "hint": "The condition is already satisfied; proceed with the gated action instead of re-attesting."
+    },
+    {
+      "code": 113,
+      "name": "InvalidConditionThreshold",
+      "machineCode": "contract.invalid_condition_threshold",
+      "category": "validation",
+      "retryable": false,
+      "hint": "Set the condition threshold within the valid range for its condition type."
+    },
+    {
+      "code": 114,
+      "name": "NotConditionPublisher",
+      "machineCode": "contract.not_condition_publisher",
+      "category": "auth",
+      "retryable": false,
+      "hint": "Sign with the registered condition publisher account for this stream."
+    },
+    {
+      "code": 115,
+      "name": "ConditionAttestationStale",
+      "machineCode": "contract.condition_attestation_stale",
+      "category": "state_conflict",
+      "retryable": false,
+      "hint": "Publish a fresh condition attestation; the previous one is too old to accept."
+    },
+    {
+      "code": 116,
+      "name": "TemplateNotFound",
+      "machineCode": "contract.template_not_found",
+      "category": "state_conflict",
+      "retryable": false,
+      "hint": "Verify the template ID exists and is approved before instantiating it."
+    },
+    {
+      "code": 117,
+      "name": "TemplateAlreadyApproved",
+      "machineCode": "contract.template_already_approved",
+      "category": "state_conflict",
+      "retryable": false,
+      "hint": "The template is already approved; instantiate it instead of approving again."
+    },
+    {
+      "code": 118,
+      "name": "TemplateVersionMismatch",
+      "machineCode": "contract.template_version_mismatch",
+      "category": "validation",
+      "retryable": false,
+      "hint": "Use the current approved template version; re-read the template before instantiating."
+    },
+    {
+      "code": 119,
+      "name": "TemplateValidationFailed",
+      "machineCode": "contract.template_validation_failed",
+      "category": "validation",
+      "retryable": false,
+      "hint": "Fix the template fields that failed validation, then re-validate before submitting."
+    },
+    {
+      "code": 120,
+      "name": "TemplateRateInvalid",
+      "machineCode": "contract.template_rate_invalid",
+      "category": "validation",
+      "retryable": false,
+      "hint": "Set the template rate within the policy floor and ceiling for the asset."
+    },
+    {
+      "code": 121,
+      "name": "HookAlreadyRegistered",
+      "machineCode": "contract.hook_already_registered",
+      "category": "state_conflict",
+      "retryable": false,
+      "hint": "A hook is already registered for this selector; remove it before registering another."
+    },
+    {
+      "code": 122,
+      "name": "HookNotFound",
+      "machineCode": "contract.hook_not_found",
+      "category": "state_conflict",
+      "retryable": false,
+      "hint": "Verify the hook ID/selector is registered before invoking or removing it."
+    },
+    {
+      "code": 123,
+      "name": "HookReentrancyBlocked",
+      "machineCode": "contract.hook_reentrancy_blocked",
+      "category": "state_conflict",
+      "retryable": false,
+      "hint": "Hooks cannot re-enter the contract; remove the re-entrant call from the hook."
+    },
+    {
+      "code": 124,
+      "name": "HookExecutionFailed",
+      "machineCode": "contract.hook_execution_failed",
+      "category": "state_conflict",
+      "retryable": false,
+      "hint": "Check the hook contract is deployed and its entrypoint succeeds; the stream call was rolled back."
+    },
+    {
+      "code": 125,
+      "name": "InvalidHookSelector",
+      "machineCode": "contract.invalid_hook_selector",
+      "category": "validation",
+      "retryable": false,
+      "hint": "Use a hook selector the contract recognises."
+    },
+    {
+      "code": 126,
+      "name": "AgentNotAuthorized",
+      "machineCode": "contract.agent_not_authorized",
+      "category": "auth",
+      "retryable": false,
+      "hint": "This delegated-agent code is retired on-chain. Authorized withdrawals use the stream sender's own key; see the session-key design notes."
+    },
+    {
+      "code": 127,
+      "name": "AgentExpired",
+      "machineCode": "contract.agent_expired",
+      "category": "state_conflict",
+      "retryable": false,
+      "hint": "This delegated-agent code is retired on-chain. No entrypoint reports an expired agent authorization."
+    },
+    {
+      "code": 128,
+      "name": "CapExceededPeriod",
+      "machineCode": "contract.cap_exceeded_period",
+      "category": "state_conflict",
+      "retryable": false,
+      "hint": "This delegated-agent code is retired on-chain. Per-period agent caps are no longer enforced by any entrypoint."
+    },
+    {
+      "code": 129,
+      "name": "CapExceededStream",
+      "machineCode": "contract.cap_exceeded_stream",
+      "category": "state_conflict",
+      "retryable": false,
+      "hint": "This delegated-agent code is retired on-chain. Per-stream agent caps are no longer enforced by any entrypoint."
+    },
+    {
+      "code": 130,
+      "name": "DepositBelowMinimum",
+      "machineCode": "contract.deposit_below_minimum",
+      "category": "validation",
+      "retryable": false,
+      "hint": "Raise the deposit to at least MIN_STREAM_DEPOSIT (10,000,000 base units, 1 token at 7 decimals). For schedule_stream the floor applies to each occurrence. See docs/DUST_ECONOMICS.md."
+    },
+    {
+      "code": 131,
+      "name": "ClaimBelowMinimum",
+      "machineCode": "contract.claim_below_minimum",
+      "category": "validation",
+      "retryable": false,
+      "hint": "Claim at least MIN_CLAIM_AMOUNT (1,000,000 base units, 0.1 token at 7 decimals), wait until more has accrued, or claim any amount once the stream has ended or is paused. withdraw_many is exempt. See docs/DUST_ECONOMICS.md."
+    },
+    {
+      "code": 132,
+      "name": "StreamNotSweepable",
+      "machineCode": "contract.stream_not_sweepable",
+      "category": "state_conflict",
+      "retryable": false,
+      "hint": "Only Depleted or Cancelled streams with nothing pending (dispute, proposal, advance, condition, hook, lock) can be swept, and only 30 days after end_time. Call is_sweepable first. See docs/DUST_ECONOMICS.md."
+    },
+    {
+      "code": 133,
+      "name": "StreamEncumbered",
+      "machineCode": "contract.stream_encumbered",
+      "category": "state_conflict",
+      "retryable": false,
+      "hint": "The stream is encumbered (for example by an advance or dispute); clear the encumbrance first."
+    },
+    {
+      "code": 134,
+      "name": "InvalidSplitAllocation",
+      "machineCode": "contract.invalid_split_allocation",
+      "category": "validation",
+      "retryable": false,
+      "hint": "Make the split allocations sum to the full amount with no zero or duplicate shares."
+    },
+    {
+      "code": 135,
+      "name": "InvalidLineageEndTime",
+      "machineCode": "contract.invalid_lineage_end_time",
+      "category": "validation",
+      "retryable": false,
+      "hint": "Set the lineage end time after the current ledger time and within the allowed window."
+    },
+    {
+      "code": 136,
+      "name": "LineageWindowElapsed",
+      "machineCode": "contract.lineage_window_elapsed",
+      "category": "state_conflict",
+      "retryable": false,
+      "hint": "The lineage window has elapsed; this operation can no longer be performed on the stream."
+    },
+    {
+      "code": 137,
+      "name": "MergeSameStream",
+      "machineCode": "contract.merge_same_stream",
+      "category": "validation",
+      "retryable": false,
+      "hint": "Choose two different streams to merge."
+    },
+    {
+      "code": 138,
+      "name": "MergeIncompatibleStreams",
+      "machineCode": "contract.merge_incompatible_streams",
+      "category": "validation",
+      "retryable": false,
+      "hint": "Only streams with matching sender, recipient, asset, and compatible terms can be merged."
+    },
+    {
+      "code": 139,
+      "name": "NftMintFailed",
+      "machineCode": "contract.nft_mint_failed",
+      "category": "state_conflict",
+      "retryable": false,
+      "hint": "Check the NFT contract configuration and mint authority; the stream call was rolled back."
+    },
+    {
+      "code": 140,
+      "name": "NftLinkMismatch",
+      "machineCode": "contract.nft_link_mismatch",
+      "category": "validation",
+      "retryable": false,
+      "hint": "The NFT does not belong to this stream; verify the token/stream pairing before linking."
+    },
+    {
+      "code": 141,
+      "name": "AtomicMintReentrancyBlocked",
+      "machineCode": "contract.atomic_mint_reentrancy_blocked",
+      "category": "state_conflict",
+      "retryable": false,
+      "hint": "Minting cannot re-enter the contract; remove the re-entrant call from the mint path."
+    },
+    {
+      "code": 142,
+      "name": "MigrationSessionActive",
+      "machineCode": "contract.migration_session_active",
+      "category": "state_conflict",
+      "retryable": false,
+      "hint": "Finish or abort the active migration session before starting another."
+    },
+    {
+      "code": 143,
+      "name": "MigrationSessionNotFound",
+      "machineCode": "contract.migration_session_not_found",
+      "category": "state_conflict",
+      "retryable": false,
+      "hint": "Verify the migration session ID before calling migration entrypoints."
+    },
+    {
+      "code": 144,
+      "name": "MigrationProofInvalid",
+      "machineCode": "contract.migration_proof_invalid",
+      "category": "validation",
+      "retryable": false,
+      "hint": "Regenerate the migration proof from the source state; the submitted proof did not verify."
+    },
+    {
+      "code": 145,
+      "name": "MigrationRootMismatch",
+      "machineCode": "contract.migration_root_mismatch",
+      "category": "validation",
+      "retryable": false,
+      "hint": "The migration root does not match the source commitment; re-export from the source contract."
+    },
+    {
+      "code": 146,
+      "name": "MigrationRootConsumed",
+      "machineCode": "contract.migration_root_consumed",
+      "category": "state_conflict",
+      "retryable": false,
+      "hint": "This migration root was already consumed; it cannot be imported twice."
+    },
+    {
+      "code": 147,
+      "name": "MigrationTargetNotFresh",
+      "machineCode": "contract.migration_target_not_fresh",
+      "category": "state_conflict",
+      "retryable": false,
+      "hint": "Migrate into a fresh target contract with no existing stream state."
+    },
+    {
+      "code": 148,
+      "name": "MigrationImportIncomplete",
+      "machineCode": "contract.migration_import_incomplete",
+      "category": "state_conflict",
+      "retryable": false,
+      "hint": "Import every migration page before finalising the migration."
+    },
+    {
+      "code": 149,
+      "name": "MigrationConservationMismatch",
+      "machineCode": "contract.migration_conservation_mismatch",
+      "category": "validation",
+      "retryable": false,
+      "hint": "Imported totals do not conserve the source totals; re-export and re-import the affected pages."
+    },
+    {
+      "code": 150,
+      "name": "MigrationPageAlreadyImported",
+      "machineCode": "contract.migration_page_already_imported",
+      "category": "state_conflict",
+      "retryable": false,
+      "hint": "This migration page was already imported; skip it and continue with the next page."
+    },
+    {
+      "code": 151,
+      "name": "MigrationPageOutOfRange",
+      "machineCode": "contract.migration_page_out_of_range",
+      "category": "validation",
+      "retryable": false,
+      "hint": "Request a migration page within the exported page range."
+    },
+    {
+      "code": 152,
+      "name": "MigrationSourceNotFinalized",
+      "machineCode": "contract.migration_source_not_finalized",
+      "category": "state_conflict",
+      "retryable": false,
+      "hint": "Finalise the source contract's export before importing into the target."
+    },
+    {
+      "code": 153,
+      "name": "MigrationRecordMismatch",
+      "machineCode": "contract.migration_record_mismatch",
+      "category": "validation",
+      "retryable": false,
+      "hint": "The imported record does not match the source record; re-export that record."
+    },
+    {
+      "code": 154,
+      "name": "MigrationExportOrderViolation",
+      "machineCode": "contract.migration_export_order_violation",
+      "category": "validation",
+      "retryable": false,
+      "hint": "Import migration pages in export order."
+    },
+    {
+      "code": 155,
+      "name": "MigrationPageTooLarge",
+      "machineCode": "contract.migration_page_too_large",
+      "category": "validation",
+      "retryable": false,
+      "hint": "Split the migration page so it holds at most the maximum records per page."
+    }
+  ],
+  "syntheticErrors": [
+    {
+      "code": "transport.network",
+      "name": "NetworkError",
+      "category": "network",
+      "retryable": true,
+      "hint": "Check connectivity and the RPC endpoint, then retry with exponential backoff and jitter."
+    },
+    {
+      "code": "transport.rate_limited",
+      "name": "RateLimited",
+      "category": "rate_limit",
+      "retryable": true,
+      "hint": "Back off (honour Retry-After when present) before retrying; reduce request rate if it persists."
+    },
+    {
+      "code": "transport.timeout",
+      "name": "Timeout",
+      "category": "network",
+      "retryable": true,
+      "hint": "The request timed out before submission; retry with exponential backoff and jitter. (A confirmation timeout after submission is transport.confirmation_timeout, not this.)"
+    },
+    {
+      "code": "transport.confirmation_timeout",
+      "name": "ConfirmationTimeout",
+      "category": "unknown",
+      "retryable": false,
+      "hint": "The transaction was submitted but not confirmed in time; its outcome is unknown. Reconcile by transaction hash before resubmitting - do not retry unchanged."
+    },
+    {
+      "code": "unknown",
+      "name": "UnknownError",
+      "category": "unknown",
+      "retryable": false,
+      "hint": "Capture the original error and report it; do not retry automatically."
+    }
+  ]
+}

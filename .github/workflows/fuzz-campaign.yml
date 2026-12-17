@@ -48,6 +48,10 @@ jobs:
           rustup toolchain install nightly --profile minimal --component llvm-tools-preview
           cargo +nightly install cargo-fuzz --locked
 
+      - name: Install stellar-cli (pinned, digest-verified)
+        if: matrix.target == 'campaign_wasm'
+        run: bash scripts/install_stellar_cli.sh
+
       - name: Build the release wasm (campaign_wasm only)
         if: matrix.target == 'campaign_wasm'
         env:

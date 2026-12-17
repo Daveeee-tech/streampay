@@ -18,8 +18,31 @@ services:
       - RECONCILER_ID=primary-001
       - CONTRACT_ID=${CONTRACT_ID:-}
       - STREAM_IDS=${STREAM_IDS:-}
+      - INDEXER_URL=${INDEXER_URL:-http://indexer:8080}
+      - INDEXER_API_TOKEN=${INDEXER_API_TOKEN:-}
+      - AS_OF_MAX_LAG_LEDGERS=${AS_OF_MAX_LAG_LEDGERS:-5}
+      - ROUNDING_TOLERANCE_ABSOLUTE=${ROUNDING_TOLERANCE_ABSOLUTE:-0}
+      - ROUNDING_TOLERANCE_PPM=${ROUNDING_TOLERANCE_PPM:-0}
+      - SUPPRESSION_COOLDOWN_MS=${SUPPRESSION_COOLDOWN_MS:-300000}
+      - FLAP_THRESHOLD=${FLAP_THRESHOLD:-3}
+      - ALERT_CONFIRM_PASSES=${ALERT_CONFIRM_PASSES:-2}
+      - ALERT_RESOLVE_PASSES=${ALERT_RESOLVE_PASSES:-2}
+      - ALERT_REMINDER_MS=${ALERT_REMINDER_MS:-1800000}
+      - HEAL_PROPOSALS_ENABLED=${HEAL_PROPOSALS_ENABLED:-true}
+      - HEAL_TIMELOCK_MS=${HEAL_TIMELOCK_MS:-86400000}
+      - HEAL_TTL_MS=${HEAL_TTL_MS:-172800000}
+      - HEAL_REQUIRED_SIGNATURES=${HEAL_REQUIRED_SIGNATURES:-2}
+      - HEAL_SIGNERS=${HEAL_SIGNERS:-[]}
+      - HEAL_MAX_SCOPE=${HEAL_MAX_SCOPE:-25}
+      - HEAL_MAX_LEDGER_RANGE=${HEAL_MAX_LEDGER_RANGE:-1000}
+      - AUDIT_DIR=${AUDIT_DIR:-/var/lib/streampay-audit}
+      - AUDIT_INTERVAL_MS=${AUDIT_INTERVAL_MS:-60000}
+      - AUDIT_ARTIFACT_LIMIT=${AUDIT_ARTIFACT_LIMIT:-2000}
+      - AUDIT_TOLERANCE_EPSILON=${AUDIT_TOLERANCE_EPSILON:-1}
+      - AUDIT_FLAP_WINDOW_MS=${AUDIT_FLAP_WINDOW_MS:-120000}
     volumes:
       - reconciler-logs:/app/logs
+      - reconciler-audit:/var/lib/streampay-audit
     depends_on:
       - indexer
     ports:
@@ -56,6 +79,7 @@ services:
       - "streampay.component=webhook-target"
 
 volumes:
+  reconciler-audit:
   reconciler-logs:
   indexer-data:
 

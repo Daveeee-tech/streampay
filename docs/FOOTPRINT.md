@@ -334,17 +334,37 @@ a hot path is measured, not estimated.
 
 ## 7. Batch Claim-All Iteration Footprint & Ledger-Limit Bounds
 
-`withdraw_all` iterates the recipient's own stream index, one page per transaction (unlike `withdraw_many`, which takes an explicit id list). Full architectural details and the partial-failure decision matrix are documented in [`docs/CLAIM_ALL.md`](CLAIM_ALL.md).
+`withdraw_all` was **cut in the #441 split** (see `docs/WASM_SIZE.md`): its
+per-asset transfer aggregation had to happen in core, where the escrow lives,
+so it could not move cleanly. The same outcome is replicable from the
+existing `recipient_streams` view plus `withdraw_many` (now on the
+stream-admin contract), chunked at `MAX_WITHDRAW_BATCH` = 20. The storage
+benchmark (`contracts/streaming-payments/examples/storage_benchmark.rs`)
+measures that replacement path. Full architectural details and the
+partial-failure decision matrix are documented in [`docs/CLAIM_ALL.md`](CLAIM_ALL.md).
 
 ### 7.1 Footprint Measurements (1 / 10 / 50 / 60 Streams)
 
+Measured 2026-12-10 on the split tree (pinned stellar-cli 28.1.0), partial
+claims (30-day streams, 10 days elapsed) via `recipient_streams` paging +
+admin `withdraw_many` chunks of ≤ 20:
+
 | Stream Count | Pagination Chunk | CPU Instructions | Memory (Bytes) | Ledger Entries Touched | Safe Under 64-Entry Limit? |
 |:---:|:---:|---:|---:|:---:|:---:|
-| **1 stream** | 1 of 1 | 683,989 | 269,514 | ~6 entries | **Yes (Safe)** |
-| **10 streams** | 10 of 10 | 2,324,978 | 708,874 | ~15 entries | **Yes (Safe)** |
-| **50 streams** | 50 (Page 1) | 10,960,486 | 2,906,988 | ~55 entries | **Yes (Safe, < 64 entries)** |
-| **60 streams** | Chunked: 50 + 10 (Page 2: 10) | 2,313,818 | 708,874 | ~15 entries | **Yes (Safe across 2 txs)** |
+| **1 stream** | 1 of 1 | 796,016 | 325,977 | ~6 entries | **Yes (Safe)** |
+| **10 streams** | 10 of 10 | 6,465,837 | 2,027,248 | ~15 entries | **Yes (Safe)** |
+| **50 streams** | 3 chunks of 20/20/10 | 9,326,241 | 3,031,112 | ~55 entries | **Yes (Safe, < 64 entries)** |
+| **60 streams** | Chunked: 50 + 10 (Page 2: 10) | 9,989,978 | 3,292,864 | ~15 entries | **Yes (Safe, 2 txs)** |
 | **60 streams** | Unpaginated (Hypothetical) | ~27,000,000 | ~5,800,000 | 65+ entries | **REJECTED (> 64 limit cliff)** |
+
+Each individual `withdraw_many` call stays far inside the 100M
+per-transaction CPU ceiling (the admin footprint harness asserts a single
+20-batch ≤ 20,000,000 CPU). The benchmark's `measure()` uses an unlimited
+budget because it sums the cost of a multi-call page; the per-call bound is
+the protocol-relevant one. The pre-split `withdraw_all` numbers for the same
+rows were 683,989 / 2,324,978 / 10,960,486 / 2,313,818 CPU — the replacement
+path costs somewhat more per stream (cross-contract hops into the admin
+contract) but stays the same order of magnitude and the same page bounds.
 
 ### 7.2 Ledger-Limit-Safe Page Bounds
 

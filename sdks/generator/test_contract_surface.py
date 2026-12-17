@@ -111,18 +111,23 @@ class SpecCoverageTest(unittest.TestCase):
         cls.expected = guard.build_spec(cls.contract)
         cls.spec = json.loads(guard.SPEC_PATH.read_text(encoding="utf-8"))
         cls.contract_operations = {
-            function["name"]
+            (function["contract"], function["name"])
             for function in cls.contract["functions"]
             if function["name"] not in guard.NON_INVOKABLE
         }
-        cls.spec_operations = {function["name"] for function in cls.spec["functions"]}
+        cls.contract_names = {name for _, name in cls.contract_operations}
+        cls.spec_operations = {
+            (function.get("contract", "core"), function["name"])
+            for function in cls.spec["functions"]
+        }
 
     def test_spec_covers_every_contract_entrypoint(self) -> None:
         missing = sorted(self.contract_operations - self.spec_operations)
         self.assertEqual(
             missing,
             [],
-            "the spec is missing contract entrypoints: " + ", ".join(missing),
+            "the spec is missing contract entrypoints: "
+            + ", ".join(f"{contract}:{name}" for contract, name in missing),
         )
 
     def test_spec_has_no_operations_outside_the_contract(self) -> None:
@@ -130,7 +135,8 @@ class SpecCoverageTest(unittest.TestCase):
         self.assertEqual(
             extra,
             [],
-            "the spec declares operations the contract does not expose: " + ", ".join(extra),
+            "the spec declares operations the contract does not expose: "
+            + ", ".join(f"{contract}:{name}" for contract, name in extra),
         )
 
     def test_spec_covers_the_surface_registry_entrypoints(self) -> None:
@@ -143,13 +149,13 @@ class SpecCoverageTest(unittest.TestCase):
         named = set(re.findall(r'"(\w+)"', block))
         # The registry also names internal helpers (e.g. `streamed_at`); only
         # real entrypoints are in scope for coverage.
-        registry_operations = named & self.contract_operations
+        registry_operations = named & self.contract_names
         self.assertGreaterEqual(
             len(registry_operations),
             20,
             "the surface registry parse found suspiciously few entrypoints",
         )
-        missing = sorted(registry_operations - self.spec_operations)
+        missing = sorted(registry_operations - {name for _, name in self.spec_operations})
         self.assertEqual(
             missing,
             [],
@@ -157,17 +163,37 @@ class SpecCoverageTest(unittest.TestCase):
         )
 
     def test_parser_sees_every_public_fn_including_the_constructor(self) -> None:
-        lib = (guard.CONTRACT / "lib.rs").read_text(encoding="utf-8")
-        start = lib.find("impl StreamingPayments {")
-        brace = lib.find("{", start)
-        body = lib[brace : guard.match_delimiter(lib, brace, "{", "}")]
-        declared = re.findall(r"\bpub fn\s+(\w+)\s*\(", body)
-        parsed = [function["name"] for function in self.contract["functions"]]
-        self.assertEqual(parsed, declared)
-        constructor = next(f for f in self.contract["functions"] if f["name"] == "__constructor")
-        self.assertEqual(constructor["returns"], "void")
-        self.assertEqual([arg["name"] for arg in constructor["args"]], ["governor"])
-        self.assertNotIn("__constructor", self.spec_operations)
+        cases = [
+            (guard.CONTRACT, "StreamingPayments", ["governor"]),
+            (guard.ADMIN, "StreamAdmin", ["core", "governor"]),
+        ]
+        for crate_dir, impl_name, constructor_args in cases:
+            with self.subTest(contract=impl_name):
+                lib = (crate_dir / "lib.rs").read_text(encoding="utf-8")
+                start = lib.find(f"impl {impl_name} {{")
+                brace = lib.find("{", start)
+                body = lib[brace : guard.match_delimiter(lib, brace, "{", "}")]
+                declared = re.findall(r"\bpub fn\s+(\w+)\s*\(", body)
+                parsed = [
+                    function["name"]
+                    for function in self.contract["functions"]
+                    if function["contract"] == ("core" if impl_name == "StreamingPayments" else "admin")
+                ]
+                self.assertEqual(parsed, declared)
+                constructor = next(
+                    f
+                    for f in self.contract["functions"]
+                    if f["name"] == "__constructor"
+                    and f["contract"] == ("core" if impl_name == "StreamingPayments" else "admin")
+                )
+                self.assertEqual(constructor["returns"], "void")
+                self.assertEqual(
+                    [arg["name"] for arg in constructor["args"]], constructor_args
+                )
+                self.assertNotIn(
+                    ("core" if impl_name == "StreamingPayments" else "admin", "__constructor"),
+                    self.spec_operations,
+                )
 
     def test_reviewed_entrypoints_are_present(self) -> None:
         """Entrypoints the #195 review named as missing must stay covered."""
@@ -188,9 +214,9 @@ class SpecCoverageTest(unittest.TestCase):
             "create_stream_with_oracle",
             "resolve_time",
         }
-        policy = {name for name in self.contract_operations if name.startswith("policy_")}
+        policy = {name for name in self.contract_names if name.startswith("policy_")}
         self.assertGreaterEqual(len(policy), 11)
-        self.assertEqual(sorted((reviewed | policy) - self.spec_operations), [])
+        self.assertEqual(sorted((reviewed | policy) - {name for _, name in self.spec_operations}), [])
         events = {event["name"] for event in self.spec["events"]}
         self.assertTrue({"StreamsCreated", "FeeCharged"} <= events)
 
@@ -249,14 +275,15 @@ class SpecCoverageTest(unittest.TestCase):
 class GeneratedCodecNamesTest(unittest.TestCase):
     """Operation codecs must not collide with type codecs.
 
-    ``withdraw_all`` returns the ``WithdrawAllResult`` struct. The TypeScript
-    emitter names a struct codec ``decode<Struct>`` and an operation codec
-    ``decode<Pascal(fn)>Result``, so for that pair both are
-    ``decodeWithdrawAllResult`` and the generated file does not compile
-    (TS2323: cannot redeclare exported variable). The emitter resolves the
-    collision by itself; this pins the resolution and proves the rule on a
-    synthetic spec, so the next entrypoint returning a ``<fn>_result`` struct
-    cannot rediscover it through a red SDK job.
+    The TypeScript emitter names a struct codec ``decode<Struct>`` and an
+    operation codec ``decode<Pascal(fn)>Result``. When an entrypoint returns
+    a ``<fn>_result`` struct both names coincide and the generated file does
+    not compile (TS2323: cannot redeclare exported variable) — ``withdraw_all``
+    returning ``WithdrawAllResult`` was the live case until the split cut that
+    entrypoint. The emitter resolves the collision by itself; the synthetic
+    test below pins the rule so the next entrypoint returning a ``<fn>_result``
+    struct cannot rediscover it through a red SDK job, and the live tests
+    below prove no such collision remains in the generated clients.
     """
 
     @classmethod
@@ -288,25 +315,18 @@ class GeneratedCodecNamesTest(unittest.TestCase):
         dupes = sorted({name for name in names if names.count(name) > 1})
         self.assertEqual(dupes, [], f"generated.ts re-declares {dupes}")
 
-    def test_the_colliding_operation_codec_is_disambiguated(self) -> None:
-        self.assertIn(
-            "export function decodeWithdrawAllResult(value: unknown): WithdrawAllResult {",
-            self.generated,
-            "the struct codec keeps its conventional name",
-        )
-        self.assertIn(
-            "export function decodeWithdrawAllCallResult(value: xdr.ScVal): WithdrawAllResult {",
-            self.generated,
-            "the operation codec must have its own identifier",
-        )
-        self.assertNotIn(
-            "export function decodeWithdrawAllResult(value: xdr.ScVal)",
-            self.generated,
-        )
+    def test_no_live_operation_codec_is_disambiguated(self) -> None:
+        # withdraw_all (the only live collision) was cut by the split, so no
+        # generated operation codec needs the CallResult fallback name.
+        self.assertNotIn("CallResult", self.generated)
+        self.assertNotIn("CallResult", self.methods)
+        self.assertNotIn("WithdrawAllResult", self.generated)
+        names = {struct["name"] for struct in self.spec["structs"]}
+        self.assertNotIn("WithdrawAllResult", names)
 
     def test_methods_ts_agrees_on_the_name(self) -> None:
-        self.assertIn("decodeWithdrawAllCallResult", self.methods)
-        self.assertNotIn("decodeWithdrawAllResult", self.methods)
+        self.assertIn("decodeWithdrawMaxResult", self.methods)
+        self.assertNotIn("decodeWithdrawAll", self.methods)
 
     def test_non_colliding_codecs_keep_their_names(self) -> None:
         # withdraw_max returns u128 and no `WithdrawMaxResult` struct exists, so
@@ -318,7 +338,14 @@ class GeneratedCodecNamesTest(unittest.TestCase):
 
     def test_the_rule_fires_on_a_synthetic_collision(self) -> None:
         spec = {
-            "contract": {"version": "0"},
+            "schema": "streampay-spec/v3",
+            "generator": "sdks/generator/generate.py",
+            "contract": {
+                "name": "Demo",
+                "crate": "demo",
+                "version": "0",
+                "description": "",
+            },
             "constants": {},
             "enums": [],
             "unions": [],

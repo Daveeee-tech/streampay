@@ -78,10 +78,25 @@ const SNAPSHOT_DIR = join(
 const signer = Keypair.fromRawEd25519Seed(Buffer.alloc(32, 7));
 
 const toScVal = (type, value) => {
+  if (typeof type === "object" && type !== null) {
+    if ("option" in type) return nativeToScVal(value);
+    if ("vec" in type) {
+      return nativeToScVal(
+        value.map((item) => BigInt(item)),
+        { type: type.vec }
+      );
+    }
+  }
   if (type === "address") {
     return nativeToScVal(new Address(value), { type: "address" });
   }
   if (type === "bool") return nativeToScVal(Boolean(value));
+  if (type === "vec:u64") {
+    return nativeToScVal(value.map((item) => BigInt(item)), { type: "u64" });
+  }
+  if (type.startsWith("option:")) {
+    return nativeToScVal(value);
+  }
   return nativeToScVal(BigInt(value), { type });
 };
 
@@ -162,11 +177,21 @@ const canonicalOf = (node, type) => {
 const loadSnapshot = (snapshotFile, dir = SNAPSHOT_DIR) =>
   JSON.parse(readFileSync(join(dir, snapshotFile), "utf8"));
 
-/** The `Stream` struct stored for `streamId` in a snapshot's ledger. */
+const mapOf = (node) =>
+  Object.fromEntries(node.map.map(({ key, val }) => [key.symbol, val]));
+
+/** The `Stream` struct stored for `streamId` in a snapshot's ledger.
+ *
+ * The contract is only a filter when the caller knows it (the schedule
+ * scenarios pass the intent's contract). Otherwise the entry is located by
+ * its storage key alone: the test harness deploys the core contract under a
+ * different id per test file since the split, so no single id fits every
+ * snapshot. Exactly one match is required either way.
+ */
 const loadStoredStream = (
   snapshotFile,
   streamId,
-  { dir = SNAPSHOT_DIR, contract = CONTRACT_ID } = {}
+  { dir = SNAPSHOT_DIR, contract } = {}
 ) => {
   const snapshot = loadSnapshot(snapshotFile, dir);
   const matches = snapshot.ledger.ledger_entries
@@ -174,7 +199,7 @@ const loadStoredStream = (
     .filter(
       (data) =>
         data &&
-        data.contract === contract &&
+        (contract === undefined || data.contract === contract) &&
         data.key?.vec?.[0]?.symbol === "Stream" &&
         data.key.vec[1]?.u64 === streamId
     );
@@ -195,13 +220,13 @@ const loadStoredStream = (
 const loadEvent = (
   snapshotFile,
   eventName,
-  { dir = SNAPSHOT_DIR, contract = CONTRACT_ID } = {}
+  { dir = SNAPSHOT_DIR, contract } = {}
 ) => {
   const snapshot = loadSnapshot(snapshotFile, dir);
   const matches = snapshot.events.filter(
     (entry) =>
       (entry.event?.type === "contract" || entry.event?.type_ === "contract") &&
-      entry.event.contract_id === contract &&
+      (contract === undefined || entry.event.contract_id === contract) &&
       entry.event.body.v0.topics[0]?.symbol === eventName
   );
   if (matches.length !== 1) {
@@ -211,6 +236,43 @@ const loadEvent = (
   }
   return matches[0].event;
 };
+
+const loadContractEvents = (
+  snapshotFile,
+  eventNames,
+  { dir = SNAPSHOT_DIR, contract } = {}
+) =>
+  loadSnapshot(snapshotFile, dir).events
+    .map((entry) => entry.event)
+    .filter(
+      (event) =>
+        (contract === undefined || event.contract_id === contract) &&
+        event.body.v0.topics[0]?.symbol &&
+        eventNames.includes(event.body.v0.topics[0].symbol)
+    );
+
+const contractEvent = (contract, topic, topicNodes, dataNodes) => ({
+  contract_id: contract,
+  type: "contract",
+  body: {
+    v0: {
+      topics: [{ symbol: topic }, ...topicNodes],
+      data: {
+        map: Object.entries(dataNodes)
+          .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
+          .map(([key, val]) => ({ key: { symbol: key }, val })),
+      },
+    },
+  },
+});
+
+const withdrawEntryNode = (streamId, amount, code) => ({
+  map: [
+    { key: { symbol: "stream_id" }, val: { u64: String(streamId) } },
+    { key: { symbol: "amount" }, val: { i128: String(amount) } },
+    { key: { symbol: "code" }, val: { u32: code } },
+  ],
+});
 
 const eventToExpected = (event) => {
   const specEvent = spec.events.find(
@@ -246,7 +308,7 @@ const eventField = (event, name) => {
 const build = (scenario) => {
   const contract = scenario.contract ?? CONTRACT_ID;
   const event = scenario.event
-    ? loadEvent(scenario.snapshot, scenario.event, { dir: scenario.snapshotDir, contract })
+    ? loadEvent(scenario.snapshot, scenario.event, { dir: scenario.snapshotDir })
     : null;
   const args = scenario.args(event);
   const functionSpec = spec.functions.find((f) => f.name === scenario.function);
@@ -375,6 +437,104 @@ const scenarios = [
     args: () => ({ stream_id: "1" }),
     error: "StreamNotActive",
   },
+  (() => {
+    const snapshot = "withdraw_many_footprint_harness.1.json";
+    const ids = Array.from({ length: 20 }, (_, index) => index + 1);
+    const amount = "10000000000";
+    return {
+      name: "batch-withdraw-success",
+      provenance:
+        "withdraw_many_settles_20 fully vested streams in contracts/streaming-payments/test_snapshots/test/withdraw_many_footprint_harness.1.json: one Withdrawn event per stream, then BatchWithdrawSummary; returns one WithdrawEntry per id.",
+      snapshot,
+      event: null,
+      snapshotDir: SNAPSHOT_DIR,
+      function: "withdraw_many",
+      args: () => ({
+        recipient: "CAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAITA4",
+        stream_ids: ids.map(String),
+        strict: false,
+      }),
+      events: () =>
+        loadContractEvents(snapshot, ["withdrawn", "batch_withdraw_summary"])
+          .filter((event) => event.body.v0.topics[0].symbol === "withdrawn" ||
+            event.body.v0.topics[0].symbol === "batch_withdraw_summary"),
+      resultScVal: () =>
+        scValXdr(
+          {
+            vec: ids.map((id) => withdrawEntryNode(id, amount, 0)),
+          },
+          StrKey
+        ),
+      result: ids.map((id) => ({
+        stream_id: String(id),
+        amount,
+        code: "0",
+      })),
+    };
+  })(),
+  (() => {
+    const snapshot = "withdraw_many_answers_carry_the_amount_or_the_stable_error_code.1.json";
+    return {
+      name: "batch-withdraw-partial",
+      provenance:
+        "withdraw_many_answers_carry_the_amount_or_the_stable_error_code.1.json plus withdraw_many_settles_eligible_streams_and_reports_the_rest.1.json: stream 1 paid, stream 2 is StreamNotActive, stream 99 is StreamNotFound; non-strict mode returns per-entry rows and the BatchWithdrawSummary.",
+      snapshot,
+      event: null,
+      snapshotDir: SNAPSHOT_DIR,
+      function: "withdraw_many",
+      args: () => ({
+        recipient: "CAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAITA4",
+        stream_ids: ["1", "2", "99"],
+        strict: false,
+      }),
+      events: () =>
+        loadContractEvents(snapshot, ["withdrawn", "batch_withdraw_summary"]),
+      resultScVal: () =>
+        scValXdr(
+          {
+            vec: [
+              withdrawEntryNode(1, "10000000000", 0),
+              withdrawEntryNode(2, 0, errorCode("StreamNotActive")),
+              withdrawEntryNode(99, 0, errorCode("StreamNotFound")),
+            ],
+          },
+          StrKey
+        ),
+      result: [
+        { stream_id: "1", amount: "10000000000", code: "0" },
+        { stream_id: "2", amount: "0", code: String(errorCode("StreamNotActive")) },
+        { stream_id: "99", amount: "0", code: String(errorCode("StreamNotFound")) },
+      ],
+    };
+  })(),
+  {
+    name: "error-batch-withdraw-empty",
+    provenance:
+      "withdraw_many_bounds_the_batch_and_rejects_duplicates_upfront.1.json/test assertion: an empty stream_ids vector reverts with WithdrawBatchEmpty before any stream is read.",
+    snapshot: null,
+    event: null,
+    function: "withdraw_many",
+    args: () => ({
+      recipient: "CAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAITA4",
+      stream_ids: [],
+      strict: false,
+    }),
+    error: "WithdrawBatchEmpty",
+  },
+  {
+    name: "error-batch-withdraw-unknown-strict",
+    provenance:
+      "withdraw_many strict/unknown-stream semantics from withdraw_many_settles_eligible_streams_and_reports_the_rest.1.json: strict=true turns StreamNotFound into a top-level revert, while non-strict mode returns it as a WithdrawEntry code.",
+    snapshot: null,
+    event: null,
+    function: "withdraw_many",
+    args: () => ({
+      recipient: "CAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAITA4",
+      stream_ids: ["99"],
+      strict: true,
+    }),
+    error: "StreamNotFound",
+  },
   ...[
     ["get-stream-active", "create_stream_accepts_exact_capacity_boundary.1.json"],
     ["get-stream-cancelled", "cancel_before_start_refunds_everything_to_sender.1.json"],
@@ -409,9 +569,6 @@ const SCHEDULE_SNAPSHOT_DIR = join(
   "schedule_test"
 );
 const scheduleSnap = (name) => `${name}.1.json`;
-
-const mapOf = (node) =>
-  Object.fromEntries(node.map.map(({ key, val }) => [key.symbol, val]));
 
 /** The stored `Intent(1)` entry of a schedule snapshot. */
 const loadStoredIntent = (snapshotFile) => {

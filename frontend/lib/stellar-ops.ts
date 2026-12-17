@@ -98,30 +98,23 @@ export function buildCancelStreamOperation(
   );
 }
 
-export function pageBoundsScVal(bounds?: { offset: number; limit: number }): xdr.ScVal {
-  if (!bounds) {
-    return xdr.ScVal.scvVoid();
-  }
-  return xdr.ScVal.scvMap([
-    new xdr.ScMapEntry({
-      key: xdr.ScVal.scvSymbol("limit"),
-      val: u32(bounds.limit),
-    }),
-    new xdr.ScMapEntry({
-      key: xdr.ScVal.scvSymbol("offset"),
-      val: u32(bounds.offset),
-    }),
-  ]);
-}
-
-export function buildWithdrawAllOperation(
-  contractId: string,
+/**
+ * Builds a `withdraw_many` call on the stream-admin contract (#441):
+ * claims the accrued balance of several streams in one transaction, one
+ * entry per id, in request order. `strict=false` keeps partial success
+ * (the call settles what it can and reports the rest per entry); `true`
+ * reverts the whole call on any per-entry rejection.
+ */
+export function buildWithdrawManyOperation(
+  adminContractId: string,
   recipient: string,
-  pageBounds?: { offset: number; limit: number }
+  streamIds: (string | number | bigint)[],
+  strict: boolean
 ): xdr.Operation {
-  return new Contract(contractId).call(
-    "withdraw_all",
+  return new Contract(adminContractId).call(
+    "withdraw_many",
     scAddr(recipient),
-    pageBoundsScVal(pageBounds)
+    xdr.ScVal.scvVec(streamIds.map((id) => u64(id))),
+    nativeToScVal(strict)
   );
 }

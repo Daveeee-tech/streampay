@@ -3,7 +3,7 @@
 # Goal: < 5 minutes from clone to a fully working environment.
 set -euo pipefail
 
-STELLAR_CLI_VERSION="${STELLAR_CLI_VERSION:-28.1.0}"
+STELLAR_CLI_VERSION="${STELLAR_CLI_VERSION:-30.0.1}"
 ARCH="$(uname -m)"
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 
@@ -11,12 +11,7 @@ say() { printf '\n\033[1;36m==> %s\033[0m\n' "$*"; }
 
 # ---------------------------------------------------------------- stellar-cli
 say "Installing stellar-cli v${STELLAR_CLI_VERSION}"
-TARBALL="stellar-cli-${STELLAR_CLI_VERSION}-${ARCH}-unknown-linux-gnu.tar.gz"
-curl -fsSL \
-  "https://github.com/stellar/stellar-cli/releases/download/v${STELLAR_CLI_VERSION}/${TARBALL}" \
-  | tar xz -C /tmp
-sudo install /tmp/stellar /usr/local/bin/stellar
-stellar --version
+"${REPO_ROOT}/scripts/install_stellar_cli.sh" "${STELLAR_CLI_VERSION}"
 
 # -------------------------------------------------------------------- wasm build smoke test
 # soroban-sdk 28 requires the stellar-cli build path (spec-shaking v2 handshake).

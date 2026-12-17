@@ -140,6 +140,14 @@ export interface PipelineConfig {
   backpressureMs?: number;
   /** When false, always use the serial cursor walk. */
   parallel?: boolean;
+  /**
+   * Called with each ledger window proven complete and committed, in
+   * commit order. The window was read with `filters`, so the caller can
+   * certify coverage for exactly the event names those filters subscribe
+   * to (#803 governance coverage). Never called for a window that proved
+   * nothing (`through < from`).
+   */
+  onWindowComplete?: (fromLedger: number, throughLedger: number) => void;
   sleep?: (ms: number) => Promise<void>;
   now?: () => number;
 }
@@ -463,6 +471,9 @@ export class IngestPipeline {
     // The position moves with the data it describes, and only over ledgers that
     // were proven complete.
     this.cfg.sink.setState(this.positionKey, String(read.through));
+    if (read.through >= read.window.from) {
+      this.cfg.onWindowComplete?.(read.window.from, read.through);
+    }
     acc.windowsCommitted += 1;
     acc.requests += read.pages;
     acc.eventsSeen += read.events.length;
@@ -481,6 +492,10 @@ export class IngestPipeline {
       const resume = this.resumeLedger();
       let activeCursor = cursor;
       let through = 0;
+      // Coverage can only be certified for a walk whose starting ledger is
+      // known: resuming from an opaque cursor proves nothing about where
+      // the read began.
+      let walkStart: number | undefined;
       for (;;) {
         let startLedger = this.cfg.initialLedger ?? (resume === undefined ? undefined : resume + 1);
         if (!activeCursor && startLedger === undefined) {
@@ -498,6 +513,7 @@ export class IngestPipeline {
           // exactly here, so progress is still forward.
           break;
         }
+        if (!activeCursor && walkStart === undefined) walkStart = startLedger;
         const page = await this.withBudget(() => this.cfg.source.getEvents({
           ...(activeCursor ? { cursor: activeCursor } : { startLedger }),
           filters: this.cfg.filters,
@@ -524,7 +540,12 @@ export class IngestPipeline {
       }
       // Hand the next tick a windowed position: everything up to the tip that
       // answered us has been read, so window planning can start after it.
-      if (acc.caughtUp) this.cfg.sink.setState(this.positionKey, String(through));
+      if (acc.caughtUp) {
+        this.cfg.sink.setState(this.positionKey, String(through));
+        if (walkStart !== undefined && through >= walkStart) {
+          this.cfg.onWindowComplete?.(walkStart, through);
+        }
+      }
     } catch (error) {
       acc.ok = false;
       acc.caughtUp = false;

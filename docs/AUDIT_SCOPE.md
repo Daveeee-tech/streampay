@@ -3,9 +3,12 @@
 - **Target Version**: `v1.0.0-rc` (Audit Preparation - Refreshed Scope)
 - **Target Network**: Stellar Mainnet (Soroban Protocol 22 / Protocol 23 / Protocol 24+)
 - **In-Scope Contract Crates**:
-  - `contracts/streaming-payments/` (`streampay-contract`) — Core escrow engine & gas sponsorship
+  - `contracts/streaming-payments/` (`streampay-contract`) — Core escrow engine (split core, #441)
+  - `contracts/stream-admin/` (`stream-admin`) — Governance, policy, sponsor, schedule, dispute, ownership/rate, lineage, batch withdrawals
+  - `contracts/stream-types/` (`streampay-types`) — Shared types/errors for the split
   - `contracts/passkey-signer/` (`streampay-passkey-signer`) — On-chain WebAuthn assertion verification
   - `contracts/stream-nft/` (`streampay-stream-nft`) — Companion single-unit SEP-41 stream NFT
+- **Reference Contract (not in the audit scope)**: `contracts/multisig/` (`streampay-multisig`) — K-of-N multisig sender/recipient example; the core contract does not depend on it ([`docs/MULTISIG.md`](./MULTISIG.md))
 - **Pinned Rust Toolchain**: `1.99.1` (`rust-toolchain.toml`)
 - **Pinned Stellar CLI**: `28.1.0` (`.github/workflows/ci.yml`, `docs/REPRODUCING.md`)
 - **Associated Roadmap Milestone**: [README Roadmap v1.0](../README.md#roadmap)
@@ -38,8 +41,8 @@ The audit scope comprises the core smart contract in [`contracts/streaming-payme
 |---|---|---|---|---|---|
 | `create_stream` | `sender` | Allocates new `Stream` with unique monotonic ID; appends ID to sender & recipient indexes | Pulls `deposit_amount` (+ `fee` if enabled) from sender to contract | `StreamCreated`, `FeeCharged` (if fee > 0) | `DepositTransferFailed` (26), `StartTimeInPast` (6), `InvalidTimeRange` (7), `DurationTooLong` (8), `DepositNonPositive` (9) |
 | `create_stream_with_oracle` | `sender` | Same as `create_stream`, with `use_oracle = true` flag enabled | Pulls `deposit_amount` (+ fee) from sender | `StreamCreated`, `FeeCharged` | Same as `create_stream` |
-| `create_streams` | `sender` | Reserves contiguous ID range; persists multiple streams atomically | Groups and pulls aggregate deposits per unique token | `StreamsCreated`, `FeeCharged` (per stream) | `DepositTransferFailed` (26), `BatchEmpty` (47), `BatchTooLarge` (48) |
-| `create_streams_batch` | `sender` | Batched creation with validation bounds | Batched token pulls from sender | `StreamsCreated`, `FeeCharged` | `BatchEmpty` (47), `BatchTooLarge` (48) |
+| `create_streams` | `sender` | Reserves contiguous ID range; persists multiple streams atomically | Groups and pulls aggregate deposits per unique token | `StreamCreated` (per stream), `StreamsCreated`, `FeeCharged` (per charged stream) | `DepositTransferFailed` (26), `BatchEmpty` (47), `BatchTooLarge` (48) |
+| `create_streams_batch` | `sender` | Batched creation with validation bounds | Batched token pulls from sender | `StreamCreated`, `FeeCharged` (per successful entry) | `BatchEmpty` (47), `BatchTooLarge` (48) |
 | `withdraw` | `recipient` | Increments `stream.withdrawn`; sets status `Depleted` if fully drained | Transfers specified `amount` from contract to `recipient` | `Withdrawn` | `InsufficientStreamBalance` (1), `StreamNotActive` (5), `RecipientPayoutFailed` (28) |
 | `withdraw_max` | `recipient` | Increments `stream.withdrawn` by all currently available tokens; sets `Depleted` if drained | Transfers all accrued unwithdrawn balance to `recipient` | `Withdrawn` | `InsufficientStreamBalance` (1) (if 0 available), `StreamNotActive` (5), `RecipientPayoutFailed` (28) |
 | `top_up` | `sender` | Increments `stream.deposit`; preserves linear duration and original window | Pulls added `amount` from `sender` to contract | `StreamToppedUp` | `TopUpNonPositive` (10), `StreamNotActive` (5), `TopUpTransferFailed` (27) |

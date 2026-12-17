@@ -1,11 +1,15 @@
 "use server";
 
+import { readApprovedTemplate, readAssetPreflight } from "@/lib/stellar-read";
+
 import {
   fetchStreamIdsPage,
   readAvailable,
   readRefundTarget,
   readStream,
+  readMultisigConfig,
   readStreamPolicy,
+  readTemplatePolicyInputs,
 } from "@/lib/stellar-read";
 import {
   decodePaymentLinkRef,
@@ -22,6 +26,16 @@ export async function readAvailableAction(streamId: string) {
   return (await readAvailable(streamId)).toString();
 }
 
+/** Fresh approved-template read for submit-time verification (#789); null fails closed. */
+export async function readApprovedTemplateAction(templateId: number, version: number) {
+  return readApprovedTemplate(templateId, version);
+}
+
+/** Real per-asset preflight (allowlist/balance/trustline); nulls fail closed (#796). */
+export async function readAssetPreflightAction(token: string, sender: string, recipient: string) {
+  return readAssetPreflight(token, sender, recipient);
+}
+
 export async function readRefundTargetAction(streamId: string) {
   return readRefundTarget(streamId);
 }
@@ -36,6 +50,15 @@ export async function fetchStreamIdsPageAction(
 
 export async function readStreamPolicyAction(token?: string) {
   return readStreamPolicy(token);
+}
+
+/** Fail-closed policy inputs for template preflight (#793). */
+export async function readTemplatePolicyAction(token: string) {
+  return readTemplatePolicyInputs(token);
+}
+
+export async function readMultisigConfigAction(address: string) {
+  return readMultisigConfig(address);
 }
 
 export interface PaymentLinkResolution {
