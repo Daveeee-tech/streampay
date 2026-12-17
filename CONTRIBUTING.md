@@ -141,7 +141,7 @@ the source, then regenerate.
 
 | Generated file | Generated from | Gate (CI job) |
 |---|---|---|
-| `docs/ERROR_SURFACE.md` | `contracts/streaming-payments/src/errors.rs` + `surface.rs`, via the `error_surface_doc` cargo example | "Error-surface table is up to date" (Contract) |
+| `docs/ERROR_SURFACE.md` | `contracts/stream-types/src/errors.rs` + core/admin `surface.rs` registries, via the `error_surface_doc` cargo example | "Error-surface table is up to date" (Contract) |
 | `docs/errors.md`, `docs/errors/<code>.md`, `frontend/lib/errors.ts` | the same error surface, via `tooling/generate-error-catalog.mjs` | "Error catalog is up to date" (Perf budgets) |
 | `tests/vectors/accrual_vectors.json` | the Rust reference model, via `scripts/generate-vectors.mjs` | "Differential vectors are up to date" (Frontend) |
 | `docs/openapi.json`, `frontend/public/openapi.json` | `frontend/lib/openapi.ts` (the same source the runtime route `frontend/app/openapi.json/route.ts` serves), via `frontend/scripts/generate-openapi.ts` | "OpenAPI spec is up to date" (Frontend) |

@@ -145,7 +145,7 @@ jobs:
             URL=$(gh api -X POST "repos/$GITHUB_REPOSITORY/issues/$ISSUE/comments" \
               --input "$RUNNER_TEMP/comment.json" --jq .html_url)
           fi
-          POSTED=$(gh api "repos/$GITHUB_REPOSITORY/issues/comments/$(basename "$URL")" --jq .body)
+          POSTED=$(gh api "repos/$GITHUB_REPOSITORY/issues/comments/${URL##*#issuecomment-}" --jq .body)
           case "$POSTED" in
             *"## Merge preview"*) echo "published: $URL" ;;
             *) echo "::error::the tracking comment does not contain the report (got $(printf '%s' "$POSTED" | head -c 80))"; exit 1 ;;

@@ -73,8 +73,7 @@ Metrics, alerting stack, and operational diagnosis: [`docs/RUNBOOK.md`](./docs/R
 | `create_streams(sender, inputs: Vec<StreamInput>) → Vec<u64>` | anyone (sender auth required) | one pull per token | `StreamsCreated`; `FeeCharged` per charged stream |
 | `withdraw(stream_id, amount)` | recipient | pays out ≤ accrued | `Withdrawn` |
 | `withdraw_max(stream_id) → i128` | recipient | pays out all accrued, atomically | `Withdrawn` |
-| `withdraw_many(recipient, stream_ids: Vec<u64>, strict) → Vec<WithdrawEntry>` | recipient of every listed stream | pays out each settled stream's accrued balance, in one transaction | `Withdrawn` per settled stream; `BatchWithdrawSummary` |
-| `withdraw_all(recipient, page_bounds) → WithdrawAllResult` | recipient | batch-withdraws accrued funds, aggregated per asset | `Withdrawn` per stream |
+| `withdraw_many(recipient, stream_ids: Vec<u64>, strict) → Vec<WithdrawEntry>` (admin contract) | recipient of every listed stream | batch-withdraws accrued funds across ≤20 streams; claim-all = `recipient_streams` paging + chunked `withdraw_many` (`withdraw_all` was removed in the #441 split, see `docs/CLAIM_ALL.md`) | `Withdrawn` per stream |
 | `cancel_stream(caller, stream_id)` | sender; recipient iff `cancelable` | pro-rata split, atomic | `StreamCancelled` |
 | `top_up(stream_id, amount)` | sender | pulls added funds | `StreamToppedUp` |
 | `raise_dispute(stream_id)` | recipient | pulls escalating anti-griefing bond in | `DisputeRaised` |
@@ -442,6 +441,7 @@ npm run rent -- --streams 1000             # rent + cost projection
 
 ```text
 contracts/streaming-payments/   the contract (lib.rs, stream.rs, schedule.rs, treasury.rs, errors.rs, events.rs, test.rs, schedule_test.rs)
+contracts/multisig/             reference K-of-N multisig sender/recipient (custom account + propose/approve/execute)
 frontend/                       minimal Next.js UI (Freighter wallet)
 tools/streampay-cli/            headless CLI: transactions, key encrypt, status/get --watch
 indexer/                        Soroban event indexer (TypeScript + SQLite + REST API)
@@ -463,6 +463,7 @@ docs/DEPLOY_PIPELINE.md         sandbox → testnet → mainnet-canary promotion
 docs/CANARY_RUNBOOK.md          mainnet canary + rollback procedure
 docs/DEMO.md                    verified testnet walkthrough
 docs/EVENTS.md                  generated catalogue of every contract event
+docs/MULTISIG.md                K-of-N multisig senders/recipients: design, fees, security notes
 schemas/events/README.md        event schema registry: generator, compatibility gate, consumer workflow
 indexer/README.md               event indexer setup, configuration, and API
 docs/GOOD_FIRST_ISSUES.md       ready-to-file contributor tickets

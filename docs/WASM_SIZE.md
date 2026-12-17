@@ -1,7 +1,10 @@
 # Contract Wasm size (issue #58)
 
-**Current state: 129,742 bytes against a 131,072-byte protocol limit** — see
-[The wall](#the-wall-127-kb-is-not-a-budget-any-more-it-is-the-deploy-limit-bulk-merge--129742-b).
+**Current state: core `streampay_contract.wasm` 126,843 bytes against the
+130,048-byte budget (`WASM_SIZE_BUDGET_KB` = 127), 3,205 B of headroom; new
+`stream_admin.wasm` 98,564 bytes** — see
+[The split](#the-split-441-core--stream-admin-171161-b--126843-b) and
+`docs/SPLIT_DESIGN.md`.
 Everything above that section is the history of how the gate got here, kept
 because each re-baseline records *why* the number moved, not just where it is.
 
@@ -130,8 +133,10 @@ and oracle flag differing. They now share one private helper,
 `StreamingPayments::persist_new_stream`, keeping the exact effect order (the
 CEI operation-order goldens for the scheduled paths are byte-identical).
 
-The atomic `create_streams` batch loop intentionally does **not** emit
-per-stream `StreamCreated` events, so it keeps its own leg and was not merged.
+At that measurement the atomic `create_streams` batch loop did **not** emit
+per-stream `StreamCreated` events, so it kept its own leg and was not merged.
+It now emits those facts for event-sourced analytics while retaining the
+`StreamsCreated` summary.
 
 `code` shrinks 37,770 → 37,288; the two call sites that inlined the leg
 (`create_streams_batch` 1,086 → 795, `execute_scheduled` 914 → 773) now call
@@ -619,3 +624,110 @@ copies of the creation effects leg now call the shared `persist_new_stream`
 helper (which accounts for most of the remaining −50 B of spread). Full
 before/after tables are regenerable with `scripts/wasm-report.mjs` against any
 build artifact.
+
+## The split (#441): core + stream-admin (171,161 B → 126,843 B)
+
+The pre-declared lever from the #620 gate decision and "The wall" section,
+taken when `main` reached **171,161 B** — 41,113 B over the 130,048 B budget
+and 40,089 B over the 131,072 B protocol limit: an undeployable contract, not
+a failing check. The failing test was
+`storage_golden::replay::upgrade_replay_preserves_every_record`
+(`write bytes: 171264 > 132096`); dust-economics tests passed throughout.
+
+The release profile was already maximally size-optimized (`opt-level="z"`,
+strip symbols, panic abort, codegen-units 1, LTO true) and the spec was
+already doc-free (spec-shaking v2), so no profile or doc lever remained. The
+split moves whole coupled families out of the core contract into a second
+contract, `stream-admin`, with a shared `stream-types` crate for the types
+both sides need. Escrow and stream state stay in core; the admin contract
+orchestrates (governance, policy, sponsor, schedule, dispute, ownership,
+rate, oracle-admin, lineage split/merge, release conditions, batch withdraw)
+and calls back into core through thin `admin_apply_*` setters that check the
+caller is the wired admin contract (`set_admin_contract`, one-shot,
+governor-only). Deploy order is core → admin(core, governor) → wire core to
+admin; see `docs/DEPLOYMENT.md`.
+
+### Measured progression (pinned stellar-cli 28.1.0, rustc 1.99.1)
+
+| Stage | Change | Core (bytes) | Δ |
+|---|---|---|---|
+| Baseline | `main` before the split | **171,161** | — |
+| 1 | First split: governance/policy/sponsor/schedule/dispute/ownership/rate/oracle-admin families to `stream-admin` + `stream-types` (PR #767) | **138,160** | −33,001 |
+| 2 | Lineage (split/merge) + release conditions to `stream-admin` | **133,549** | −4,611 |
+| 3 | `withdraw_many` to `stream-admin` + `withdraw_all` **cut** | **129,734** | −3,815 |
+| 4 | Interface doc strings gated out of the wasm spec (CI gate, issue #58 Technique 1: `///` → `#[cfg_attr(not(target_family = "wasm"), doc = ...)]` on the thin setters) | **126,022** | −3,712 |
+| 5 | PR #767 review fixes: governor-gated `policy_init`, on-chain admin pairing verification in `set_admin_contract`, legacy scheduled-intent import (`import_legacy_intent` / `admin_consume_legacy_intent`) | **126,843** | +821 |
+
+Admin wasm at stage 5: **98,564 B**. Combined two-contract deployment:
+225,407 B across two deployable artifacts (each under the 131,072 B wall).
+
+### Why moves net less than deletions
+
+A move pays for a thin setter + its spec entry on the core side (~300–400 B)
+and keeps the orchestration code in the admin contract, so the net saving is
+roughly half the deleted entrypoints' cost. Measured on the stage-2 tree:
+removing the 7 new core functions (`admin_apply_lineage_split`,
+`admin_apply_lineage_merge`, `admin_register_condition`,
+`admin_record_attestation`, `admin_expire_condition`, `lineage_input`,
+`get_condition_attestation`) gives 125,025 B — the new surface costs
+**8,524 B**, against a gross move saving of 13,135 B. Deletion probes on the
+same tree: split+merge −8,734 B; withdraw_all + withdraw_many −4,538 B;
+attest_condition −2,721 B; create_stream_with_nft −1,741 B;
+register_condition −1,413 B.
+
+### The one cut: `withdraw_all` (stage 3)
+
+After stage 2 the gap was 3,501 B. The remaining clean moves (sweep ~−800 B,
+nft-mint ~−300 B, expire-fold ~−250 B, lineage_input slimming ~−500 B)
+combined still fell short, so the smallest defensible cut was used:
+`withdraw_all` is removed; `withdraw_many` is preserved by moving it to the
+admin contract. The same outcome is replicable from the existing
+`recipient_streams(env, recipient, offset, limit)` view plus `withdraw_many`,
+paying one transfer per stream instead of one per asset. `withdraw_all` was
+used by `frontend/lib/stellar.ts` (`withdrawAllFromStreams`) and the TS SDK
+`withdrawAll` — both are reimplemented over the replicate path in the same PR.
+**This cut is a maintainer decision point: it is documented here and in the
+PR body so it can be vetoed at review; the budget was never raised.**
+
+### Section breakdown (stage 4, canonical build)
+
+| Section | Core | Admin |
+|---|---|---|
+| `code` | 82,435 | 58,289 |
+| `contractspecv0` | 31,595 | 28,179 |
+| `data` | 8,684 | 7,201 |
+| `export` | 1,935 | 1,630 |
+| `type` / `import` / `function` / `memory` / `global` | 1,068 | 789 |
+| `contractmeta` / `contractenvmeta` | 305 | 260 |
+| **Total** | **126,022** | **96,408** |
+
+Stage 4's saving is entirely the spec section: gating the 13 doc groups on
+the thin setters out of the wasm build removed 3,712 B of doc strings from
+`contractspecv0` (35,307 → 31,595 B). The admin breakdown is unchanged.
+
+Reproduce either row with:
+
+```bash
+cd contracts/streaming-payments && stellar contract build   # core: 126,022 B
+cd ../stream-admin && stellar contract build                 # admin: 96,408 B
+node scripts/wasm-report.mjs ../../target/wasm32v1-none/release/<name>.wasm
+```
+
+### Behaviour changes in the split (also in the PR body)
+
+- Sweep no longer blocks on a pending *rate* proposal (rate state lives in
+  admin storage now); ownership/sender-transfer encumbrance is preserved via
+  a `TransferPending` flag mirrored into core.
+- Sponsor signed messages now commit to the **admin** contract address, not
+  core's. Integrators signing sponsor authorizations must re-target.
+- `withdraw_all` is gone (see the cut above); `withdraw_many` keeps its exact
+  semantics and now lives on the admin contract.
+
+### Gate decision
+
+`WASM_SIZE_BUDGET_KB` stays at **127** (130,048 B). The budget was never
+raised: 128 KB is the wall itself, and the split is what closed the gap. The
+3,205 B of headroom is thin by design — the next interface addition to core
+must go to the admin contract or be a cut, and the gate failure is the
+intended signal. Two digests now ship per release (core + admin); operators
+must repin both — see the digest-change notes in `docs/DEPLOYMENT.md`.

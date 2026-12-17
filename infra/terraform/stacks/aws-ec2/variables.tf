@@ -38,6 +38,17 @@ variable "contract_id" {
   }
 }
 
+variable "admin_contract_id" {
+  description = "Soroban contract id of the stream-admin contract (#441). Empty means a pre-split single-contract deployment: the indexer watches the core contract only."
+  type        = string
+  default     = ""
+
+  validation {
+    condition     = var.admin_contract_id == "" || can(regex("^C[A-Z2-7]{55}$", var.admin_contract_id))
+    error_message = "admin_contract_id must be empty or a Soroban contract id: C followed by 55 base32 characters (56 total)."
+  }
+}
+
 variable "network" {
   description = "Stellar network: testnet, futurenet or mainnet."
   type        = string

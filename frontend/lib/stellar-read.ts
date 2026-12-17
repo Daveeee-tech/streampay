@@ -1,5 +1,7 @@
 import "server-only";
 
+import { StrKey } from "@stellar/stellar-sdk";
+
 import {
   Account,
   Address,
@@ -12,6 +14,11 @@ import {
   xdr,
 } from "@stellar/stellar-sdk";
 import type { StreamPolicyView, StreamView } from "@/lib/stream-types";
+import {
+  resolvePolicySource,
+  type PolicyInput,
+} from "@/lib/template-preflight";
+import { isContractAddress, toMultisigView, type MultisigView } from "@/lib/multisig";
 // The `StreamPolicy` shape comes from the generated event-schema registry
 // (schemas/events/registry.json), shared with the indexer (issue #213).
 import type { StreamPolicy } from "@/lib/generated/events";
@@ -56,12 +63,20 @@ async function simulateRead(
   method: string,
   args: xdr.ScVal[]
 ): Promise<xdr.ScVal | null> {
+  return simulateReadOn(contract(), method, args);
+}
+
+async function simulateReadOn(
+  target: Contract,
+  method: string,
+  args: xdr.ScVal[]
+): Promise<xdr.ScVal | null> {
   const server = new rpc.Server(RPC_URL);
   const transaction = new TransactionBuilder(DUMMY_SOURCE, {
     fee: "100",
     networkPassphrase: NETWORK,
   })
-    .addOperation(contract().call(method, ...args))
+    .addOperation(target.call(method, ...args))
     .setTimeout(30)
     .build();
   const simulated = await server.simulateTransaction(transaction);
@@ -111,6 +126,75 @@ export async function readAvailable(streamId: string): Promise<bigint> {
     throw new Error(`Stream #${streamId} not found or RPC unavailable`);
   }
   return BigInt(scValToNative(retval) as bigint);
+}
+
+/** Serializable approved-template view (bigint fields as strings). */
+export interface ApprovedTemplateView {
+  id: number; version: number; token: string; durationSeconds: string;
+  cancelable: boolean; useOracle: boolean; minDeposit: string; maxDeposit: string;
+}
+
+/**
+ * Fresh onchain read of an approved template via `get_template(id, version)`
+ * for submit-time locked-field verification (#789). `null` when the template
+ * does not exist or the read fails — callers must fail closed, never fall
+ * back to a draft's embedded copy. The contract has no deprecated flag:
+ * a missing template is the deprecation/removal signal available onchain.
+ */
+export async function readApprovedTemplate(
+  templateId: number, version: number
+): Promise<ApprovedTemplateView | null> {
+  try {
+    const retval = await simulateReadStrict("get_template", [u32(templateId), u32(version)]);
+    if (!retval) return null;
+    const raw = scValToNative(retval) as Record<string, unknown> | null;
+    if (!raw) return null;
+    return {
+      id: Number(raw.id), version: Number(raw.version), token: String(raw.token),
+      durationSeconds: String(raw.duration), cancelable: Boolean(raw.cancelable),
+      useOracle: Boolean(raw.use_oracle), minDeposit: String(raw.min_deposit),
+      maxDeposit: String(raw.max_deposit),
+    };
+  } catch {
+    return null;
+  }
+}
+
+/** Serializable per-asset preflight facts; null = unverified, always blocks. */
+export interface AssetPreflightView {
+  assetAllowed: boolean | null;
+  /** Sender balance in smallest units, as a string. */
+  balance: string | null;
+  /** Recipient trustline/authorization on the token contract. */
+  trustline: boolean | null;
+}
+
+/**
+ * Real preflight reads for one portfolio leg (#796): allowlist via
+ * `policy_is_asset_allowed(token)`, sender balance via the token contract's
+ * SEP-41 `balance(sender)`, recipient trustline via `authorized(recipient)`.
+ * Each read fails closed to `null` independently. `token` must be a token
+ * contract (C…) address; anything else is unverified across the board.
+ */
+export async function readAssetPreflight(
+  token: string, sender: string, recipient: string
+): Promise<AssetPreflightView> {
+  const view: AssetPreflightView = { assetAllowed: null, balance: null, trustline: null };
+  if (!StrKey.isValidContract(token.trim())) return view;
+  try {
+    const retval = await simulateReadStrict("policy_is_asset_allowed", [scAddr(token.trim())]);
+    view.assetAllowed = retval ? Boolean(scValToNative(retval)) : null;
+  } catch { /* stays null: unverified blocks */ }
+  const tokenContract = new Contract(token.trim());
+  try {
+    const retval = await simulateReadOn(tokenContract, "balance", [scAddr(sender)]);
+    view.balance = retval ? String(scValToNative(retval)) : null;
+  } catch { /* stays null */ }
+  try {
+    const retval = await simulateReadOn(tokenContract, "authorized", [scAddr(recipient)]);
+    view.trustline = retval ? Boolean(scValToNative(retval)) : null;
+  } catch { /* stays null */ }
+  return view;
 }
 
 /**
@@ -177,4 +261,104 @@ export async function readStreamPolicy(
   } catch {
     return null;
   }
+}
+/**
+ * Signer requirements of a multisig (`contracts/multisig`) at `address`, read
+ * from its `config()` view. `null` for a non-contract address, a contract
+ * that is not a multisig, or an RPC failure — the create form then shows its
+ * generic contract-address note instead.
+ */
+export async function readMultisigConfig(
+  address: string
+): Promise<MultisigView | null> {
+  if (!isContractAddress(address)) return null;
+  try {
+    const retval = await simulateReadOn(new Contract(address.trim()), "config", []);
+    if (!retval) return null;
+    return toMultisigView(scValToNative(retval), CONTRACT_ID);
+  } catch {
+    return null;
+  }
+}
+
+function toPolicyView(raw: StreamPolicy | null): StreamPolicyView | null {
+  if (!raw) return null;
+  return {
+    minDeposit: String(raw.min_deposit),
+    minDuration: Number(raw.min_duration),
+    maxDuration: Number(raw.max_duration),
+    minRate: String(raw.min_rate),
+    maxRate: String(raw.max_rate),
+  };
+}
+
+/**
+ * Policy inputs for template preflight (#793), fail-closed: unlike
+ * `readStreamPolicy` (which returns null on any failure), an RPC or
+ * simulation failure here yields `status: "unavailable"` so preflight
+ * renders "cannot verify" instead of assuming permissive bounds. The
+ * effective policy is resolved onchain by `get_stream_policy(token)`
+ * (token-specific policy takes precedence over the global default). The
+ * global default is read separately via `get_stream_policy(None)` so the
+ * reported source is accurate: a policy that merely fell back to the
+ * global default is labelled `"global"`, never `"token"`.
+ */
+export async function readTemplatePolicyInputs(
+  token: string
+): Promise<PolicyInput> {
+  try {
+    const policyRetval = await simulateReadStrict("get_stream_policy", [
+      nativeToScVal(new Address(token), { type: "address" }),
+    ]);
+    const policy = toPolicyView(
+      policyRetval
+        ? (scValToNative(policyRetval) as StreamPolicy | null)
+        : null
+    );
+    const globalRetval = await simulateReadStrict("get_stream_policy", [
+      nativeToScVal(null),
+    ]);
+    const globalPolicy = toPolicyView(
+      globalRetval
+        ? (scValToNative(globalRetval) as StreamPolicy | null)
+        : null
+    );
+    const allowedRetval = await simulateReadStrict("policy_is_asset_allowed", [
+      scAddr(token),
+    ]);
+    return {
+      status: "loaded",
+      policy,
+      assetAllowed: allowedRetval
+        ? Boolean(scValToNative(allowedRetval))
+        : null,
+      source: resolvePolicySource(policy, globalPolicy),
+      fetchedAt: new Date().toISOString(),
+    };
+  } catch (error) {
+    return {
+      status: "unavailable",
+      reason: error instanceof Error ? error.message : String(error),
+    };
+  }
+}
+
+/** Like `simulateRead`, but a simulation error throws instead of null. */
+async function simulateReadStrict(
+  method: string,
+  args: xdr.ScVal[]
+): Promise<xdr.ScVal | null> {
+  const server = new rpc.Server(RPC_URL);
+  const transaction = new TransactionBuilder(DUMMY_SOURCE, {
+    fee: "100",
+    networkPassphrase: NETWORK,
+  })
+    .addOperation(contract().call(method, ...args))
+    .setTimeout(30)
+    .build();
+  const simulated = await server.simulateTransaction(transaction);
+  if (rpc.Api.isSimulationError(simulated)) {
+    throw new Error(`simulation of ${method} failed: ${simulated.error}`);
+  }
+  return simulated.result?.retval ?? null;
 }

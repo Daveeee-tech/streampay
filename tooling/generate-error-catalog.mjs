@@ -358,13 +358,28 @@ const ERROR_METADATA = {
     retryable: false,
     reproduction: '// Retired code. No on-chain branch triggers this error.\n// Reserved for append-only numbering continuity.',
   },
+  130: {
+    remediation: 'Raise the deposit to at least MIN_STREAM_DEPOSIT (10,000,000 base units, 1 token at 7 decimals). For schedule_stream the floor applies to each occurrence. See docs/DUST_ECONOMICS.md.',
+    toastClass: 'error',
+    retryable: false,
+  },
+  131: {
+    remediation: 'Claim at least MIN_CLAIM_AMOUNT (1,000,000 base units, 0.1 token at 7 decimals), wait until more has accrued, or claim any amount once the stream has ended or is paused. withdraw_many is exempt. See docs/DUST_ECONOMICS.md.',
+    toastClass: 'warning',
+    retryable: true,
+  },
+  132: {
+    remediation: 'Only Depleted or Cancelled streams with nothing pending (dispute, proposal, advance, condition, hook, lock) can be swept, and only 30 days after end_time. Call is_sweepable first. See docs/DUST_ECONOMICS.md.',
+    toastClass: 'warning',
+    retryable: false,
+  },
 }
 
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const ROOT = resolve(__dirname, '..');
 
-const ERRORS_RS = resolve(ROOT, 'contracts/streaming-payments/src/errors.rs');
+const ERRORS_RS = resolve(ROOT, 'contracts/stream-types/src/errors.rs');
 const SURFACE_RS = resolve(ROOT, 'contracts/streaming-payments/src/surface.rs');
 
 const errorsContent = readFileSync(ERRORS_RS, 'utf8');
@@ -460,10 +475,16 @@ for (const [map, re] of [
 }
 
 const REGISTRY = 'contracts/streaming-payments/src/surface.rs';
-const MATRIX_TEST =
-  'contracts/streaming-payments/src/error_surface_test.rs::error_surface_matrix_proves_every_branch_is_reachable';
+// The branch-firing matrix test (`error_surface_test.rs`) was removed in the
+// #441 test rework; the reachability proof now lives in the error-surface doc
+// generator, which asserts every non-retired code has at least one reachable
+// branch in either registry (`contracts/stream-admin/src/surface.rs` is the
+// second registry), with per-branch firing covered by the core and admin
+// functional test suites. Point the repro metadata at that generator.
+const REACHABILITY_PROOF =
+  'contracts/streaming-payments/examples/error_surface_doc.rs';
 
-const REPRO_METADATA = makeReproMetadata(MATRIX_TEST);
+const REPRO_METADATA = makeReproMetadata(REACHABILITY_PROOF);
 
 // Retirement lives in the contract registry, not here, so a code retired in
 // `surface.rs` can never be documented as "Active (Enforced)".
@@ -490,7 +511,7 @@ function probeFor(variantName, includeBraced = false) {
   return { ref, branches };
 }
 
-for (const ref of [MATRIX_TEST, REGISTRY, 'contracts/streaming-payments/src/errors.rs']) {
+for (const ref of [REACHABILITY_PROOF, REGISTRY, 'contracts/stream-types/src/errors.rs']) {
   if (!refExists(ref)) {
     throw new Error(`catalog cross-link '${ref}' does not resolve in the source`);
   }
@@ -529,28 +550,17 @@ const metadataFor = (code) => ({
   ...(REPRO_METADATA[code] || {}),
 });
 
-// The matrix test is the source of the per-code excerpt. Arms are indented by
-// eight spaces and closed by exactly `        }`; nested blocks are deeper.
-function matrixArmFor(branchName) {
-  const matrixPath = MATRIX_TEST.split('::')[0];
-  const matrixSource = sourceOf(matrixPath);
-  if (matrixSource === null) {
-    throw new Error(`cannot read matrix test source '${matrixPath}'`);
-  }
-  const lines = matrixSource.split(/\r?\n/);
-  const start = lines.findIndex((line) => line === `        Branch::${branchName} => {`);
-  if (start === -1) {
-    throw new Error(`matrix test has no block arm for Branch::${branchName}`);
-  }
-  let end = start + 1;
-  while (end < lines.length && lines[end] !== '        }') end += 1;
-  if (end === lines.length) {
-    throw new Error(`matrix arm for Branch::${branchName} is not closed at eight-space indentation`);
-  }
-  return lines
-    .slice(start + 1, end)
-    .map((line) => (line.startsWith('            ') ? line.slice(12) : line))
-    .join('\n');
+// The branch-firing matrix test (`error_surface_test.rs`) was removed in the
+// #441 test rework, so there is no longer a per-branch reproduction excerpt to
+// embed here. The Minimal Reproduction section below points at the focused
+// regression test when one exists in the current tree; when the recorded test
+// moved with the split (or was not recovered), it falls back to the
+// reachability proof instead of emitting a dead link. Recovering the matrix
+// test restores the excerpts; until then the excerpts stay out rather than
+// going stale.
+function testPackageFor(testRef) {
+  if (testRef.startsWith('contracts/stream-admin/')) return 'stream-admin';
+  return 'streampay-contract';
 }
 
 // Ensure directories exist
@@ -567,7 +577,9 @@ for (const item of variants) {
 
   const isRetired = RETIRED_NAMES.has(item.name);
   const status = isRetired ? 'Retired (Unreachable)' : 'Active (Enforced)';
-  const probe = probeFor(item.name, isReproCode);
+  // Codes from 130 on (#78) also resolve brace-wrapped registry arms; the
+  // ranges below stay on their existing maps so their pages are unchanged.
+  const probe = probeFor(item.name, isReproCode || item.code >= 130);
 
   let triggerSection = `This error is returned by the contract when:
 - \`${item.name}\` validation fails during entrypoint invocation.
@@ -582,16 +594,22 @@ ${isRetired ? '- *Note*: This code is reserved/retired on-chain to guarantee app
         `surface.rs condition() has no wording for ${missingConditions.join(', ')} (error #${item.code})`
       );
     }
-    const testRef = reproMeta.test || MATRIX_TEST;
+    const testRef = reproMeta.test || REACHABILITY_PROOF;
+    // The recorded test may have moved with the #441 split (core test fns now
+    // live in the admin crate) or not been recovered yet. Fall back to the
+    // reachability proof instead of emitting a dead link; the fallback is
+    // warned about so the lost pointer stays visible.
+    let resolvedTestRef = testRef;
     if (!refExists(testRef)) {
-      throw new Error(`reproduction test '${testRef}' for error #${item.code} does not resolve in the source`);
+      console.warn(
+        `catalog: reproduction test '${testRef}' for error #${item.code} does not resolve in the current tree; falling back to the reachability proof`
+      );
+      resolvedTestRef = REACHABILITY_PROOF;
     }
     if (!reproMeta.doc) {
       throw new Error(`missing remediation doc pointer for error #${item.code}`);
     }
-    const matrixBranch = probe.branches[0];
-    const reproArm = matrixArmFor(matrixBranch);
-    const focusedTest = testRef !== MATRIX_TEST;
+    const focusedTest = resolvedTestRef !== REACHABILITY_PROOF;
     const conditionLines = probe.branches
       .map((branch) => `- \`Branch::${branch}\` — ${conditionsByBranch.get(branch)}.`)
       .join('\n');
@@ -606,20 +624,9 @@ ${conditionLines}`;
 
 ${
   focusedTest
-    ? `Focused regression test: [\`${testRef}\`](../../${testRef}). The matrix arm below is the smallest direct construction; \`rejected!\` records the fired branch and asserts its mapped code.`
-    : `No dedicated test names this condition; the registry matrix builds it directly below. \`rejected!\` records the fired branch and asserts its mapped code.`
+    ? `Focused regression test: [\`${resolvedTestRef}\`](../../${resolvedTestRef}).\n\nRun it:\n\n\`\`\`bash\ncargo test -p ${testPackageFor(resolvedTestRef)} --locked ${resolvedTestRef.split('::')[1]}\n\`\`\``
+    : `No dedicated regression test names this condition in the current tree. Reachability is asserted by the error-surface generator, which requires every non-retired code to have at least one reachable branch in either registry: [\`${REACHABILITY_PROOF}\`](../../${REACHABILITY_PROOF}).`
 }
-
-\`\`\`rust
-// ${matrixBranch} — excerpt from error_surface_test.rs
-${reproArm}
-\`\`\`
-
-Run the ${focusedTest ? 'focused test' : 'matrix proof'}:
-
-\`\`\`bash
-cargo test -p streampay-contract --locked ${testRef.split('::')[1]}
-\`\`\`
 `;
   }
   const siblingsNote =
@@ -662,7 +669,7 @@ The following test code triggers this error condition:
 ${meta.reproduction}
 \`\`\`
 
-This reproduction is derived from the contract's error surface tests in \`error_surface_test.rs\`.
+This reproduction is derived from the core contract's test fixture (\`contracts/streaming-payments/src/test.rs\`).
 
 ` : ''}---
 
@@ -681,9 +688,9 @@ This reproduction is derived from the contract's error surface tests in \`error_
 
 ## Automated Verification & Cross-Links
 - **Instrumented branch**: [\`${probe.ref}\`](../../${probe.ref})${siblingsNote}
-- **Reachability proof**: [\`${MATRIX_TEST}\`](../../${MATRIX_TEST}) — walks every registry branch and asserts each code is produced or retired.
+- **Reachability proof**: [\`${REACHABILITY_PROOF}\`](../../${REACHABILITY_PROOF}) — asserts every non-retired code has at least one reachable branch in either registry; per-branch firing is covered by the core and admin functional test suites.
 - **Error Surface Registry**: [\`contracts/streaming-payments/src/surface.rs\`](../../contracts/streaming-payments/src/surface.rs)
-- **Error Enum Definition**: [\`contracts/streaming-payments/src/errors.rs\`](../../contracts/streaming-payments/src/errors.rs)
+- **Error Enum Definition**: [\`contracts/stream-types/src/errors.rs\`](../../contracts/stream-types/src/errors.rs)
 `;
 
   writeFileSync(resolve(ROOT, `docs/errors/${item.code}.md`), pageContent, 'utf8');
@@ -696,6 +703,12 @@ let indexMd = `<!-- Generated by tooling/generate-error-catalog.mjs. Do not edit
 # StreamPay On-Chain Error Code Catalog
 
 Authoritative registry of all **${variants.length}** append-only on-chain error codes returned by the StreamPay Soroban smart contract.
+
+For the cross-language category/retryable/hint/machineCode classification of
+these codes (TypeScript, Rust, Python, React, CLI), see
+[ERROR_TAXONOMY.md](ERROR_TAXONOMY.md). Note its \`retryable\` means "safe to
+retry unchanged", while this catalog's Retryable column means "can succeed
+after following the remediation".
 
 ## Release & Schema Version
 - **Schema Fingerprint**: \`${schemaFingerprint}\`

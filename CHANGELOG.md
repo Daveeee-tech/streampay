@@ -10,6 +10,32 @@ interface: they are only ever appended to, never renumbered or reused.
 ## [Unreleased]
 
 ### Added
+- Reference K-of-N multisig, `contracts/multisig` (`streampay-multisig`) (#50):
+  an ed25519 custom account (`__check_auth`) plus an on-chain
+  propose / approve / revoke / execute flow with per-function thresholds (e.g.
+  a 1-of-N `cancel_stream`), config epochs that invalidate in-flight proposals,
+  and domain-separated proposal signatures. Integration tests drive the
+  unmodified streaming contract with real authorization: a 2-of-3 multisig
+  creates and tops up a stream, one signer cancels, and a multisig recipient
+  withdraws. The create form accepts a contract (`C…`) recipient and shows a
+  multisig's signer requirements. Design, fees and security notes in
+  `docs/MULTISIG.md`. The streaming contract's auth logic is unchanged.
+- Frontend: the stream detail page's "Available now" figure ticks every
+  second between the 15 s chain reads (#39). The counter evaluates a BigInt
+  mirror of the contract's accrual math (`elapsed_seconds_at`, `streamed_at`,
+  rate segments, `withdrawn`, cancel) at the ledger second recovered from the
+  confirmed `available` read, and freezes at the confirmed value when the
+  stream is ended, cancelled, paused or otherwise not reproducible locally.
+  Honors `prefers-reduced-motion`. Detail refreshes now also read
+  `rate_segments`.
+- Frontend: consent-gated real-user monitoring of Core Web Vitals (LCP, INP, CLS)
+  per route, with sampling, rate limits, a remote kill switch, boundary
+  redaction, a field dashboard at `/rum`, and a lab budget gate
+  (`npm run rum:gate`) that fails on regression. See `docs/RUM.md`.
+- Frontend: stream comparison workbench at `/compare`. Overlays accrual curves,
+  exhaustion forecast and fee estimates for up to 5 streams or hypothetical
+  parameter sets, simulated client-side with a shareable parameter URL.
+- Payout routing (#80): new `contracts/payout-router` contract lets a stream recipient bind an alternate payout address with a 24 hour propose/confirm delay, plugged into the existing Withdraw hook. Events `PayoutBound`, `PayoutActive`, `PayoutCleared`. The streaming contract is unchanged (its Wasm is byte-identical with and without this change). See `docs/PAYOUT_ROUTING.md`.
 - TypeScript SDK: opt-in submit retry policy (#497). `retry` on
   `StreamPayClient` adds bounded exponential backoff with full jitter for
   transient RPC failures. Retries resend the same signed envelope, using its
@@ -41,6 +67,70 @@ interface: they are only ever appended to, never renumbered or reused.
   accepted, and anything that looks like a key is rejected on save and on load.
   Invalid, unknown or contract-less profiles fail with exit code 2 before any RPC
   call. Existing invocations are unchanged.
+- Incremental materialized analytics views with a staleness SLO (#581): the
+  indexer folds its transactional outbox into per-address, per-asset,
+  event-time accrual and rate-ladder views in bounded, crash-safe transactions.
+  Decimal `TEXT` plus `BigInt` accumulation preserves Soroban `i128` amounts;
+  shared fold logic keeps incremental refresh and atomic whole-journal rebuild
+  in parity. Every view publishes ledger/sequence watermarks, event-time
+  staleness and consistency lag, while freshness-gated reads wait or answer
+  `503 stale_view`. Reorg retractions invalidate reads until recovery, forecasts
+  integrate exact effective-time rate changes without scanning streams, and
+  metrics expose no addresses, tokens, stream identifiers or amounts.
+  Analytics-enabled startup requires `START_LEDGER` before the contract's first
+  event; existing databases without complete event history fail closed pending a
+  fresh reindex. Atomic batch creation now publishes per-stream facts, late
+  scheduled execution backfills its original window, and production API bearer
+  authentication plus trusted-proxy-aware mutation throttling are supported.
+  Includes parity, idempotency, rollback, recovery, throughput-budget,
+  privacy and HTTP tests;
+  design in [`docs/ANALYTICS.md`](docs/ANALYTICS.md), triage in RUNBOOK §10,
+  alert rules and a Grafana row.
+- Reconciler continuous state audit with verifiable divergence proofs (#586):
+  the on-chain read and the indexer's own projection are merkleized with one
+  canonical record encoding, so both sides publish comparable roots for the same
+  ledger. A divergence is not an assertion any more — it is an
+  inclusion/exclusion proof naming the offending record, and rounding noise is
+  separated from real faults by re-deriving the verdict from the quantized roots
+  instead of trusting the auditor's own classification. `reconciler/verify.js`
+  recomputes every root and check from published artifacts alone, and a
+  deliberately divergent publication is committed under `reconciler/testdata` so
+  CI re-derives it on every PR (`npm run verify:published`). The reconciler is
+  now strict TypeScript (`npm run build && npm test` in `reconciler/`); the old
+  `.js` sources are gone.
+- Multi-tenant webhook subscription registry (#585): one shared indexer can now
+  serve many integrators without one of them being able to read, replay or
+  exhaust another's deliveries. Subscriptions are gated by a tenant key
+  (`x-streampay-webhook-key`) and scoped to a stable principal; another tenant's
+  endpoint id answers `404`, never `403`, so the API cannot enumerate subscribers.
+  Signing secrets are sealed with AES-256-GCM at rest, disclosed exactly once at
+  registration, and every read path carries only a fingerprint;
+  `POST /api/webhooks/endpoints/:id/rotate-secret` keeps the outgoing key
+  verifying for an overlap window. Per-tenant quotas bound the backlog anyone
+  tenant can create for the shared dispatcher, and delivery is measured per
+  tenant against `WEBHOOK_SLA_MS` with a minimum-sample guard, so one slow
+  subscriber is an account conversation rather than a fleet page. With no
+  `WEBHOOK_TENANT_KEYS` configured the routes keep their historical
+  single-tenant behaviour and the registry-only ones answer `503`.
+- Heuristic anomaly detection on stream patterns (#582): the indexer evaluates
+  a versioned rule catalog (`burst_creation`, `dust_spam`, `circular_flow`,
+  `create_cancel_churn`) over the events it ingests, in event time, and records
+  each hit as a detection that cites the ledger range it was derived from.
+  Detections are re-derivable: `POST /api/anomaly/detections/:id/replay`
+  re-computes the claim from its own citation under the thresholds recorded on
+  the detection and answers `verified` or a precise reason
+  (`citation_incomplete`, `range_too_large`, `rule_version_unavailable`,
+  `not_reproduced`), so an alert can be defended long after the window moved on.
+  Rules run in `shadow` until an operator's reviews clear a false-positive
+  budget — shadow detections are recorded and replayable but page nobody, and
+  promotion is refused with machine-readable reasons until the evidence exists.
+  Incidents dedup with a flap window and opt-in re-notification, alerts route
+  through log/webhook sinks with evidence redacted at the boundary (8-character
+  address prefixes, no amounts), and a false-positive review suppresses that
+  subject for a TTL rather than arguing with it forever. Rules, thresholds and
+  suppression are per tenant over the webhook registry's credentials. Design:
+  [`docs/ANOMALY.md`](docs/ANOMALY.md); triage: RUNBOOK §8; metrics, alert rules
+  and a Grafana row ship with it.
 - CLI shell completions (#518): `streampay completion <bash|zsh|fish>` prints a
   static completion script generated from the CLI's command registry
   (`tools/streampay-cli/src/registry.ts`), which the argument parser and

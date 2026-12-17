@@ -1,10 +1,44 @@
 export * from "./generated.js";
 
 export { StreamPayClient, signerFromKeypair } from "./client.js";
-export type { Signer, StreamPayClientOptions } from "./client.js";
-export { StreamPayMethods } from "./methods.js";
-export { decodeError, StreamPayError } from "./errors.js";
-export type { ContractFailure, FailureKind, StreamPayErrorOptions } from "./errors.js";
+export type { BuildUnsignedOptions, ImportSignedOptions, Signer, StreamPayClientOptions, SubmitSignedOptions } from "./client.js";
+export {
+  AIRGAP_ENVELOPE_SCHEMA,
+  AirGapError,
+  createUnsignedEnvelope,
+  decodeQrChunks,
+  encodeQrChunks,
+  exportUnsignedEnvelope,
+  importSignedEnvelope,
+  parseUnsignedEnvelope,
+  verifySignedEnvelope,
+} from "./airgap.js";
+export type {
+  AirGapEnvelopeExpectation,
+  AirGapErrorCode,
+  AirGapSignedEnvelope,
+  AirGapUnsignedEnvelope,
+  QrChunkOptions,
+  SignedEnvelopeExpectation,
+} from "./airgap.js";
+export { StreamPayMethods, StreamAdminMethods } from "./methods.js";
+export {
+  classifyContractError,
+  classifyError,
+  CLI_EXIT_CODES,
+  decodeError,
+  ERROR_TAXONOMY,
+  isRetryableError,
+  StreamPayError,
+  SYNTHETIC_ERROR_TAXONOMY,
+} from "./errors.js";
+export type {
+  ContractFailure,
+  ErrorCategory,
+  ErrorTaxonomyEntry,
+  FailureKind,
+  StreamPayErrorOptions,
+} from "./errors.js";
 export { decodeEvent, decodeEventXdr, decodeEvents } from "./events.js";
 export {
   DEFAULT_RETRY_POLICY,

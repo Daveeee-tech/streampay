@@ -20,9 +20,11 @@ use soroban_sdk::{
     xdr::{ToXdr, WriteXdr},
     Address, Env, Event, Vec,
 };
+use stream_admin::test_client::StreamAdminClient;
+use stream_admin::StreamAdmin;
 use streampay_contract::{
-    FeeScan, PageBounds, Stream, StreamCancelled, StreamCreated, StreamError, StreamStatus,
-    StreamingPayments, TreasuryStatus, WithdrawAllResult, Withdrawn,
+    FeeScan, Stream, StreamCancelled, StreamCreated, StreamError, StreamStatus, StreamingPayments,
+    TreasuryStatus, WithdrawEntry, Withdrawn, MAX_WITHDRAW_BATCH,
 };
 
 #[contractclient(name = "StreamingPaymentsClient")]
@@ -40,11 +42,7 @@ pub trait StreamingPaymentsApi {
     ) -> Result<u64, StreamError>;
     fn withdraw(env: Env, stream_id: u64, amount: i128) -> Result<(), StreamError>;
     fn withdraw_max(env: Env, stream_id: u64) -> Result<i128, StreamError>;
-    fn withdraw_all(
-        env: Env,
-        recipient: Address,
-        page_bounds: Option<PageBounds>,
-    ) -> Result<WithdrawAllResult, StreamError>;
+    fn set_admin_contract(env: Env, caller: Address, admin: Address) -> Result<(), StreamError>;
     fn cancel_stream(env: Env, caller: Address, stream_id: u64) -> Result<(), StreamError>;
     fn top_up(env: Env, stream_id: u64, amount: i128) -> Result<(), StreamError>;
     fn get_stream(env: Env, stream_id: u64) -> Result<Stream, StreamError>;
@@ -69,6 +67,34 @@ pub trait StreamingPaymentsApi {
     fn stream_fee(env: Env, stream_id: u64) -> Result<i128, StreamError>;
     fn verify_treasury(env: Env, token: Address, start_id: u64, count: u32) -> FeeScan;
     fn total_streams(env: Env) -> u64;
+}
+
+/// `withdraw_all` was cut in the #441 split. Its replacement — page the
+/// recipient's stream index, then settle each page with `withdraw_many`
+/// calls on the admin contract — is what the batch-claim measurements below
+/// exercise, so the numbers stay comparable with the pre-split runs.
+/// `withdraw_many` caps a single call at `MAX_WITHDRAW_BATCH` (20) entries,
+/// so a page is settled in 20-entry chunks, one call per chunk.
+fn claim_all_via_batch(
+    core: &StreamingPaymentsClient,
+    admin: &StreamAdminClient,
+    recipient: &Address,
+    offset: u32,
+    limit: u32,
+) -> Vec<WithdrawEntry> {
+    let ids = core.recipient_streams(recipient, &offset, &limit);
+    let mut settled = Vec::new(&core.env);
+    let mut start = 0u32;
+    while start < ids.len() {
+        let end = (start + MAX_WITHDRAW_BATCH).min(ids.len());
+        let chunk = ids.slice(start..end);
+        let entries = admin
+            .mock_all_auths()
+            .withdraw_many(recipient, &chunk, &false);
+        settled.append(&entries);
+        start = end;
+    }
+    settled
 }
 
 /// Simulated Cold configuration fields if storage were split.
@@ -112,7 +138,13 @@ where
     F: FnOnce() -> R,
 {
     let mut budget = env.cost_estimate().budget();
-    budget.reset_default();
+    // Unlimited, not the test env's default limit: the measurement is the
+    // cost delta of the work, and the batch path settles a page in several
+    // calls (one per 20-entry chunk) whose summed cost exceeds the harness
+    // default while each individual call stays far inside the real 100M
+    // per-transaction ceiling (see the footprint harness, which asserts the
+    // single-call bound).
+    budget.reset_unlimited();
     let cpu_0 = budget.cpu_instruction_cost();
     let mem_0 = budget.memory_bytes_cost();
 
@@ -483,8 +515,14 @@ fn main() {
     let recipient_c = Address::generate(&env_claim);
     let governor_c = Address::generate(&env_claim);
 
-    let contract_id_c = env_claim.register(StreamingPayments, (governor_c,));
+    let contract_id_c = env_claim.register(StreamingPayments, (governor_c.clone(),));
     let client_c = StreamingPaymentsClient::new(&env_claim, &contract_id_c);
+    // withdraw_many lives on the admin contract (#441 split).
+    let admin_id_c = env_claim.register(StreamAdmin, (contract_id_c.clone(), governor_c.clone()));
+    let admin_c = StreamAdminClient::new(&env_claim, &admin_id_c);
+    client_c
+        .mock_all_auths()
+        .set_admin_contract(&governor_c, &admin_id_c);
 
     StellarAssetClient::new(&env_claim, &token_claim).mint(&sender_c, &(100 * DEPOSIT));
     StellarAssetClient::new(&env_claim, &token_claim).approve(
@@ -510,13 +548,7 @@ fn main() {
 
     // 1 stream
     let (_, cost_1) = measure(&env_claim, || {
-        client_c.mock_all_auths().withdraw_all(
-            &recipient_c,
-            &Some(PageBounds {
-                offset: 0,
-                limit: 1,
-            }),
-        )
+        claim_all_via_batch(&client_c, &admin_c, &recipient_c, 0, 1)
     });
     println!(
         "| 1 stream | 1 of 1 | {} | {} | ~6 entries | Yes (Safe) |",
@@ -525,13 +557,7 @@ fn main() {
 
     // 10 streams
     let (_, cost_10) = measure(&env_claim, || {
-        client_c.mock_all_auths().withdraw_all(
-            &recipient_c,
-            &Some(PageBounds {
-                offset: 1,
-                limit: 10,
-            }),
-        )
+        claim_all_via_batch(&client_c, &admin_c, &recipient_c, 1, 10)
     });
     println!(
         "| 10 streams | 10 of 10 | {} | {} | ~15 entries | Yes (Safe) |",
@@ -546,8 +572,13 @@ fn main() {
     let s50 = Address::generate(&env_50);
     let r50 = Address::generate(&env_50);
     let g50 = Address::generate(&env_50);
-    let c50 = env_50.register(StreamingPayments, (g50,));
+    let c50 = env_50.register(StreamingPayments, (g50.clone(),));
     let client_50 = StreamingPaymentsClient::new(&env_50, &c50);
+    let admin_id_50 = env_50.register(StreamAdmin, (c50.clone(), g50.clone()));
+    let admin_50 = StreamAdminClient::new(&env_50, &admin_id_50);
+    client_50
+        .mock_all_auths()
+        .set_admin_contract(&g50, &admin_id_50);
     StellarAssetClient::new(&env_50, &token_50).mint(&s50, &(100 * DEPOSIT));
     StellarAssetClient::new(&env_50, &token_50).approve(
         &s50,
@@ -571,13 +602,7 @@ fn main() {
 
     // 50 streams (Page 1)
     let (_, cost_50) = measure(&env_50, || {
-        client_50.mock_all_auths().withdraw_all(
-            &r50,
-            &Some(PageBounds {
-                offset: 0,
-                limit: 50,
-            }),
-        )
+        claim_all_via_batch(&client_50, &admin_50, &r50, 0, 50)
     });
     println!(
         "| 50 streams | 50 (Page 1) | {} | {} | ~55 entries | Yes (Safe, < 64) |",
@@ -586,13 +611,7 @@ fn main() {
 
     // 60 streams: Page 2 (remaining 10)
     let (_, cost_60_p2) = measure(&env_50, || {
-        client_50.mock_all_auths().withdraw_all(
-            &r50,
-            &Some(PageBounds {
-                offset: 50,
-                limit: 50,
-            }),
-        )
+        claim_all_via_batch(&client_50, &admin_50, &r50, 50, 50)
     });
     println!(
         "| 60 streams | Chunked: 50 + 10 (Page 2: 10) | {} | {} | ~15 entries | Yes (Safe, 2 txs) |",

@@ -298,7 +298,9 @@ fn render_address(a: &xdr::ScAddress) -> String {
     match a {
         xdr::ScAddress::Account(_) | xdr::ScAddress::Contract(_) => format!("{a}"),
         xdr::ScAddress::MuxedAccount(m) => format!("{}", m.ed25519),
-        xdr::ScAddress::ClaimableBalance(_) | xdr::ScAddress::LiquidityPool(_) => {
+        xdr::ScAddress::ClaimableBalance(_)
+        | xdr::ScAddress::LiquidityPool(_)
+        | xdr::ScAddress::MuxedContract(_) => {
             format!("{a:?}")
         }
     }
@@ -322,7 +324,6 @@ pub(crate) fn hex(bytes: &[u8]) -> String {
 pub(crate) fn kind_for_key(env: &Env, key_sc: &xdr::ScVal) -> Option<String> {
     use crate::dispute::DisputeKey;
     use crate::policy::PolicyDataKey;
-    use crate::sponsor::SponsorKey;
     use crate::stream::DataKey;
     if key_sc == &xdr::ScVal::LedgerKeyContractInstance {
         return Some("contract_instance".to_string());
@@ -351,10 +352,8 @@ pub(crate) fn kind_for_key(env: &Env, key_sc: &xdr::ScVal) -> Option<String> {
             // list of kinds CI actually pins.
             DataKey::OracleConfig => "oracle_config",
             DataKey::OracleReport(_) => "oracle_report",
-            DataKey::PendingOwnership(_) => "pending_ownership",
-            DataKey::PendingRateChange(_) => "pending_rate_change",
             DataKey::RateSegments(_) => "rate_segments",
-            DataKey::PendingSenderTransfer(_) => "pending_sender_transfer",
+            DataKey::TransferPending(_) => "transfer_pending",
             DataKey::SenderHistory(_) => "sender_history",
             DataKey::RefundTarget(_) => "refund_target",
             DataKey::StreamPause(_) => "stream_pause",
@@ -368,15 +367,19 @@ pub(crate) fn kind_for_key(env: &Env, key_sc: &xdr::ScVal) -> Option<String> {
             DataKey::StreamTemplateLineage(_) => "stream_template_lineage",
             DataKey::StreamHook(_, _) => "stream_hook",
             DataKey::StreamReentrancyLock(_) => "stream_reentrancy_lock",
+            DataKey::StreamLineage(_) => "stream_lineage",
+            // Issue #575: also entered `DataKey` after the corpus was cut, so
+            // dispatched here but not yet in `COVERED_KINDS`.
+            DataKey::StreamNftLink(_) => "stream_nft_link",
+            DataKey::AtomicMintLock => "atomic_mint_lock",
+            // Issue #441: admin contract address wired on core; no golden
+            // record of this kind yet (set after the corpus was cut).
+            DataKey::AdminContract => "admin_contract",
         }));
     }
     if let Ok(pk) = PolicyDataKey::try_from_val(env, key_sc) {
         return Some(sanitize(match pk {
-            PolicyDataKey::Admin => "admin",
-            PolicyDataKey::PendingAdmin => "pending_admin",
-            PolicyDataKey::TimelockDelay => "timelock_delay",
             PolicyDataKey::Asset(_) => "asset",
-            PolicyDataKey::QueuedAsset(_) => "queued_asset",
             PolicyDataKey::StreamPolicy(_) => "stream_policy",
             PolicyDataKey::GlobalStreamPolicy => "global_stream_policy",
         }));
@@ -387,16 +390,8 @@ pub(crate) fn kind_for_key(env: &Env, key_sc: &xdr::ScVal) -> Option<String> {
             DisputeKey::Count(_) => "dispute_count",
         }));
     }
-    if let Ok(sk) = SponsorKey::try_from_val(env, key_sc) {
-        return Some(sanitize(match sk {
-            SponsorKey::SponsorConfig(_) => "sponsor_config",
-            SponsorKey::OperatorKey(_) => "sponsor_operator_key",
-            SponsorKey::SponsorPeriod(_) => "sponsor_period",
-            SponsorKey::BeneficiaryKey(_) => "sponsor_beneficiary_key",
-            SponsorKey::BeneficiarySpend(_, _) => "sponsor_beneficiary_spend",
-            SponsorKey::ClaimNonce(_, _, _) => "sponsor_claim_nonce",
-        }));
-    }
+    // Sponsor records live in the admin contract's storage now (issue #441),
+    // so they are not decoded from core storage here.
     None
 }
 

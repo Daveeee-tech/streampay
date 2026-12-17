@@ -630,7 +630,7 @@ fn run_hostile_token_fuzz_session(seed: u64, steps: usize) {
 
     let sender = Address::generate(&env);
     let recipient = Address::generate(&env);
-    let vault = Address::generate(&env);
+    // vault removed: treasury withdrawal moved to the admin contract (#441).
 
     // Initial funding for all tokens
     let initial_fund = 10_000_000_000_000i128;
@@ -642,7 +642,7 @@ fn run_hostile_token_fuzz_session(seed: u64, steps: usize) {
     let mut rng = Rng::new(seed);
     let mut tracked_streams: Vec<TrackedStream> = Vec::new();
     let mut charged_fees = [0i128; 4];
-    let mut withdrawn_fees = [0i128; 4];
+    let withdrawn_fees = [0i128; 4];
     let fee_bps = 0u32;
 
     for step in 0..steps {
@@ -769,48 +769,37 @@ fn run_hostile_token_fuzz_session(seed: u64, steps: usize) {
             }
             4 => {
                 // cancel_stream
-                if !tracked_streams.is_empty() {
-                    let s_idx = rng.below(tracked_streams.len() as u64) as usize;
-                    if tracked_streams[s_idx].live {
-                        let id = tracked_streams[s_idx].id;
-                        let avail = client.mock_all_auths().available(&id);
-                        let c_res = client.mock_all_auths().try_cancel_stream(&sender, &id);
-                        if c_res.is_ok() && c_res.unwrap().is_ok() {
-                            tracked_streams[s_idx].withdrawn += avail;
-                            tracked_streams[s_idx].live = false;
-                        }
+                let s_idx = (!tracked_streams.is_empty())
+                    .then(|| rng.below(tracked_streams.len() as u64) as usize)
+                    .filter(|&i| tracked_streams[i].live);
+                if let Some(s_idx) = s_idx {
+                    let id = tracked_streams[s_idx].id;
+                    let avail = client.mock_all_auths().available(&id);
+                    let c_res = client.mock_all_auths().try_cancel_stream(&sender, &id);
+                    if c_res.is_ok() && c_res.unwrap().is_ok() {
+                        tracked_streams[s_idx].withdrawn += avail;
+                        tracked_streams[s_idx].live = false;
                     }
                 }
             }
             5 => {
                 // top_up
-                if !tracked_streams.is_empty() {
-                    let s_idx = rng.below(tracked_streams.len() as u64) as usize;
-                    if tracked_streams[s_idx].live {
-                        let id = tracked_streams[s_idx].id;
-                        let top_amount = 50 + rng.below(1000) as i128;
-                        let t_res = client.mock_all_auths().try_top_up(&id, &top_amount);
-                        if t_res.is_ok() && t_res.unwrap().is_ok() {
-                            tracked_streams[s_idx].deposit += top_amount;
-                        }
+                let s_idx = (!tracked_streams.is_empty())
+                    .then(|| rng.below(tracked_streams.len() as u64) as usize)
+                    .filter(|&i| tracked_streams[i].live);
+                if let Some(s_idx) = s_idx {
+                    let id = tracked_streams[s_idx].id;
+                    let top_amount = 50 + rng.below(1000) as i128;
+                    let t_res = client.mock_all_auths().try_top_up(&id, &top_amount);
+                    if t_res.is_ok() && t_res.unwrap().is_ok() {
+                        tracked_streams[s_idx].deposit += top_amount;
                     }
                 }
             }
             _ => {
-                // withdraw_treasury
-                let t_idx = rng.below(4) as usize;
-                let collectible = charged_fees[t_idx] - withdrawn_fees[t_idx];
-                if collectible > 0 {
-                    let wt_res = client.mock_all_auths().try_withdraw_treasury(
-                        &governor,
-                        &token_addrs[t_idx],
-                        &vault,
-                        &collectible,
-                    );
-                    if wt_res.is_ok() && wt_res.unwrap().is_ok() {
-                        withdrawn_fees[t_idx] += collectible;
-                    }
-                }
+                // withdraw_treasury moved to the stream-admin contract (issue
+                // #441); the treasury-withdrawal fuzz branch is exercised by
+                // the admin crate's tests, not the core hostile-token fuzz.
             }
         }
 

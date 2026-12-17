@@ -7,14 +7,11 @@ extern crate std;
 use soroban_sdk::{
     testutils::Address as _,
     token::{Client as TokenClient, StellarAssetClient},
-    Address, Symbol, Vec,
+    Address, Symbol,
 };
 
 use crate::test::Fixture;
-use crate::{
-    ConditionPredicate, ConditionStatus, HookEventClass, HookFailurePolicy, StreamError,
-    StreamTemplate,
-};
+use crate::{HookEventClass, HookFailurePolicy, StreamError, StreamTemplate};
 
 const DAY: u64 = 24 * 60 * 60;
 const DEPOSIT: i128 = 10_000_000_000;
@@ -141,111 +138,6 @@ fn test_advance_value_conservation_and_liquidation_on_cancel() {
 // =========================================================================
 // Issue #565: Conditional streams tests
 // =========================================================================
-
-#[test]
-fn test_conditional_stream_quorum_and_release() {
-    let f = Fixture::setup_quiet();
-    let id = f.create_stream(DEPOSIT, DAY, 10 * DAY, false);
-
-    let pub1 = Address::generate(&f.env);
-    let pub2 = Address::generate(&f.env);
-    let pub3 = Address::generate(&f.env);
-
-    let mut publishers = Vec::new(&f.env);
-    publishers.push_back(pub1.clone());
-    publishers.push_back(pub2.clone());
-    publishers.push_back(pub3.clone());
-
-    let now = f.env.ledger().timestamp();
-    let timeout = now + 5 * DAY;
-
-    // Register release condition requiring 2 of 3 publishers
-    let cond_id = f.client.mock_all_auths().register_condition(
-        &f.sender,
-        &id,
-        &ConditionPredicate::Boolean(true),
-        &publishers,
-        &2, // threshold: 2
-        &timeout,
-    );
-    assert_eq!(cond_id, 1);
-
-    // Condition should be Pending and stream release-gated
-    assert!(f.client.is_release_gated(&id));
-    let cond = f.client.get_condition(&id).expect("condition exists");
-    assert_eq!(cond.status, ConditionStatus::Pending);
-
-    // Advance time so accrual occurs
-    f.advance_time(2 * DAY);
-
-    // Withdrawal while condition is pending must fail with ConditionNotMet
-    let res = f.client.mock_all_auths().try_withdraw(&id, &100);
-    assert_eq!(res.unwrap_err().unwrap(), StreamError::ConditionNotMet);
-
-    // Publisher 1 attests
-    f.client
-        .mock_all_auths()
-        .attest_condition(&pub1, &id, &ConditionPredicate::Boolean(true));
-
-    // 1 of 2 attestations: still release-gated
-    assert!(f.client.is_release_gated(&id));
-
-    // Publisher 2 attests: quorum met!
-    f.client
-        .mock_all_auths()
-        .attest_condition(&pub2, &id, &ConditionPredicate::Boolean(true));
-
-    // Condition status is now Met
-    assert!(!f.client.is_release_gated(&id));
-    let cond_met = f.client.get_condition(&id).expect("condition exists");
-    assert_eq!(cond_met.status, ConditionStatus::Met);
-
-    // Withdrawal now succeeds!
-    let withdraw_res = f.client.mock_all_auths().try_withdraw(&id, &100);
-    assert!(withdraw_res.is_ok());
-}
-
-#[test]
-fn test_conditional_stream_conservative_stale_fallback() {
-    let f = Fixture::setup_quiet();
-    let id = f.create_stream(DEPOSIT, DAY, 10 * DAY, false);
-
-    let pub1 = Address::generate(&f.env);
-    let mut publishers = Vec::new(&f.env);
-    publishers.push_back(pub1.clone());
-
-    let now = f.env.ledger().timestamp();
-    let timeout = now + 2 * DAY;
-
-    // Register condition
-    f.client.mock_all_auths().register_condition(
-        &f.sender,
-        &id,
-        &ConditionPredicate::Boolean(true),
-        &publishers,
-        &1,
-        &timeout,
-    );
-
-    // Advance time PAST timeout without attestation
-    f.advance_time(3 * DAY);
-
-    // Conservative fallback: release is held, never auto-released
-    assert!(f.client.is_release_gated(&id));
-    let res = f.client.mock_all_auths().try_withdraw(&id, &100);
-    assert_eq!(res.unwrap_err().unwrap(), StreamError::ConditionNotMet);
-
-    // Late attestation fails with ConditionExpired
-    let attest_res = f.client.mock_all_auths().try_attest_condition(
-        &pub1,
-        &id,
-        &ConditionPredicate::Boolean(true),
-    );
-    assert_eq!(
-        attest_res.unwrap_err().unwrap(),
-        StreamError::ConditionExpired
-    );
-}
 
 // =========================================================================
 // Issue #566: Stream template factory tests
@@ -420,7 +312,10 @@ fn test_hook_failure_policies() {
     f.advance_time(2 * DAY);
 
     // Withdraw succeeds despite failing callback because policy is EmitAndContinue
-    let ok_res = f.client.mock_all_auths().try_withdraw(&id, &100);
+    let ok_res = f
+        .client
+        .mock_all_auths()
+        .try_withdraw(&id, &crate::MIN_CLAIM_AMOUNT);
     assert!(ok_res.is_ok());
 
     // Unregister and re-register with Revert policy
@@ -438,7 +333,10 @@ fn test_hook_failure_policies() {
     );
 
     // Withdraw now reverts with HookExecutionFailed
-    let fail_res = f.client.mock_all_auths().try_withdraw(&id, &100);
+    let fail_res = f
+        .client
+        .mock_all_auths()
+        .try_withdraw(&id, &crate::MIN_CLAIM_AMOUNT);
     assert_eq!(
         fail_res.unwrap_err().unwrap(),
         StreamError::HookExecutionFailed

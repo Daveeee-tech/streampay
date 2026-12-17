@@ -30,8 +30,13 @@ const DEFAULT_NATIVE_TOKEN = "CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2H
 const FIXTURE_CONTRACT = "CBEPDNVYXQGWB5YUBXKJWYJA7OXTZW5LFLNO5JRRGE6Z6C5OSUZPCCEL";
 const FIXTURE_SENDER = "GAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAWHF";
 const FIXTURE_RECIPIENT = "GAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAEGWF";
-const DEPOSIT = 10_000_000n;
-const STREAM_DURATION_SECONDS = 300n;
+// 10 XLM over 300s: at the first claim (start + 20s) ~0.66 XLM has accrued,
+// so the half-claim clears the contract's MIN_CLAIM_AMOUNT floor
+// (1_000_000 stroops, contracts/streaming-payments/src/dust.rs). A 1 XLM
+// deposit accrued only ~666_666 by then and the partial claim reverted
+// with ClaimBelowMinimum (#131).
+export const DEPOSIT = 100_000_000n;
+export const STREAM_DURATION_SECONDS = 300n;
 const START_DELAY_SECONDS = 45n;
 const DUMMY_SOURCE = new Account(FIXTURE_SENDER, "0");
 const EVIDENCE_PATH = resolve(process.env.STREAMPAY_CANARY_EVIDENCE_PATH ?? "canary-result.json");
@@ -236,12 +241,21 @@ async function waitUntil(epochSeconds: bigint): Promise<void> {
   if (delay > 0) await wait(delay);
 }
 
-function buildTransaction(account: Account, operation: xdr.Operation): Transaction {
+export function buildTransaction(account: Account, operation: xdr.Operation): Transaction {
+  // The operation builders in frontend/lib/stellar-ops.ts resolve
+  // @stellar/stellar-sdk from frontend/node_modules, while this runner
+  // resolves its own copy from tools/canary/node_modules. Same version, but
+  // two module instances: XDR objects built by one copy (e.g. the
+  // InvokeContractArgs functionName XdrString) fail envelope validation in
+  // the other ("functionName: expected string, Uint8Array, or XdrString").
+  // Round-tripping through XDR bytes re-creates the operation with this
+  // copy's classes, so every builder's operation is safe to add.
+  const normalized = xdr.Operation.fromXDR(operation.toXDR());
   return new TransactionBuilder(account, {
     fee: "100000",
     networkPassphrase: Networks.TESTNET,
   })
-    .addOperation(operation)
+    .addOperation(normalized)
     .setTimeout(60)
     .build();
 }
@@ -305,7 +319,7 @@ export function deriveRecipientKeypair(sender: Keypair): Keypair {
   return Keypair.fromRawEd25519Seed(seed);
 }
 
-async function transact(
+async function transactOnce(
   result: CanaryResult,
   server: rpc.Server,
   keypair: Keypair,
@@ -421,6 +435,32 @@ async function transact(
     transactionXdr,
     operationXdr
   );
+}
+
+async function transact(
+  result: CanaryResult,
+  server: rpc.Server,
+  keypair: Keypair,
+  stepName: string,
+  operation: xdr.Operation
+): Promise<string> {
+  try {
+    return await transactOnce(result, server, keypair, stepName, operation);
+  } catch (error) {
+    // A submitted transaction that lands FAILED (e.g. trapped on a tight
+    // simulation resource estimate) definitively did not apply, so one
+    // retry with a fresh simulation is safe and keeps a transient trap
+    // from failing the whole lifecycle. Simulation rejections are real
+    // contract answers and are never retried.
+    if (
+      error instanceof CanaryFailure &&
+      error.failureClass === "submission" &&
+      /failed:|returned ERROR/.test(error.message)
+    ) {
+      return transactOnce(result, server, keypair, stepName, operation);
+    }
+    throw error;
+  }
 }
 
 async function readAvailable(
@@ -619,9 +659,11 @@ export async function runCanary(): Promise<void> {
       createdStreamId,
       "read accrued balance before partial claim"
     );
-    if (available < 2n) {
+    // The partial claim below takes half the accrued balance and must clear
+    // MIN_CLAIM_AMOUNT (1_000_000), so require at least twice that accrued.
+    if (available < 2_000_000n) {
       throw new CanaryFailure(
-        `Expected at least 2 token units to claim, found ${available}`,
+        `Expected at least 2000000 token units accrued before partial claim, found ${available}`,
         "simulation",
         "read accrued balance before partial claim"
       );

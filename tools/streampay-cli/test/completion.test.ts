@@ -105,5 +105,12 @@ test("completion rejects a missing or unknown shell and --json, keeping the JSON
   const output = JSON.parse(json.stdout) as Record<string, unknown>;
   assert.deepEqual(Object.keys(output).sort(), ["error", "ok", "schemaVersion"]);
   assert.equal(output.ok, false);
-  assert.deepEqual(output.error, { code: "USAGE", message: "completion prints a shell script; drop --json" });
+  assert.deepEqual(output.error, {
+    code: "USAGE",
+    message: "completion prints a shell script; drop --json",
+    category: "validation",
+    retryable: false,
+    hint: "Fix the command arguments; run with --help for usage. Do not retry unchanged.",
+    machineCode: "cli.usage",
+  });
 });

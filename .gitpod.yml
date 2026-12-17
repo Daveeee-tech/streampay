@@ -7,7 +7,7 @@ tasks:
     # Sequencing: stellar-cli install → wasm build → node deps → sandbox → seed.
     init: |
       # ---- stellar-cli (pinned, matches CI) ----
-      STELLAR_CLI_VERSION="28.1.0"
+      STELLAR_CLI_VERSION="30.0.1"
       ARCH="$(uname -m)"
       TARBALL="stellar-cli-${STELLAR_CLI_VERSION}-${ARCH}-unknown-linux-gnu.tar.gz"
       curl -fsSL \

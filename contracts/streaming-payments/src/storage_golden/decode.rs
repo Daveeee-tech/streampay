@@ -21,12 +21,13 @@ use std::vec::Vec;
 use soroban_sdk::xdr::{self, LedgerEntryData, ReadXdr, WriteXdr};
 use soroban_sdk::{Env, TryFromVal};
 
-use crate::dispute::Dispute;
-use crate::policy::{QueuedAssetChange, StreamPolicy};
-use crate::schedule::{IntentStatus, ScheduledIntent};
-use crate::sponsor::{PeriodSpend, SponsorConfig};
+use streampay_types::{
+    Dispute, IntentStatus, PeriodSpend, QueuedAssetChange, ScheduledIntent, SponsorConfig,
+    StreamPolicy, Treasury,
+};
+
 use crate::stream::{PendingUpgrade, Stream, StreamStatus};
-use crate::treasury::{StreamFeeRecord, Treasury};
+use crate::treasury::StreamFeeRecord;
 
 use super::{
     contract_data, diff_fields, fields_of, fixtures_dir, optional_additions, read_event_bin,

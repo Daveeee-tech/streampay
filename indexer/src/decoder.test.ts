@@ -31,6 +31,28 @@ test("decodes the RPC fixture using Soroban ScVal XDR", async () => {
   store.close();
 });
 
+test("two governed contracts (#441): admin events decode with registry shapes", async () => {
+  const fixture = JSON.parse(
+    await readFile(new URL("../fixtures/stream-created.json", import.meta.url), "utf8")
+  ) as RpcEvent;
+  const core = fixture.contractId;
+  const admin = "CBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB";
+  // Same event bytes, emitted by the admin contract instead of core: with
+  // both ids governed, the registry shape applies (stream id claimed).
+  const fromAdmin = decodeEvent({ ...fixture, contractId: admin }, { contractIds: [core, admin] });
+  assert.equal(fromAdmin.name, "stream_created");
+  assert.equal(fromAdmin.streamId, "7");
+  // With only core governed, the admin event is foreign traffic: raw data,
+  // no stream claim.
+  const foreign = decodeEvent({ ...fixture, contractId: admin }, { contractIds: [core] });
+  assert.equal(foreign.name, "stream_created");
+  assert.equal(foreign.streamId, null);
+  // Single-contractId option keeps working for pre-split deployments.
+  const legacy = decodeEvent(fixture, { contractId: core });
+  assert.equal(legacy.name, "stream_created");
+  assert.equal(legacy.streamId, "7");
+});
+
 describe("Negative Fixtures: Soroban ScVal decoding suite (issue #486)", () => {
   describe("1. Truncated & Malformed XDR", () => {
     const fixtures = generateTruncatedXdrFixtures();

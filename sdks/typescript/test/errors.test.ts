@@ -170,7 +170,9 @@ test("decode failures are their own class", () => {
 });
 
 const rootUrl = new URL("../../../../", import.meta.url);
-const errorsRsUrl = new URL("contracts/streaming-payments/src/errors.rs", rootUrl);
+// StreamError moved to the shared crate in the split; the surface table
+// still lives on the core contract.
+const errorsRsUrl = new URL("contracts/stream-types/src/errors.rs", rootUrl);
 const surfaceRsUrl = new URL("contracts/streaming-payments/src/surface.rs", rootUrl);
 
 test("every contract error code has an exact SDK mapping", () => {

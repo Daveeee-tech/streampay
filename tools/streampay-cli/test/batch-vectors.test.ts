@@ -32,9 +32,11 @@ const BATCH_NAMES = new Set([
   "batch-withdraw-partial",
   "error-batch-withdraw-empty",
   "error-batch-withdraw-unknown-strict",
-  "claim-all-success",
-  "claim-all-partial",
 ]);
+// The claim-all vectors (claim-all-success / claim-all-partial) were
+// deleted with the withdraw_all cut (#441): claim-all is now the
+// recipient_streams + withdraw_many replacement path, whose settlement
+// step is covered by the batch-withdraw vectors above.
 
 const vectors = readdirSync(vectorsDir)
   .filter((file) => file.endsWith(".json"))
@@ -64,7 +66,7 @@ const toScVal = (type: unknown, value: unknown): xdr.ScVal => {
   return nativeToScVal(BigInt(String(value)), { type: type as "u32" | "u64" | "i128" });
 };
 
-test("batch and claim-all conformance vectors are complete", () => {
+test("batch conformance vectors are complete", () => {
   assert.deepEqual(
     vectors.map((vector) => vector.name).sort(),
     [...BATCH_NAMES].sort()

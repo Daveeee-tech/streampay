@@ -39,7 +39,7 @@ set -uo pipefail
 
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$REPO_ROOT" || exit 2
-ENUM="contracts/streaming-payments/src/errors.rs"
+ENUM="contracts/stream-types/src/errors.rs"
 
 if [ ! -f "$ENUM" ]; then
   echo "::error::${ENUM} not found — the error-code gate cannot run."
@@ -197,12 +197,21 @@ fi
 # `surface.rs` is the mapping (entrypoint, condition) -> StreamError; every code
 # has to be reachable through it (or retired), and every branch the mapping
 # mentions has to be declared by the enum.
+#
+# Issue #441: the contract is split across two crates (`streaming-payments`
+# and `stream-admin`), each with its own `surface.rs` Branch registry, while
+# `StreamError` is shared. The wiring checks therefore run over BOTH files:
+# a code is wired if either registry maps to it, and each registry is checked
+# for undeclared/duplicate branches on its own.
 # ---------------------------------------------------------------------------
-SURFACE="contracts/streaming-payments/src/surface.rs"
+SURFACES="contracts/streaming-payments/src/surface.rs contracts/stream-admin/src/surface.rs"
+declared_count=0
 
+for SURFACE in $SURFACES; do
 if [ ! -f "$SURFACE" ]; then
   warn "$SURFACE" "${SURFACE} not found — skipped the registry-wiring checks, which normally run as part of this gate."
-else
+  continue
+fi
   # Declared Branch variants: bare `Name,` lines inside `pub enum Branch { ... }`.
   declared="$(awk '
     /^pub enum Branch[ \t]*\{/ {b=1; next}
@@ -219,9 +228,10 @@ else
   # can never fail a PR (the parse keeps line numbers: sed does not drop lines).
   referenced="$(sed 's://.*::' "$SURFACE" | grep -n -o 'Branch::[A-Za-z0-9_]\+' \
     | sed 's/:Branch::/ /' | awk '!seen[$2]++')"
-  declared_count="$(printf '%s\n' "$declared" | grep -c . || true)"
+  file_declared_count="$(printf '%s\n' "$declared" | grep -c . || true)"
+  declared_count=$((declared_count + file_declared_count))
 
-  if [ "$declared_count" -gt 0 ]; then
+  if [ "$file_declared_count" -gt 0 ]; then
     names_only="$(printf '%s\n' "$declared" | awk '{print $2}')"
     # 5. a branch the mapping mentions but the enum never declares.
     while read -r rline rname; do
@@ -238,21 +248,29 @@ else
   else
     warn "$SURFACE" "no Branch variants parsed — the enum shape changed; this gate reported nothing about registry wiring rather than guess."
   fi
+done
 
   # 7. every StreamError code is reachable through a branch or retired. Looser
   #    than the matrix test (a mention in a doc comment counts here), so it only
-  #    reports codes that are missing from the registry entirely.
+  #    reports codes that are missing from the registry entirely. A code is
+  #    wired if EITHER crate's surface.rs maps to it (issue #441).
   while read -r vline vname vcode; do
     [ -z "${vname:-}" ] && continue
-    if ! grep -Eq "StreamError::${vname}([^A-Za-z0-9_]|$)" "$SURFACE"; then
+    wired=0
+    for SURFACE in $SURFACES; do
+      if [ -f "$SURFACE" ] && grep -Eq "StreamError::${vname}([^A-Za-z0-9_]|$)" "$SURFACE"; then
+        wired=1
+        break
+      fi
+    done
+    if [ "$wired" -eq 0 ]; then
       fail "$ENUM" "$vline" "StreamError::${vname} (${vcode}) is not wired into the registry: no Branch maps to it in surface.rs and it is not in RETIRED_CODES. Add the rejection branch that returns it to 'pub enum Branch' + 'Branch::error()' — the contract's matrix test (every_error_code_is_produced_or_retired) fails the same way, minutes later after a full wasm build."
     fi
   done <<< "$body"
-fi
 
 if [ "$errors" -gt 0 ]; then
   echo
-  echo "Found ${errors} problem(s) in ${ENUM} / ${SURFACE} (${count} variants, codes ${min}–${max}, ${declared_count:-0} registry branches)."
+  echo "Found ${errors} problem(s) in ${ENUM} / ${SURFACES} (${count} variants, codes ${min}–${max}, ${declared_count:-0} registry branches)."
   echo "New variants take code ${next_free} at the bottom of the enum, and need a Branch that returns them (${free_note})."
   echo "After fixing, regenerate everything that reads this enum:"
   echo "    npm run generated:check   # error-surface table, catalog, frontend/lib/errors.ts"

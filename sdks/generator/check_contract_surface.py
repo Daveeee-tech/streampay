@@ -16,18 +16,24 @@ if a contract entrypoint is missing from the spec, the guard fails with the
 entrypoint name.
 
 Checks
-  * every ``pub fn`` in the ``#[contractimpl]`` block of ``lib.rs`` (except the
-    deploy-time ``__constructor``) — names, ordered arguments, argument types,
-    return types, fallibility
-  * ``#[contracttype]`` structs/enums reachable from entrypoints or events
-  * numeric constants exposed in the IR
-  * event names, topic symbols, topic fields, and data fields from ``events.rs``
+  * every ``pub fn`` in the ``#[contractimpl]`` block of each contract's
+    ``lib.rs`` (except the deploy-time ``__constructor``) — names, ordered
+    arguments, argument types, return types, fallibility. The core contract
+    (``streaming-payments``) and the admin contract (``stream-admin``) are
+    parsed separately and every function is tagged with its contract.
+  * ``#[contracttype]`` structs/enums reachable from entrypoints or events,
+    merged across the core crate, the admin crate and the shared
+    ``stream-types`` crate and deduped by name (a name defined differently in
+    two crates is an error if it is reachable from the surface)
+  * numeric constants exposed in the IR, merged from all three crates
+  * event names, topic symbols, topic fields, and data fields from both
+    crates' ``events.rs`` files (71 events in total)
   * the spec fingerprint (``FINGERPRINT``) against the canonical JSON
 
 Error codes are deliberately *not* restated here: ``generate.py`` reads the
 canonical catalog (``frontend/lib/errors.ts``, itself generated from
-``errors.rs``) and emits the error table from it, so there is exactly one
-error registry in the repository.
+``contracts/stream-types/src/errors.rs``) and emits the error table from it,
+so there is exactly one error registry in the repository.
 
 Usage
   python3 sdks/generator/check_contract_surface.py
@@ -46,6 +52,10 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 CONTRACT = ROOT / "contracts" / "streaming-payments" / "src"
+ADMIN = ROOT / "contracts" / "stream-admin" / "src"
+TYPES = ROOT / "contracts" / "stream-types" / "src"
+ERRORS_SOURCE = TYPES / "errors.rs"
+ADMIN_CARGO_TOML = ROOT / "contracts" / "stream-admin" / "Cargo.toml"
 SPEC_PATH = ROOT / "sdks" / "spec" / "streampay.spec.json"
 FINGERPRINT_PATH = ROOT / "sdks" / "spec" / "FINGERPRINT"
 
@@ -98,9 +108,14 @@ NON_INVOKABLE = {"__constructor"}
 READ_ONLY = {
     "available",
     "beneficiary_spend",
+    "core_contract",
+    "dispute_count",
     "get_beneficiary_public_key",
+    "get_condition",
+    "get_condition_attestation",
     "get_dispute",
     "get_intent",
+    "get_reputation",
     "get_sponsor",
     "get_stream",
     "get_stream_policy",
@@ -109,7 +124,10 @@ READ_ONLY = {
     "governance_proposal_count",
     "governance_signers",
     "governance_veto_window",
+    "governor",
     "is_frozen",
+    "is_release_gated",
+    "lineage_input",
     "migration_progress",
     "oracle_config",
     "oracle_report",
@@ -125,6 +143,7 @@ READ_ONLY = {
     "rate_segments",
     "recipient_streams",
     "refund_target",
+    "reputation_score",
     "required_dispute_bond",
     "resolve_time",
     "schema_version",
@@ -133,6 +152,7 @@ READ_ONLY = {
     "sender_streams",
     "sponsor_period_spend",
     "stream_fee",
+    "stream_nft_link",
     "stream_record_version",
     "total_streams",
     "treasury_status",
@@ -423,10 +443,10 @@ def camel_to_snake(name: str) -> str:
 # --------------------------------------------------------------------------- #
 
 
-def parse_functions(source: str) -> list[dict]:
-    start = source.find("impl StreamingPayments {")
+def parse_functions(source: str, impl_name: str = "StreamingPayments") -> list[dict]:
+    start = source.find(f"impl {impl_name} {{")
     if start == -1:
-        raise ValueError("could not find `impl StreamingPayments` in lib.rs")
+        raise ValueError(f"could not find `impl {impl_name}` in lib.rs")
     body_start = source.find("{", start)
     body_end = match_delimiter(source, body_start, "{", "}")
     body = source[body_start + 1 : body_end]
@@ -712,37 +732,155 @@ def evaluate_int(expression: str) -> int:
     return visit(tree)
 
 
+def _crate_sources(crate_dir: Path) -> tuple[str, dict[str, str]]:
+    """A crate's ``lib.rs`` text plus the sources of its non-test modules."""
+    lib = (crate_dir / "lib.rs").read_text(encoding="utf-8")
+    sources = {
+        name: (crate_dir / f"{name}.rs").read_text(encoding="utf-8")
+        for name in contract_modules(lib)
+    }
+    return lib, sources
+
+
+def _merge_types(
+    labelled: list[tuple[str, list[dict], list[dict], list[dict]]],
+) -> tuple[list[dict], list[dict], list[dict], dict[str, dict[str, dict]]]:
+    """Merge ``(origin, structs, enums, unions)`` groups, deduped by name.
+
+    Shared types (``Stream``, ``StreamError``-adjacent, ``LineageInput``, ...)
+    are declared once in ``stream-types`` and re-declared nowhere else, but
+    storage-key enums such as ``PolicyDataKey`` exist in both contracts with
+    different cases. Those are not part of the client surface, so a conflict
+    is only an error when the name is reachable (checked in
+    :func:`parse_contract`); here the first definition wins and the conflict
+    is recorded for that check.
+    """
+    structs: dict[str, dict] = {}
+    enums: dict[str, dict] = {}
+    unions: dict[str, dict] = {}
+    conflicts: dict[str, dict[str, dict]] = {}
+    for origin, group_structs, group_enums, group_unions in labelled:
+        for bucket, items in (
+            (structs, group_structs),
+            (enums, group_enums),
+            (unions, group_unions),
+        ):
+            for item in items:
+                name = item["name"]
+                if name in bucket:
+                    if bucket[name] != item:
+                        conflicts.setdefault(name, {})[origin] = item
+                    continue
+                bucket[name] = item
+    return list(structs.values()), list(enums.values()), list(unions.values()), conflicts
+
+
+def _merge_events(labelled: list[tuple[str, list[dict]]]) -> list[dict]:
+    """Merge event lists, deduped by name; a same-named event must agree."""
+    merged: dict[str, dict] = {}
+    for origin, events in labelled:
+        for event in events:
+            name = event["name"]
+            if name in merged:
+                if merged[name] != event:
+                    raise ValueError(
+                        f"event `{name}` is declared differently in {origin} "
+                        "and in an earlier crate"
+                    )
+                continue
+            merged[name] = event
+    return list(merged.values())
+
+
+def _merge_constants(labelled: list[tuple[str, dict[str, dict]]]) -> dict[str, dict]:
+    """Merge constant maps; a same-named constant must agree everywhere."""
+    merged: dict[str, dict] = {}
+    for origin, constants in labelled:
+        for name, entry in constants.items():
+            if name in merged and merged[name] != entry:
+                raise ValueError(
+                    f"constant `{name}` is {merged[name]} in one crate and "
+                    f"{entry} in {origin}"
+                )
+            merged[name] = entry
+    return dict(sorted(merged.items()))
+
+
+def admin_version() -> str:
+    """The admin crate's version, read from its Cargo.toml."""
+    text = ADMIN_CARGO_TOML.read_text(encoding="utf-8")
+    match = re.search(r'^version\s*=\s*"([^"]+)"', text, re.MULTILINE)
+    if not match:
+        raise ValueError(f"could not read the version from {ADMIN_CARGO_TOML}")
+    return match.group(1)
+
+
 def parse_contract() -> dict:
-    lib = (CONTRACT / "lib.rs").read_text(encoding="utf-8")
+    core_lib, core_sources = _crate_sources(CONTRACT)
+    admin_lib, admin_sources = _crate_sources(ADMIN)
+    types_lib, types_sources = _crate_sources(TYPES)
     # Types may be declared in lib.rs itself (StreamInput) as well as in the
     # domain modules; constants live only in the modules.
-    sources = {
-        name: (CONTRACT / f"{name}.rs").read_text(encoding="utf-8") for name in contract_modules(lib)
-    }
-    type_sources = {"lib": lib, **sources}
-    events_source = (CONTRACT / "events.rs").read_text(encoding="utf-8")
-    errors_source = (CONTRACT / "errors.rs").read_text(encoding="utf-8")
+    core_type_sources = {"lib": core_lib, **core_sources}
+    admin_type_sources = {"lib": admin_lib, **admin_sources}
+    types_type_sources = {"lib": types_lib, **types_sources}
 
-    functions = parse_functions(lib)
-    structs, enums, unions = parse_structs_and_enums(type_sources)
-    # `events.rs` is the canonical home, but a domain module may declare its own
-    # `#[contractevent]` structs. The in-crate registry generator walks every
-    # module, so the spec parser has to see the same set or the two disagree.
-    events = parse_events(events_source)
-    seen_events = {event["name"] for event in events}
-    for source in [lib, *sources.values()]:
-        for event in parse_events(source):
-            if event["name"] in seen_events:
-                raise ValueError(f"event `{event['name']}` is declared twice")
-            seen_events.add(event["name"])
-            events.append(event)
-    errors = parse_errors(errors_source)
-    constants = parse_constants(sources)
+    functions = [
+        {**function, "contract": "core"}
+        for function in parse_functions(core_lib, "StreamingPayments")
+    ] + [
+        {**function, "contract": "admin"}
+        for function in parse_functions(admin_lib, "StreamAdmin")
+    ]
+
+    structs, enums, unions, conflicts = _merge_types(
+        [
+            ("core", *parse_structs_and_enums(core_type_sources)),
+            ("admin", *parse_structs_and_enums(admin_type_sources)),
+            ("stream-types", *parse_structs_and_enums(types_type_sources)),
+        ]
+    )
+
+    # `events.rs` is the canonical home, but a domain module may declare its
+    # own `#[contractevent]` structs. The in-crate registry generator walks
+    # every module, so the spec parser has to see the same set or the two
+    # disagree.
+    def crate_events(lib: str, sources: dict[str, str], events_path: Path) -> list[dict]:
+        events = parse_events(events_path.read_text(encoding="utf-8"))
+        seen_events = {event["name"] for event in events}
+        for source in [lib, *sources.values()]:
+            for event in parse_events(source):
+                if event["name"] in seen_events:
+                    raise ValueError(f"event `{event['name']}` is declared twice")
+                seen_events.add(event["name"])
+                events.append(event)
+        return events
+
+    events = _merge_events(
+        [
+            ("core", crate_events(core_lib, core_sources, CONTRACT / "events.rs")),
+            ("admin", crate_events(admin_lib, admin_sources, ADMIN / "events.rs")),
+        ]
+    )
+    errors = parse_errors(ERRORS_SOURCE.read_text(encoding="utf-8"))
+    constants = _merge_constants(
+        [
+            ("core", parse_constants(core_sources)),
+            ("admin", parse_constants(admin_sources)),
+            ("stream-types", parse_constants(types_sources)),
+        ]
+    )
 
     reachable = _reachable_types(functions, events, structs, enums, unions)
     structs = [item for item in structs if item["name"] in reachable]
     enums = [item for item in enums if item["name"] in reachable]
     unions = [item for item in unions if item["name"] in reachable]
+    for name in sorted(set(conflicts) & reachable):
+        origins = sorted(conflicts[name])
+        raise ValueError(
+            f"reachable contract type `{name}` is defined differently in "
+            f"{' and '.join(origins)}"
+        )
 
     return {
         "functions": functions,
@@ -819,6 +957,16 @@ def build_spec(contract: dict) -> dict:
             "version": "0.3.0",
             "description": "Continuous, linear streaming payments on Stellar (Soroban).",
         },
+        "admin_contract": {
+            "name": "StreamAdmin",
+            "crate": "stream-admin",
+            "version": admin_version(),
+            "description": (
+                "Governance, policy, sponsorship, scheduling, disputes, "
+                "ownership, rate, oracle-admin, lineage and batch withdrawals "
+                "for StreamPay — the admin half of the split contract."
+            ),
+        },
         "constants": contract["constants"],
         "functions": entrypoints,
         "structs": contract["structs"],
@@ -843,26 +991,41 @@ def compare(spec: dict, expected: dict) -> list[str]:
             f"spec schema is {spec.get('schema')!r}, expected {expected['schema']!r}"
         )
 
-    spec_functions = {item["name"]: item for item in spec.get("functions", [])}
-    expected_functions = {item["name"]: item for item in expected["functions"]}
+    spec_functions = {
+        (item.get("contract", "core"), item["name"]): item
+        for item in spec.get("functions", [])
+    }
+    expected_functions = {
+        (item["contract"], item["name"]): item for item in expected["functions"]
+    }
     missing = sorted(expected_functions.keys() - spec_functions.keys())
     extra = sorted(spec_functions.keys() - expected_functions.keys())
-    for name in missing:
+    for contract, name in missing:
         problems.append(
-            f"operation `{name}` is an entrypoint in the contract but missing from the spec"
+            f"operation `{name}` is an entrypoint in the {contract} contract "
+            "but missing from the spec"
         )
-    for name in extra:
-        problems.append(f"operation `{name}` is in the spec but not in the contract")
+    for contract, name in extra:
+        problems.append(
+            f"operation `{name}` is in the spec but not in the {contract} contract"
+        )
     if not missing and not extra:
-        for name in expected_functions:
-            expected_function = expected_functions[name]
-            actual = spec_functions[name]
-            for key in ("args", "returns", "error", "mutating"):
-                if actual.get(key) != expected_function[key]:
+        for key in expected_functions:
+            expected_function = expected_functions[key]
+            actual = spec_functions[key]
+            for field in ("args", "returns", "error", "mutating", "contract"):
+                if actual.get(field) != expected_function[field]:
                     problems.append(
-                        f"operation `{name}` {key} drifted: "
-                        f"spec={actual.get(key)!r} contract={expected_function[key]!r}"
+                        f"operation `{key[1]}` ({key[0]}) {field} drifted: "
+                        f"spec={actual.get(field)!r} contract={expected_function[field]!r}"
                     )
+
+    for block in ("contract", "admin_contract"):
+        if spec.get(block) != expected[block]:
+            problems.append(
+                f"spec {block} drifted: spec={spec.get(block)!r} "
+                f"expected={expected[block]!r}"
+            )
 
     problems.extend(
         _compare_named(
@@ -955,8 +1118,12 @@ def main() -> int:
         SPEC_PATH.write_text(format_spec(expected), encoding="utf-8", newline="\n")
         digest = fingerprint(expected)
         FINGERPRINT_PATH.write_text(digest + "\n", encoding="utf-8", newline="\n")
+        core_count = sum(
+            1 for item in expected["functions"] if item["contract"] == "core"
+        )
+        admin_count = len(expected["functions"]) - core_count
         print(
-            f"spec written: {len(expected['functions'])} operations, "
+            f"spec written: {core_count} core + {admin_count} admin operations, "
             f"{len(expected['structs'])} structs, {len(expected['enums'])} enums, "
             f"{len(expected['unions'])} unions, "
             f"{len(expected['events'])} events, sha256 {digest[:12]}…"
@@ -982,9 +1149,11 @@ def main() -> int:
         for problem in problems:
             print(f"spec drift: {problem}", file=sys.stderr)
         return 1
+    core_count = sum(1 for item in spec["functions"] if item.get("contract", "core") == "core")
+    admin_count = len(spec["functions"]) - core_count
     print(
-        f"spec matches the contract surface: {len(spec['functions'])} operations, "
-        f"{len(spec['events'])} events, sha256 {digest[:12]}…"
+        f"spec matches the contract surface: {core_count} core + {admin_count} "
+        f"admin operations, {len(spec['events'])} events, sha256 {digest[:12]}…"
     )
     return 0
 

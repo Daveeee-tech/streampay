@@ -49,8 +49,14 @@ export const en = {
 
   "settings.navigation": "Settings",
   "settings.title": "Settings",
-  "settings.description": "Manage notifications, webhooks, and browser telemetry preferences.",
+  "settings.description": "Manage notifications, webhooks, browser telemetry, and appearance.",
   "settings.notifications": "Notifications",
+  "settings.theme.title": "Appearance",
+  "settings.theme.description": "Choose a light or dark theme, or follow your device setting.",
+  "settings.theme.light": "Light",
+  "settings.theme.dark": "Dark",
+  "settings.theme.system": "System",
+  "settings.theme.current": "Current theme: {theme}.",
   "settings.webhooks": "Webhooks",
   "settings.telemetry": "Telemetry",
   "telemetry.title": "Telemetry and tracing",
@@ -240,7 +246,8 @@ export const en = {
   "form.tokenPlaceholder": "C… (Stellar Asset Contract id of the asset)",
   "form.tokenHint":
     "Enter the Stellar Asset Contract (SAC) id for the token you want to stream. It starts with the letter C.",
-  "form.recipientHint": "Enter the Stellar public key (G… address) of the stream recipient.",
+  "form.recipientHint":
+    "Enter the Stellar address of the stream recipient: a public key (G…) or a contract (C…) such as a multisig.",
   "form.nativeContractNote": "Native XLM streams through its Stellar Asset Contract: {contractId}",
   "form.asset": "Asset",
   "form.assetNative": "Native XLM",
@@ -280,7 +287,15 @@ export const en = {
     "This token has at most {decimals, number} decimal places — the amount you typed would have to be rounded.",
   "form.amountInvalid": "That is not a readable amount.",
   "form.recipientRequired": "Enter a recipient address.",
-  "form.recipientInvalid": "Enter a valid Stellar address (G… with a valid checksum).",
+  "form.recipientInvalid": "Enter a valid Stellar address (G… or C… with a valid checksum).",
+  "form.multisigSender":
+    "You are sending from a {threshold}-of-{signers} multisig: creating, topping up and cancelling this stream each need {threshold} signer approvals.",
+  "form.multisigRecipient":
+    "The recipient is a {threshold}-of-{signers} multisig: each withdrawal needs {threshold} signer approvals.",
+  "form.multisigCancel":
+    "{count, plural, one {Any single signer can cancel its streams.} other {Any # signers can cancel its streams.}}",
+  "form.contractRecipient":
+    "The recipient is a contract. Make sure it can authorize withdrawals (for example a multisig or smart wallet).",
   "form.tokenRequired": "Enter a token contract id.",
   "form.tokenInvalid": "Enter a valid token contract id (C… with a valid checksum).",
   "form.durationInvalid": "Enter a duration in days greater than zero (up to 36,500 days).",
@@ -336,6 +351,24 @@ export const en = {
   "share.copied": "Payment link copied to clipboard.",
   "share.copiedButton": "Copied!",
   "share.copyFailed": "Could not copy the link. Select it and copy manually.",
+
+  "timeline.title": "Stream timeline",
+  "timeline.ledgerTime": "Ledger time {time}",
+  "timeline.snapshotTime": "Snapshot read at {time} (local time, not ledger time)",
+  "timeline.freshnessUnknown": "Indexer freshness unknown: could not verify how far behind the chain tip this history is.",
+  "timeline.truncated": "History could not be loaded in full; showing the events loaded so far. Newer events may be missing.",
+  "timeline.stale": "Indexer is behind: showing history up to ledger {ledger}. Newer events may be missing.",
+  "timeline.unavailable": "Indexer history is unavailable. Showing a direct contract-read snapshot instead — no history is shown.",
+  "timeline.fallbackSnapshot": "Contract snapshot (indexer unavailable)",
+  "timeline.empty": "No events yet for this stream.",
+  "timeline.totals": "Withdrawn {withdrawn} · Claimable {claimable} · Refundable {refundable}",
+  "timeline.snapshotTotals": "Deposit {deposit} · Withdrawn {withdrawn} · Claimable and refundable unknown without indexer history",
+  "timeline.segment": "Accrued {amount} over {seconds, number}s of active streaming",
+  "timeline.tx": "Transaction",
+  "timeline.page": "Page {page, number} of {pages, number}",
+  "timeline.previous": "Previous",
+  "timeline.next": "Next",
+  "timeline.kind": "{kind, select, created {Stream created} topped_up {Top-up} withdrawn {Withdrawal} paused {Paused} resumed {Resumed} rate_change_proposed {Rate change proposed} rate_change_accepted {Rate change accepted} transfer {Transfer} dispute {Dispute} cancelled {Stream cancelled} depleted {Stream depleted} swept {Stream swept} snapshot {Contract snapshot} other {Event}}",
 } as const;
 
 export type MessageKey = keyof typeof en;

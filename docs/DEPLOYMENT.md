@@ -43,6 +43,24 @@ The modules split along the axis that keeps the hobbyist path small:
 render checks run with zero credentials. A hobbyist sets three variables
 (`contract_id`, `network`, `tls_mode`); everything else has a working default.
 
+### Two contracts from #441 on
+
+StreamPay is two contracts: the core contract (escrow + stream state) and the
+stream-admin contract (governance, policy, sponsor, schedule, dispute,
+ownership, rate, lineage, conditions, batch withdraw). The indexer subscribes
+to **both** contracts' events, so every stack takes an optional
+`admin_contract_id` variable (empty = a pre-split single-contract deployment;
+when set, the indexer gets `ADMIN_CONTRACT_ID` and decodes both contracts'
+events with the registry shapes). The reconciler stays core-only — it reads
+stream state, and every admin action lands in core storage through the core's
+`admin_apply_*` setters, so core state is the source of truth. The TTL
+sentinel watches the core contract's entries; watching the admin contract's
+own instance/code TTLs is follow-up work (its cliff model is per-contract).
+Contract deployment itself is not Terraform: use
+`scripts/deploy_testnet.sh` (testnet demo) or the promote pipeline
+(`docs/CANARY_RUNBOOK.md`), which deploy core → admin → `set_admin_contract`
+in that order.
+
 ## Prerequisites
 
 * Terraform `>= 1.6.0, < 2.0.0`.

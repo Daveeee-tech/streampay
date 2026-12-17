@@ -12,6 +12,7 @@ print(stream.deposit, stream.status)
 ```
 """
 from ._generated import (
+    ADMIN_METHODS,
     CONTRACT_VERSION,
     FUNCTIONS,
     MAX_DURATION_SECONDS,
@@ -55,9 +56,34 @@ from .client import (
     Signer,
     signer_from_stellar_sdk,
 )
-from .errors import FailureKind, StreamPayError
+from .errors import (
+    FailureKind,
+    StreamPayError,
+    classify_contract_error,
+    classify_error,
+    is_retryable_error,
+)
+from .retry import with_retry
 from .events import decode_event_xdr, decode_events
 from .pagination import collect_pages
+from .subscription import (
+    CheckpointCorrupt,
+    CheckpointStore,
+    FeedEvent,
+    FileCheckpointStore,
+    Gap,
+    InMemoryCheckpointStore,
+    OverflowPolicy,
+    ResyncRequired,
+    SqliteCheckpointStore,
+    SubscriptionConfig,
+    SubscriptionError,
+    parse_feed_event,
+    run_subscription,
+    run_subscription_async,
+    subscribe_events,
+    subscribe_events_async,
+)
 from .xdr import (
     ContractEvent,
     Invocation,
@@ -74,6 +100,7 @@ from .xdr import (
 __version__ = CONTRACT_VERSION
 
 __all__ = [
+    "ADMIN_METHODS",
     "AvailableArgs",
     "CancelStreamArgs",
     "Client",
@@ -98,6 +125,10 @@ __all__ = [
     "StreamCreatedEvent",
     "StreamError",
     "StreamPayError",
+    "classify_contract_error",
+    "classify_error",
+    "is_retryable_error",
+    "with_retry",
     "StreamPayEvent",
     "StreamStatus",
     "StreamToppedUpEvent",
@@ -129,4 +160,20 @@ __all__ = [
     "read_envelope_b64",
     "read_scval_b64",
     "signer_from_stellar_sdk",
+    "CheckpointCorrupt",
+    "CheckpointStore",
+    "FeedEvent",
+    "FileCheckpointStore",
+    "Gap",
+    "InMemoryCheckpointStore",
+    "OverflowPolicy",
+    "ResyncRequired",
+    "SqliteCheckpointStore",
+    "SubscriptionConfig",
+    "SubscriptionError",
+    "parse_feed_event",
+    "run_subscription",
+    "run_subscription_async",
+    "subscribe_events",
+    "subscribe_events_async",
 ]

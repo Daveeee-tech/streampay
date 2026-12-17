@@ -33,7 +33,7 @@ fi
 info "Pinned rust toolchain: ${pinned_rust_channel}"
 
 # 2. Extract pinned stellar-cli & rustc from release-metadata.json if available
-stellar_cli_version="28.1.0"
+stellar_cli_version="30.0.1"
 rustc_version="${pinned_rust_channel}"
 
 metadata_file=""

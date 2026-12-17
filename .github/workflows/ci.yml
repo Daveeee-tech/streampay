@@ -377,6 +377,46 @@ jobs:
           [ -s "$wasm" ] || { echo "wasm missing or empty"; exit 1; }
           echo "OK: $(ls -sh "$wasm")"
 
+      - name: Set up Python for SDK code generation
+        uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+
+      - name: Set up Node.js for SDK workspaces
+        uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: package-lock.json
+
+      - name: Install workspace dependencies
+        run: npm ci
+
+      - name: Generated clients and artifact fingerprint are up to date
+        run: bash scripts/check_generated.sh sdk
+
+      - name: Generator IR and deterministic-output tests
+        run: npm run test:sdk:generator
+
+      - name: Python SDK and shared conformance vectors
+        # The tests import the installed `streampay_readonly` package
+        # (src/streampay mapped to that name by pyproject.toml), which does
+        # not exist in the source tree — install it first, mirroring the
+        # [sdk:conformance] block below. Without this the step fails with
+        # ModuleNotFoundError; on main it was never reached because the job
+        # died at the unit tests first, so the gap stayed latent.
+        run: |
+          python3 -m pip install ./sdks/python
+          npm run test:sdk:python
+
+      - name: TypeScript SDK typecheck and tests
+        run: |
+          npm run typecheck --workspace @streampay/sdk
+          npm test --workspace @streampay/sdk
+
+      - name: React package typecheck tests and builds
+        run: npm run ci:react
+
       # ------------------------------------------------------------------
       # PR specialist gates. Restore tracked files before each block so a
       # failed formatter or generator cannot contaminate the next gate;
@@ -649,6 +689,10 @@ jobs:
         if: ${{ always() && !cancelled() && github.event_name == 'pull_request' && steps.paths.outputs.sdk == 'true' }}
         run: cargo test --manifest-path sdks/rust/Cargo.toml
 
+      - name: "[sdk:conformance] Install Python SDK"
+        if: ${{ always() && !cancelled() && github.event_name == 'pull_request' && steps.paths.outputs.sdk == 'true' }}
+        run: python3 -m pip install ./sdks/python
+
       - name: "[sdk:conformance] Python SDK tests"
         if: ${{ always() && !cancelled() && github.event_name == 'pull_request' && steps.paths.outputs.sdk == 'true' }}
         env:
@@ -683,7 +727,7 @@ jobs:
 
       - name: "[sdk:mobile] Set up Java"
         if: ${{ always() && !cancelled() && github.event_name == 'pull_request' && steps.paths.outputs.sdk == 'true' }}
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: "21"
@@ -762,6 +806,14 @@ jobs:
         # vitest.config.mts includes only lib/**/*.spec.ts, and node --test only
         # discovers *.test.ts.
         run: npm test
+
+      - name: Semantic theme tokens meet WCAG AA in both modes
+        run: |
+          npm run test:contrast:self-test
+          npm run test:contrast
+
+      - name: Raw-color guard catches a seeded violation
+        run: npm run test:theme-colors:self-test
 
       # The differential vector corpus is generated from the Rust reference
       # model's published spec file. Regenerating without diffing (the previous
@@ -1077,6 +1129,17 @@ jobs:
       - name: Soak tests
         working-directory: reconciler
         run: npm run soak
+
+      # The publication committed under reconciler/testdata is re-derived from
+      # scratch here, so a change to the canonical encoding, the tree shape or
+      # the verdict rules cannot quietly make a published proof unverifiable.
+      - name: Public verifier reproduces the committed publication
+        working-directory: reconciler
+        run: npm run verify:published
+
+      - name: Reconciler dependency audit
+        working-directory: reconciler
+        run: npm audit --omit=dev --audit-level=high
 
       # ------------------------------------------------------------------
       # ttl-sentinel (was the `ttl-sentinel` check)
@@ -1464,6 +1527,9 @@ jobs:
       - name: Storybook build
         run: npm run build-storybook
 
+      - name: Theme preference persistence system mode and no-flash tests
+        run: npm run test:theme
+
       # One full-page screenshot per story, compared with zero pixel tolerance
       # against frontend/visual/__screenshots__/linux. The run also includes
       # the gate's self-tests: a one-line CSS regression must fail the
@@ -1658,9 +1724,11 @@ jobs:
         run: |
           set -eu
           mkdir -p sbom
-          # Pinned major: the positional argument is the *package.json* (the
-          # generator finds the lockfile next to it), and an unpinned `npx`
-          # would let a new major change that contract under us.
+          # Pinned major: the positional argument is the *package.json*, and an
+          # unpinned `npx` would let a new major change that contract under us.
+          # `--no-workspaces` keeps each published artifact bound to the lockfile
+          # beside it; otherwise npm workspace discovery makes every per-package
+          # SBOM describe the monorepo root and its resolved versions.
           npx --yes @cyclonedx/cyclonedx-npm@6 --version
           for pair in \
             frontend=frontend \
@@ -1693,7 +1761,7 @@ jobs:
             # empty-SBOM check below stays as the backstop.
             npx --yes @cyclonedx/cyclonedx-npm@6 \
               "$dir/package.json" \
-              --package-lock-only --output-format JSON \
+              --package-lock-only --no-workspaces --output-format JSON \
               --ignore-npm-errors \
               --spec-version "$CYCLONEDX_SPEC" \
               --output-file "$PWD/sbom/$name.cdx.json"

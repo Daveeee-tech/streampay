@@ -180,11 +180,18 @@ const loadSnapshot = (snapshotFile, dir = SNAPSHOT_DIR) =>
 const mapOf = (node) =>
   Object.fromEntries(node.map.map(({ key, val }) => [key.symbol, val]));
 
-/** The `Stream` struct stored for `streamId` in a snapshot's ledger. */
+/** The `Stream` struct stored for `streamId` in a snapshot's ledger.
+ *
+ * The contract is only a filter when the caller knows it (the schedule
+ * scenarios pass the intent's contract). Otherwise the entry is located by
+ * its storage key alone: the test harness deploys the core contract under a
+ * different id per test file since the split, so no single id fits every
+ * snapshot. Exactly one match is required either way.
+ */
 const loadStoredStream = (
   snapshotFile,
   streamId,
-  { dir = SNAPSHOT_DIR, contract = CONTRACT_ID } = {}
+  { dir = SNAPSHOT_DIR, contract } = {}
 ) => {
   const snapshot = loadSnapshot(snapshotFile, dir);
   const matches = snapshot.ledger.ledger_entries
@@ -192,7 +199,7 @@ const loadStoredStream = (
     .filter(
       (data) =>
         data &&
-        data.contract === contract &&
+        (contract === undefined || data.contract === contract) &&
         data.key?.vec?.[0]?.symbol === "Stream" &&
         data.key.vec[1]?.u64 === streamId
     );
@@ -213,13 +220,13 @@ const loadStoredStream = (
 const loadEvent = (
   snapshotFile,
   eventName,
-  { dir = SNAPSHOT_DIR, contract = CONTRACT_ID } = {}
+  { dir = SNAPSHOT_DIR, contract } = {}
 ) => {
   const snapshot = loadSnapshot(snapshotFile, dir);
   const matches = snapshot.events.filter(
     (entry) =>
       (entry.event?.type === "contract" || entry.event?.type_ === "contract") &&
-      entry.event.contract_id === contract &&
+      (contract === undefined || entry.event.contract_id === contract) &&
       entry.event.body.v0.topics[0]?.symbol === eventName
   );
   if (matches.length !== 1) {
@@ -233,13 +240,13 @@ const loadEvent = (
 const loadContractEvents = (
   snapshotFile,
   eventNames,
-  { dir = SNAPSHOT_DIR, contract = CONTRACT_ID } = {}
+  { dir = SNAPSHOT_DIR, contract } = {}
 ) =>
   loadSnapshot(snapshotFile, dir).events
     .map((entry) => entry.event)
     .filter(
       (event) =>
-        event.contract_id === contract &&
+        (contract === undefined || event.contract_id === contract) &&
         event.body.v0.topics[0]?.symbol &&
         eventNames.includes(event.body.v0.topics[0].symbol)
     );
@@ -264,46 +271,6 @@ const withdrawEntryNode = (streamId, amount, code) => ({
     { key: { symbol: "stream_id" }, val: { u64: String(streamId) } },
     { key: { symbol: "amount" }, val: { i128: String(amount) } },
     { key: { symbol: "code" }, val: { u32: code } },
-  ],
-});
-
-const withdrawAllNode = ({
-  transfers,
-  successfulStreamIds,
-  failedStreams,
-  nextOffset,
-}) => ({
-  map: [
-    {
-      key: { symbol: "transfers" },
-      val: {
-        vec: transfers.map(({ token, amount }) => ({
-          map: [
-            { key: { symbol: "token" }, val: { address: token } },
-            { key: { symbol: "amount" }, val: { i128: String(amount) } },
-          ],
-        })),
-      },
-    },
-    {
-      key: { symbol: "successful_stream_ids" },
-      val: { vec: successfulStreamIds.map((id) => ({ u64: String(id) })) },
-    },
-    {
-      key: { symbol: "failed_streams" },
-      val: {
-        vec: failedStreams.map(({ streamId, errorCode }) => ({
-          map: [
-            { key: { symbol: "stream_id" }, val: { u64: String(streamId) } },
-            { key: { symbol: "error_code" }, val: { u32: errorCode } },
-          ],
-        })),
-      },
-    },
-    {
-      key: { symbol: "next_offset" },
-      val: nextOffset === null ? { void: true } : { u32: nextOffset },
-    },
   ],
 });
 
@@ -341,7 +308,7 @@ const eventField = (event, name) => {
 const build = (scenario) => {
   const contract = scenario.contract ?? CONTRACT_ID;
   const event = scenario.event
-    ? loadEvent(scenario.snapshot, scenario.event, { dir: scenario.snapshotDir, contract })
+    ? loadEvent(scenario.snapshot, scenario.event, { dir: scenario.snapshotDir })
     : null;
   const args = scenario.args(event);
   const functionSpec = spec.functions.find((f) => f.name === scenario.function);
@@ -568,110 +535,6 @@ const scenarios = [
     }),
     error: "StreamNotFound",
   },
-  (() => {
-    const snapshot = "withdraw_all_aggregates_transfers_per_asset.1.json";
-    const snapshotData = loadSnapshot(snapshot);
-    const streamData = (snapshotData.ledger?.ledger_entries || [])
-      .map((item) => item.entry?.data?.contract_data)
-      .find((data) => data?.key?.vec?.[0]?.symbol === "Stream");
-    if (!streamData) throw new Error(`${snapshot}: missing Stream ledger entry`);
-    const contract = streamData.contract;
-    const stream1 = mapOf(loadStoredStream(snapshot, "1", { contract }));
-    const stream2 = mapOf(loadStoredStream(snapshot, "2", { contract }));
-    const stream3 = mapOf(loadStoredStream(snapshot, "3", { contract }));
-    const recipient = stream1.recipient.address;
-    return {
-      name: "claim-all-success",
-      provenance:
-        "withdraw_all_aggregates_transfers_per_asset.1.json and withdraw_all_aggregates_transfers_per_asset contract assertions: three active streams pay 5,000,000,000 / 10,000,000,000 / 5,000,000,000 and aggregate by asset.",
-      snapshot,
-      event: null,
-      snapshotDir: SNAPSHOT_DIR,
-      function: "withdraw_all",
-      args: () => ({ recipient, page_bounds: null }),
-      events: () => [
-        contractEvent(contract, "withdrawn", [{ u64: "1" }], {
-          recipient: { address: recipient },
-          amount: { i128: "5000000000" },
-          withdrawn_total: { i128: "5000000000" },
-        }),
-        contractEvent(contract, "withdrawn", [{ u64: "2" }], {
-          recipient: { address: recipient },
-          amount: { i128: "10000000000" },
-          withdrawn_total: { i128: "10000000000" },
-        }),
-        contractEvent(contract, "withdrawn", [{ u64: "3" }], {
-          recipient: { address: recipient },
-          amount: { i128: "5000000000" },
-          withdrawn_total: { i128: "5000000000" },
-        }),
-      ],
-      resultScVal: () =>
-        scValXdr(
-          withdrawAllNode({
-            transfers: [
-              { token: stream1.token.address, amount: "15000000000" },
-              { token: stream3.token.address, amount: "5000000000" },
-            ],
-            successfulStreamIds: ["1", "2", "3"],
-            failedStreams: [],
-            nextOffset: null,
-          }),
-          StrKey
-        ),
-      result: {
-        transfers: [
-          { token: stream1.token.address, amount: "15000000000" },
-          { token: stream3.token.address, amount: "5000000000" },
-        ],
-        successful_stream_ids: ["1", "2", "3"],
-        failed_streams: [],
-        next_offset: null,
-      },
-    };
-  })(),
-  (() => {
-    const snapshot = "withdraw_all_partial_failure_isolation.1.json";
-    const stream1 = mapOf(loadStoredStream(snapshot, "1"));
-    const contract = "CAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAMDR4";
-    const recipient = "CAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAITA4";
-    return {
-      name: "claim-all-partial",
-      provenance:
-        "withdraw_all_partial_failure_isolation.1.json and contract assertions: stream 1 succeeds, unstarted/cancelled/depleted streams are returned as ClaimFailure rows, and the active amount is aggregated as one transfer.",
-      snapshot,
-      event: null,
-      snapshotDir: SNAPSHOT_DIR,
-      function: "withdraw_all",
-      args: () => ({ recipient, page_bounds: null }),
-      events: () =>
-        loadContractEvents(snapshot, ["withdrawn"]),
-      resultScVal: () =>
-        scValXdr(
-          withdrawAllNode({
-            transfers: [{ token: stream1.token.address, amount: "5000000000" }],
-            successfulStreamIds: ["1"],
-            failedStreams: [
-              { streamId: "2", errorCode: errorCode("NothingToWithdraw") },
-              { streamId: "3", errorCode: errorCode("StreamNotActive") },
-              { streamId: "4", errorCode: errorCode("StreamNotActive") },
-            ],
-            nextOffset: null,
-          }),
-          StrKey
-        ),
-      result: {
-        transfers: [{ token: stream1.token.address, amount: "5000000000" }],
-        successful_stream_ids: ["1"],
-        failed_streams: [
-          { stream_id: "2", error_code: String(errorCode("NothingToWithdraw")) },
-          { stream_id: "3", error_code: String(errorCode("StreamNotActive")) },
-          { stream_id: "4", error_code: String(errorCode("StreamNotActive")) },
-        ],
-        next_offset: null,
-      },
-    };
-  })(),
   ...[
     ["get-stream-active", "create_stream_accepts_exact_capacity_boundary.1.json"],
     ["get-stream-cancelled", "cancel_before_start_refunds_everything_to_sender.1.json"],

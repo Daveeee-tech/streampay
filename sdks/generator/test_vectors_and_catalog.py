@@ -27,7 +27,7 @@ class ErrorCatalogTest(unittest.TestCase):
     def test_catalog_reader_matches_the_contract_error_enum(self) -> None:
         contract = {
             item["code"]: item["name"]
-            for item in guard.parse_errors((guard.CONTRACT / "errors.rs").read_text(encoding="utf-8"))
+            for item in guard.parse_errors(guard.ERRORS_SOURCE.read_text(encoding="utf-8"))
         }
         catalog = dict(generate.load_error_catalog())
         self.assertEqual(catalog, contract)

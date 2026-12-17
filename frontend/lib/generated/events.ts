@@ -7,7 +7,7 @@
 /* --------------------------------------------------------------------------*/
 
 /** Contract enum `GovernanceAction`, wire-encoded as `[variant symbol, payload…]` where the
- * variant discriminant selects the payload shape (fingerprint `sha256:0f26e7841b352ee7e3dac8702cc01e364b890d96dfc8f6567e9775d94fdb4819`). */
+ * variant discriminant selects the payload shape (fingerprint `sha256:0163f5d690f7c7faf7a9e10252498699509f778ad9e6efaae5cc1181d5c76ce8`). */
 export type GovernanceAction =
   | { variant: "SetFeeBps"; payload: [number] }
   | { variant: "SetStreamPolicy"; payload: [string | null, StreamPolicy] }
@@ -19,7 +19,9 @@ export type GovernanceAction =
   | { variant: "MigrateStorage"; payload: [bigint, number] }
   | { variant: "SetOracleConfig"; payload: [string[], number, bigint] }
   | { variant: "SetSigners"; payload: [string[]] }
-  | { variant: "SetVetoWindow"; payload: [bigint] };
+  | { variant: "SetVetoWindow"; payload: [bigint] }
+  | { variant: "BeginMigrationExport"; payload: [] }
+  | { variant: "BeginMigrationImport"; payload: [string] };
 
 /** Contract enum `OwnershipRole`, wire-encoded as its variant symbol (fingerprint `sha256:9a35d395186a0ccdcb9b28a4d1f1d00302ab9cc9b3cff86483d8663be74eee57`). */
 export type OwnershipRole = "Recipient" | "Sender";
@@ -172,7 +174,7 @@ export interface FeeWithdrawnEvent {
 }
 
 /** Emitted when a matured, multiply-signed proposal is applied. `executed_by` is whoever submitted the transaction — execution is permissionless — while `signers` names the keys that actually authorized it. */
-/** Event key `governance_action_executed` — fingerprint `sha256:de687ceefc10aefae7e339b119adb836dd36507d01aaaf97c1b85fc222d8cc02`. */
+/** Event key `governance_action_executed` — fingerprint `sha256:7dc586070477ca5929f0ca735bf1c5348a89f2dbfa8452d85fe86f4e9a28357f`. */
 export interface GovernanceActionExecutedEvent {
   proposal_id: bigint;
   action: GovernanceAction;
@@ -181,7 +183,7 @@ export interface GovernanceActionExecutedEvent {
 }
 
 /** Emitted when a signer proposes an admin action. `executable_at` is the end of the veto window: from that timestamp the proposal is executable by anyone and is never voided by time. */
-/** Event key `governance_action_proposed` — fingerprint `sha256:1930191a03f61d83e3fe628ce152834f7b639b71af8e817838fc0c57794ba850`. */
+/** Event key `governance_action_proposed` — fingerprint `sha256:219775906a7cdfc9d4977befbd6b7c96b9071a50567ad54e9684af992cfed051`. */
 export interface GovernanceActionProposedEvent {
   proposal_id: bigint;
   proposed_by: string;
@@ -236,6 +238,49 @@ export interface HookRegisteredEvent {
   event_class: string;
   callback_contract: string;
   selector: string;
+}
+
+/** Emitted when `merge_streams` merges two streams into `child_id`. Both parents become `Cancelled` with no payout; their histories and summed remainders stream on the child until `end_time`, the earlier parent end. */
+/** Event key `merge_stream` — fingerprint `sha256:70a8dd6e5d4ae8d5fe0b3359d32845f91dcc91471c59dbb79ab5a1c0ce46599f`. */
+export interface MergeStreamEvent {
+  child_id: bigint;
+  first_parent_id: bigint;
+  second_parent_id: bigint;
+  merged_at: bigint;
+  remaining: bigint;
+  end_time: bigint;
+  claimable: bigint;
+  withdrawn: bigint;
+}
+
+/** Emitted when an emergency state-migration export is finalized on the source instance (issue #569). `root` is the Merkle root over every exported record, published on-chain by this event and by the `migration_export` view; the source instance is frozen from the moment the export began. */
+/** Event key `migration_exported` — fingerprint `sha256:d282ba568f81760464decabe6043cdbb58fb583c960da7510b311075cdfeb525`. */
+export interface MigrationExportedEvent {
+  source: string;
+  nonce: bigint;
+  root: Uint8Array;
+  records: bigint;
+  total_value: bigint;
+  pages: number;
+}
+
+/** Emitted when a migration is finalized on the target instance. The root is consumed at this point: it can never be imported into this instance again. The target stays frozen until governance unfreezes it. */
+/** Event key `migration_finalized` — fingerprint `sha256:cf155a3ee32b7c146e46fe2089edd692230cb95f0c2558c11565bfaccfd8951c`. */
+export interface MigrationFinalizedEvent {
+  source: string;
+  nonce: bigint;
+  root: Uint8Array;
+}
+
+/** Emitted when a migration import completes on the target instance: every page verified against the source's published root and written, with the imported totals matching the exported totals (conservation). */
+/** Event key `migration_imported` — fingerprint `sha256:90bd4976d70d74bf95adc5c47f11e45b8d408cf2443eee6d2b15d6ed81315d6e`. */
+export interface MigrationImportedEvent {
+  source: string;
+  nonce: bigint;
+  root: Uint8Array;
+  records: bigint;
+  total_value: bigint;
+  pages: number;
 }
 
 /** Emitted when a sponsor rotates its authorized operator (relayer) key. The previous operator key stops validating relay signatures immediately. */
@@ -350,6 +395,15 @@ export interface RateChangeProposedEvent {
   expires_at: bigint;
 }
 
+/** Emitted when an address's reputation record changes after a resolved dispute (issue #574). Completions emit no event: they are derived at read time from the settlement state itself (see reputation.rs). Carries the subject's new raw (pre-decay) score and completion count so indexers can track the score without re-reading storage. */
+/** Event key `reputation_updated` — fingerprint `sha256:e55d499b26e37e7b62ea675a51df0106b6d74b5b5d2232943c41cda5f6707a33`. */
+export interface ReputationUpdatedEvent {
+  subject: string;
+  stream_id: bigint;
+  score: number;
+  completed_streams: number;
+}
+
 /** Emitted when a sender cancels a not-yet-executable intent and is refunded the escrow for all outstanding occurrences. */
 /** Event key `scheduled_intent_cancelled` — fingerprint `sha256:fe727619a69c546daa9f512a6cbe4162453a8404bd8dba614384557f162e5f0e`. */
 export interface ScheduledIntentCancelledEvent {
@@ -405,6 +459,21 @@ export interface SenderTransferredEvent {
   sender_to: string;
   nonce: bigint;
   refund_rights_transferred: boolean;
+}
+
+/** Emitted when `split_stream` splits a stream into two children. The parent becomes `Cancelled` with no payout; its history (accrued amount and cumulative `withdrawn`) moves to `first_child_id`, and its unaccrued remainder is divided between the two children from `split_at` on. */
+/** Event key `split_stream` — fingerprint `sha256:38f05ba0dac924929ccf0fc69bdf97ea3ed9d8833f57f21a0154af857f46b674`. */
+export interface SplitStreamEvent {
+  parent_id: bigint;
+  first_child_id: bigint;
+  second_child_id: bigint;
+  split_at: bigint;
+  first_remaining: bigint;
+  second_remaining: bigint;
+  first_end_time: bigint;
+  second_end_time: bigint;
+  claimable: bigint;
+  withdrawn: bigint;
 }
 
 /** Emitted when a sponsor pauses or resumes its budget. */
@@ -469,6 +538,23 @@ export interface StreamCreatedEvent {
   cancelable: boolean;
 }
 
+/** Emitted in the failure path of `create_stream_with_nft` immediately before the call aborts with the mapped `StreamError`. Because the abort rolls the transaction back, this event is visible in simulation/trace output rather than the committed ledger log: its role is diagnostics, while the no-orphan invariant itself is enforced by the rollback. */
+/** Event key `stream_nft_link_failed` — fingerprint `sha256:dbb893a694fa54f3dadae0830e0f48a75efc9a2f8f565bf4523de059f960cb4b`. */
+export interface StreamNftLinkFailedEvent {
+  stream_id: bigint;
+  nft_contract: string;
+  recipient: string;
+  error_code: number;
+}
+
+/** Emitted when `create_stream_with_nft` atomically creates a stream and mints its linked stream NFT in the same transaction. Keyed by both the stream id and the NFT contract, so the bidirectional link (stream -> NFT here, NFT -> stream in the companion's bound stream id) is auditable from the event trail alone. */
+/** Event key `stream_nft_minted` — fingerprint `sha256:cf23b906912d12a5f81a2fac0fb51f247cce566a4e972b06e3344af38d4c6a7f`. */
+export interface StreamNftMintedEvent {
+  stream_id: bigint;
+  nft_contract: string;
+  recipient: string;
+}
+
 /** Emitted when the sender pauses a stream, freezing accrual at `paused_at`. */
 /** Event key `stream_paused` — fingerprint `sha256:0d457030c164b4e062b06573927350f9782f0cb22409977ae4d6f01e17fb557e`. */
 export interface StreamPausedEvent {
@@ -524,6 +610,15 @@ export interface StreamScheduledEvent {
   fee_budget: bigint;
   execute_after: bigint;
   expires_at: bigint;
+}
+
+/** Emitted when `sweep_stream` removes a finished, settled, unencumbered stream's storage (#78). No tokens move: a swept stream holds none. */
+/** Event key `stream_swept` — fingerprint `sha256:245343ff47cced9cf5751fb6977185d758cce635735e9f112dff7a82fa94e35d`. */
+export interface StreamSweptEvent {
+  stream_id: bigint;
+  refund_target: string;
+  depleted: boolean;
+  entries_removed: number;
 }
 
 /** Emitted when the sender adds funds to an existing stream. */
@@ -611,6 +706,10 @@ export const EVENT_KEYS = {
   HookFailed: "hook_failed",
   HookInvoked: "hook_invoked",
   HookRegistered: "hook_registered",
+  MergeStream: "merge_stream",
+  MigrationExported: "migration_exported",
+  MigrationFinalized: "migration_finalized",
+  MigrationImported: "migration_imported",
   OperatorKeyRotated: "operator_key_rotated",
   OracleConfigUpdated: "oracle_config_updated",
   OracleStaleFallback: "oracle_stale_fallback",
@@ -625,24 +724,29 @@ export const EVENT_KEYS = {
   PolicyInitialized: "policy_initialized",
   RateChangeAccepted: "rate_change_accepted",
   RateChangeProposed: "rate_change_proposed",
+  ReputationUpdated: "reputation_updated",
   ScheduledIntentCancelled: "scheduled_intent_cancelled",
   ScheduledIntentExpired: "scheduled_intent_expired",
   ScheduledStreamExecuted: "scheduled_stream_executed",
   SenderTransferExpired: "sender_transfer_expired",
   SenderTransferProposed: "sender_transfer_proposed",
   SenderTransferred: "sender_transferred",
+  SplitStream: "split_stream",
   SponsorActiveSet: "sponsor_active_set",
   SponsorClaim: "sponsor_claim",
   SponsorRegistered: "sponsor_registered",
   StorageMigrated: "storage_migrated",
   StreamCancelled: "stream_cancelled",
   StreamCreated: "stream_created",
+  StreamNftLinkFailed: "stream_nft_link_failed",
+  StreamNftMinted: "stream_nft_minted",
   StreamPaused: "stream_paused",
   StreamPolicySet: "stream_policy_set",
   StreamRecordMigrated: "stream_record_migrated",
   StreamRefundTargetChanged: "stream_refund_target_changed",
   StreamResumed: "stream_resumed",
   StreamScheduled: "stream_scheduled",
+  StreamSwept: "stream_swept",
   StreamToppedUp: "stream_topped_up",
   StreamsCreated: "streams_created",
   TemplateApproved: "template_approved",
@@ -656,7 +760,7 @@ export const EVENT_KEYS = {
 export type ContractEventName = (typeof EVENT_KEYS)[keyof typeof EVENT_KEYS];
 
 /** Every event this registry knows about, even if a consumer ignores it. */
-export const ALL_CONTRACT_EVENT_NAMES: readonly ContractEventName[] = ["advance_drawn", "advance_liquidated", "advance_repaid", "batch_withdraw_summary", "beneficiary_enrolled", "condition_expired", "condition_met", "condition_registered", "contract_frozen_state_changed", "contract_upgraded", "dispute_expired", "dispute_raised", "dispute_resolved", "fee_charged", "fee_withdrawn", "governance_action_executed", "governance_action_proposed", "governance_action_signed", "governance_action_vetoed", "governance_signers_set", "hook_failed", "hook_invoked", "hook_registered", "operator_key_rotated", "oracle_config_updated", "oracle_stale_fallback", "oracle_time_reported", "ownership_accepted", "ownership_proposed", "policy_asset_executed", "policy_asset_queued", "policy_handoff_accepted", "policy_handoff_cancelled", "policy_handoff_proposed", "policy_initialized", "rate_change_accepted", "rate_change_proposed", "scheduled_intent_cancelled", "scheduled_intent_expired", "scheduled_stream_executed", "sender_transfer_expired", "sender_transfer_proposed", "sender_transferred", "sponsor_active_set", "sponsor_claim", "sponsor_registered", "storage_migrated", "stream_cancelled", "stream_created", "stream_paused", "stream_policy_set", "stream_record_migrated", "stream_refund_target_changed", "stream_resumed", "stream_scheduled", "stream_topped_up", "streams_created", "template_approved", "template_instantiated", "upgrade_cancelled", "upgrade_proposed", "withdrawn"] as const;
+export const ALL_CONTRACT_EVENT_NAMES: readonly ContractEventName[] = ["advance_drawn", "advance_liquidated", "advance_repaid", "batch_withdraw_summary", "beneficiary_enrolled", "condition_expired", "condition_met", "condition_registered", "contract_frozen_state_changed", "contract_upgraded", "dispute_expired", "dispute_raised", "dispute_resolved", "fee_charged", "fee_withdrawn", "governance_action_executed", "governance_action_proposed", "governance_action_signed", "governance_action_vetoed", "governance_signers_set", "hook_failed", "hook_invoked", "hook_registered", "merge_stream", "migration_exported", "migration_finalized", "migration_imported", "operator_key_rotated", "oracle_config_updated", "oracle_stale_fallback", "oracle_time_reported", "ownership_accepted", "ownership_proposed", "policy_asset_executed", "policy_asset_queued", "policy_handoff_accepted", "policy_handoff_cancelled", "policy_handoff_proposed", "policy_initialized", "rate_change_accepted", "rate_change_proposed", "reputation_updated", "scheduled_intent_cancelled", "scheduled_intent_expired", "scheduled_stream_executed", "sender_transfer_expired", "sender_transfer_proposed", "sender_transferred", "split_stream", "sponsor_active_set", "sponsor_claim", "sponsor_registered", "storage_migrated", "stream_cancelled", "stream_created", "stream_nft_link_failed", "stream_nft_minted", "stream_paused", "stream_policy_set", "stream_record_migrated", "stream_refund_target_changed", "stream_resumed", "stream_scheduled", "stream_swept", "stream_topped_up", "streams_created", "template_approved", "template_instantiated", "upgrade_cancelled", "upgrade_proposed", "withdrawn"] as const;
 
 /** Narrow an arbitrary RPC event name to a registered contract event. */
 export function isContractEventName(name: string): name is ContractEventName {
@@ -688,6 +792,10 @@ export const EVENT_STRUCT_BY_KEY: Record<ContractEventName, string> = {
   "hook_failed": "HookFailed",
   "hook_invoked": "HookInvoked",
   "hook_registered": "HookRegistered",
+  "merge_stream": "MergeStream",
+  "migration_exported": "MigrationExported",
+  "migration_finalized": "MigrationFinalized",
+  "migration_imported": "MigrationImported",
   "operator_key_rotated": "OperatorKeyRotated",
   "oracle_config_updated": "OracleConfigUpdated",
   "oracle_stale_fallback": "OracleStaleFallback",
@@ -702,24 +810,29 @@ export const EVENT_STRUCT_BY_KEY: Record<ContractEventName, string> = {
   "policy_initialized": "PolicyInitialized",
   "rate_change_accepted": "RateChangeAccepted",
   "rate_change_proposed": "RateChangeProposed",
+  "reputation_updated": "ReputationUpdated",
   "scheduled_intent_cancelled": "ScheduledIntentCancelled",
   "scheduled_intent_expired": "ScheduledIntentExpired",
   "scheduled_stream_executed": "ScheduledStreamExecuted",
   "sender_transfer_expired": "SenderTransferExpired",
   "sender_transfer_proposed": "SenderTransferProposed",
   "sender_transferred": "SenderTransferred",
+  "split_stream": "SplitStream",
   "sponsor_active_set": "SponsorActiveSet",
   "sponsor_claim": "SponsorClaim",
   "sponsor_registered": "SponsorRegistered",
   "storage_migrated": "StorageMigrated",
   "stream_cancelled": "StreamCancelled",
   "stream_created": "StreamCreated",
+  "stream_nft_link_failed": "StreamNftLinkFailed",
+  "stream_nft_minted": "StreamNftMinted",
   "stream_paused": "StreamPaused",
   "stream_policy_set": "StreamPolicySet",
   "stream_record_migrated": "StreamRecordMigrated",
   "stream_refund_target_changed": "StreamRefundTargetChanged",
   "stream_resumed": "StreamResumed",
   "stream_scheduled": "StreamScheduled",
+  "stream_swept": "StreamSwept",
   "stream_topped_up": "StreamToppedUp",
   "streams_created": "StreamsCreated",
   "template_approved": "TemplateApproved",
@@ -763,14 +876,18 @@ export const EVENT_SHAPES: Record<ContractEventName, EventShape> = {
   "dispute_resolved": { struct: "DisputeResolved", eventKey: "dispute_resolved", fingerprint: "sha256:dd2cc4e7266dce42775243de26406c0ea108c7c9d6b1d8199a61484bd6253e13", topics: [{"name":"stream_id","type":"u64"}], data: [{"name":"sender","type":"Address"},{"name":"accept","type":"bool"},{"name":"bond","type":"i128"}] },
   "fee_charged": { struct: "FeeCharged", eventKey: "fee_charged", fingerprint: "sha256:420b24e1ebc51ffeb444b36b41ea403e281b23304357650d811e145b4fb505da", topics: [{"name":"stream_id","type":"u64"}], data: [{"name":"token","type":"Address"},{"name":"payer","type":"Address"},{"name":"amount","type":"i128"},{"name":"fee_bps","type":"u32"}] },
   "fee_withdrawn": { struct: "FeeWithdrawn", eventKey: "fee_withdrawn", fingerprint: "sha256:9ff2fcadb55242503df39977b4db5c00d64728bc970fb0b58db39422bb5a516d", topics: [{"name":"token","type":"Address"}], data: [{"name":"governor","type":"Address"},{"name":"recipient","type":"Address"},{"name":"amount","type":"i128"},{"name":"withdrawn_total","type":"i128"}] },
-  "governance_action_executed": { struct: "GovernanceActionExecuted", eventKey: "governance_action_executed", fingerprint: "sha256:de687ceefc10aefae7e339b119adb836dd36507d01aaaf97c1b85fc222d8cc02", topics: [{"name":"proposal_id","type":"u64"}], data: [{"name":"action","type":"GovernanceAction"},{"name":"signers","type":"Vec<Address>"},{"name":"executed_by","type":"Address"}] },
-  "governance_action_proposed": { struct: "GovernanceActionProposed", eventKey: "governance_action_proposed", fingerprint: "sha256:1930191a03f61d83e3fe628ce152834f7b639b71af8e817838fc0c57794ba850", topics: [{"name":"proposal_id","type":"u64"}], data: [{"name":"proposed_by","type":"Address"},{"name":"executable_at","type":"u64"},{"name":"action","type":"GovernanceAction"}] },
+  "governance_action_executed": { struct: "GovernanceActionExecuted", eventKey: "governance_action_executed", fingerprint: "sha256:7dc586070477ca5929f0ca735bf1c5348a89f2dbfa8452d85fe86f4e9a28357f", topics: [{"name":"proposal_id","type":"u64"}], data: [{"name":"action","type":"GovernanceAction"},{"name":"signers","type":"Vec<Address>"},{"name":"executed_by","type":"Address"}] },
+  "governance_action_proposed": { struct: "GovernanceActionProposed", eventKey: "governance_action_proposed", fingerprint: "sha256:219775906a7cdfc9d4977befbd6b7c96b9071a50567ad54e9684af992cfed051", topics: [{"name":"proposal_id","type":"u64"}], data: [{"name":"proposed_by","type":"Address"},{"name":"executable_at","type":"u64"},{"name":"action","type":"GovernanceAction"}] },
   "governance_action_signed": { struct: "GovernanceActionSigned", eventKey: "governance_action_signed", fingerprint: "sha256:05a46601921e524677a6b100a6b1d038f189fe1ab4e796b2ecf3cef374d94b4d", topics: [{"name":"proposal_id","type":"u64"}], data: [{"name":"signer","type":"Address"},{"name":"signature_count","type":"u32"}] },
   "governance_action_vetoed": { struct: "GovernanceActionVetoed", eventKey: "governance_action_vetoed", fingerprint: "sha256:fe6590a48703dc9d3f3f61e0e05c54467fc771245b0c63f546451909ad4230a7", topics: [{"name":"proposal_id","type":"u64"}], data: [{"name":"vetoed_by","type":"Address"}] },
   "governance_signers_set": { struct: "GovernanceSignersSet", eventKey: "governance_signers_set", fingerprint: "sha256:c80b3f90f2621ff7578044e47b82978b1f997300723831e782bc137d0ac33a16", topics: [{"name":"set_by","type":"Address"}], data: [{"name":"signers","type":"Vec<Address>"},{"name":"veto_window","type":"u64"}] },
   "hook_failed": { struct: "HookFailed", eventKey: "hook_failed", fingerprint: "sha256:7fba9960155e2e33b3f357c702946c62c9a7d873c054d4e85e6acba47894324f", topics: [{"name":"stream_id","type":"u64"}], data: [{"name":"event_class","type":"Symbol"},{"name":"callback_contract","type":"Address"},{"name":"error_code","type":"u32"}] },
   "hook_invoked": { struct: "HookInvoked", eventKey: "hook_invoked", fingerprint: "sha256:11cae2306cfb934411dc921d7d98e1441f494b980474db591c2f7f9ff6555a2e", topics: [{"name":"stream_id","type":"u64"}], data: [{"name":"event_class","type":"Symbol"},{"name":"callback_contract","type":"Address"}] },
   "hook_registered": { struct: "HookRegistered", eventKey: "hook_registered", fingerprint: "sha256:be27fe4f3537259a7dbc0b805c963dd2393d49967ca47f74de98d438b47fb9c0", topics: [{"name":"stream_id","type":"u64"}], data: [{"name":"event_class","type":"Symbol"},{"name":"callback_contract","type":"Address"},{"name":"selector","type":"Symbol"}] },
+  "merge_stream": { struct: "MergeStream", eventKey: "merge_stream", fingerprint: "sha256:70a8dd6e5d4ae8d5fe0b3359d32845f91dcc91471c59dbb79ab5a1c0ce46599f", topics: [{"name":"child_id","type":"u64"}], data: [{"name":"first_parent_id","type":"u64"},{"name":"second_parent_id","type":"u64"},{"name":"merged_at","type":"u64"},{"name":"remaining","type":"i128"},{"name":"end_time","type":"u64"},{"name":"claimable","type":"i128"},{"name":"withdrawn","type":"i128"}] },
+  "migration_exported": { struct: "MigrationExported", eventKey: "migration_exported", fingerprint: "sha256:d282ba568f81760464decabe6043cdbb58fb583c960da7510b311075cdfeb525", topics: [{"name":"source","type":"Address"}], data: [{"name":"nonce","type":"u64"},{"name":"root","type":"BytesN<32>"},{"name":"records","type":"u64"},{"name":"total_value","type":"i128"},{"name":"pages","type":"u32"}] },
+  "migration_finalized": { struct: "MigrationFinalized", eventKey: "migration_finalized", fingerprint: "sha256:cf155a3ee32b7c146e46fe2089edd692230cb95f0c2558c11565bfaccfd8951c", topics: [{"name":"source","type":"Address"}], data: [{"name":"nonce","type":"u64"},{"name":"root","type":"BytesN<32>"}] },
+  "migration_imported": { struct: "MigrationImported", eventKey: "migration_imported", fingerprint: "sha256:90bd4976d70d74bf95adc5c47f11e45b8d408cf2443eee6d2b15d6ed81315d6e", topics: [{"name":"source","type":"Address"}], data: [{"name":"nonce","type":"u64"},{"name":"root","type":"BytesN<32>"},{"name":"records","type":"u64"},{"name":"total_value","type":"i128"},{"name":"pages","type":"u32"}] },
   "operator_key_rotated": { struct: "OperatorKeyRotated", eventKey: "operator_key_rotated", fingerprint: "sha256:e173c61697b4045d0fb1e94358fe8b4675bfca312369ac887f2ff23f21fb413b", topics: [{"name":"sponsor","type":"Address"},{"name":"kind","type":"Symbol"}], data: [{"name":"new_operator_key","type":"BytesN<32>"}] },
   "oracle_config_updated": { struct: "OracleConfigUpdated", eventKey: "oracle_config_updated", fingerprint: "sha256:91f894797f41c1566560dd5c04581611fb8d29bd0ac48bfc022d0ab4de0e6099", topics: [], data: [{"name":"threshold","type":"u32"},{"name":"max_stale_seconds","type":"u64"}] },
   "oracle_stale_fallback": { struct: "OracleStaleFallback", eventKey: "oracle_stale_fallback", fingerprint: "sha256:d1baed22ab39c524cd1297b2a5f14d39eeec300ef27ce95583562f1e2e26dbec", topics: [{"name":"stream_id","type":"u64"}], data: [{"name":"ledger_time","type":"u64"}] },
@@ -785,24 +902,29 @@ export const EVENT_SHAPES: Record<ContractEventName, EventShape> = {
   "policy_initialized": { struct: "PolicyInitialized", eventKey: "policy_initialized", fingerprint: "sha256:332dec01d9e44b08a077228239c6b3fdcc435b4c59862a9efd6d4001a7cbd44b", topics: [], data: [{"name":"admin","type":"Address"}] },
   "rate_change_accepted": { struct: "RateChangeAccepted", eventKey: "rate_change_accepted", fingerprint: "sha256:66b7fcbf7e912df0adfb728f6dd025e43a3678b76885950fb68c9e7b1ea41da3", topics: [{"name":"stream_id","type":"u64"}], data: [{"name":"accepted_by","type":"Address"},{"name":"new_amount_per_second","type":"i128"},{"name":"effective_from","type":"u64"},{"name":"owed_at_change","type":"i128"},{"name":"reserved_at_new_rate","type":"i128"},{"name":"adjustment","type":"i128"},{"name":"deposit","type":"i128"}] },
   "rate_change_proposed": { struct: "RateChangeProposed", eventKey: "rate_change_proposed", fingerprint: "sha256:9e2dec2cd991106085acabb92aaec4edf32ca518a688d2090ded15d91c7f70c0", topics: [{"name":"stream_id","type":"u64"}], data: [{"name":"proposed_by","type":"Address"},{"name":"counterparty","type":"Address"},{"name":"amount_per_second","type":"i128"},{"name":"expires_at","type":"u64"}] },
+  "reputation_updated": { struct: "ReputationUpdated", eventKey: "reputation_updated", fingerprint: "sha256:e55d499b26e37e7b62ea675a51df0106b6d74b5b5d2232943c41cda5f6707a33", topics: [{"name":"subject","type":"Address"}], data: [{"name":"stream_id","type":"u64"},{"name":"score","type":"u32"},{"name":"completed_streams","type":"u32"}] },
   "scheduled_intent_cancelled": { struct: "ScheduledIntentCancelled", eventKey: "scheduled_intent_cancelled", fingerprint: "sha256:fe727619a69c546daa9f512a6cbe4162453a8404bd8dba614384557f162e5f0e", topics: [{"name":"intent_id","type":"u64"}], data: [{"name":"sender","type":"Address"},{"name":"refund","type":"i128"}] },
   "scheduled_intent_expired": { struct: "ScheduledIntentExpired", eventKey: "scheduled_intent_expired", fingerprint: "sha256:708a995061ac8713d9a6fc7ea04f7c39eee313276cc42fb0cd9268f3210500ee", topics: [{"name":"intent_id","type":"u64"}], data: [{"name":"sender","type":"Address"},{"name":"refund","type":"i128"}] },
   "scheduled_stream_executed": { struct: "ScheduledStreamExecuted", eventKey: "scheduled_stream_executed", fingerprint: "sha256:318937479fdb35060d6640657c70d51fcda211fc4408f5902b7eac1224f89f06", topics: [{"name":"intent_id","type":"u64"}], data: [{"name":"keeper","type":"Address"},{"name":"stream_id","type":"u64"},{"name":"occurrence_index","type":"u32"},{"name":"occurrences_remaining","type":"u32"},{"name":"fee_paid","type":"i128"}] },
   "sender_transfer_expired": { struct: "SenderTransferExpired", eventKey: "sender_transfer_expired", fingerprint: "sha256:52f1ec5001642966297a3a1d96e94c2a155edfeccf6622164a0834724863ba60", topics: [{"name":"stream_id","type":"u64"}], data: [{"name":"sender_from","type":"Address"},{"name":"new_sender","type":"Address"},{"name":"nonce","type":"u64"}] },
   "sender_transfer_proposed": { struct: "SenderTransferProposed", eventKey: "sender_transfer_proposed", fingerprint: "sha256:7012eae001bbc92c7ecce6275cab31714970ba85e5ab1bde135e93dff4ec0f92", topics: [{"name":"stream_id","type":"u64"}], data: [{"name":"sender_from","type":"Address"},{"name":"new_sender","type":"Address"},{"name":"nonce","type":"u64"},{"name":"expires_at","type":"u64"},{"name":"transfer_refund_rights","type":"bool"}] },
   "sender_transferred": { struct: "SenderTransferred", eventKey: "sender_transferred", fingerprint: "sha256:db820aba8791ee0f230ae1ae551812251458457ad061bd13b996b21a2c18cf0d", topics: [{"name":"stream_id","type":"u64"}], data: [{"name":"sender_from","type":"Address"},{"name":"sender_to","type":"Address"},{"name":"nonce","type":"u64"},{"name":"refund_rights_transferred","type":"bool"}] },
+  "split_stream": { struct: "SplitStream", eventKey: "split_stream", fingerprint: "sha256:38f05ba0dac924929ccf0fc69bdf97ea3ed9d8833f57f21a0154af857f46b674", topics: [{"name":"parent_id","type":"u64"}], data: [{"name":"first_child_id","type":"u64"},{"name":"second_child_id","type":"u64"},{"name":"split_at","type":"u64"},{"name":"first_remaining","type":"i128"},{"name":"second_remaining","type":"i128"},{"name":"first_end_time","type":"u64"},{"name":"second_end_time","type":"u64"},{"name":"claimable","type":"i128"},{"name":"withdrawn","type":"i128"}] },
   "sponsor_active_set": { struct: "SponsorActiveSet", eventKey: "sponsor_active_set", fingerprint: "sha256:7bbd39680d30fd7bd9d76fcd1adbf06561b0a338af9de46d09960a87476ba8a5", topics: [{"name":"sponsor","type":"Address"},{"name":"kind","type":"Symbol"}], data: [{"name":"active","type":"bool"}] },
   "sponsor_claim": { struct: "SponsorClaim", eventKey: "sponsor_claim", fingerprint: "sha256:0fcc98031e4670bce6e2722764f5033590803a9c84681e2f7dccf74f8457c864", topics: [{"name":"sponsor","type":"Address"},{"name":"kind","type":"Symbol"},{"name":"stream_id","type":"u64"}], data: [{"name":"beneficiary","type":"Address"},{"name":"amount","type":"i128"},{"name":"nonce","type":"u64"}] },
   "sponsor_registered": { struct: "SponsorRegistered", eventKey: "sponsor_registered", fingerprint: "sha256:d725d4b0decb76963259805f48770b81d0c2530094f16d2241daa27e41bc28c5", topics: [{"name":"sponsor","type":"Address"},{"name":"kind","type":"Symbol"}], data: [{"name":"token","type":"Address"},{"name":"per_period_limit","type":"i128"},{"name":"per_beneficiary_limit","type":"i128"},{"name":"window_seconds","type":"u64"}] },
   "storage_migrated": { struct: "StorageMigrated", eventKey: "storage_migrated", fingerprint: "sha256:3e0dc77f4cd7ab650f0239a9420df76cb30b78707cd25dcbdabe542c9d37baae", topics: [{"name":"from_version","type":"u32"},{"name":"to_version","type":"u32"}], data: [{"name":"start_id","type":"u64"},{"name":"end_id","type":"u64"},{"name":"is_complete","type":"bool"}] },
   "stream_cancelled": { struct: "StreamCancelled", eventKey: "stream_cancelled", fingerprint: "sha256:2b3062308e34986aea101c7c25e12965e40b9b9143475359a87741417bca71a7", topics: [{"name":"stream_id","type":"u64"}], data: [{"name":"cancelled_by","type":"Address"},{"name":"recipient_amount","type":"i128"},{"name":"sender_amount","type":"i128"}] },
   "stream_created": { struct: "StreamCreated", eventKey: "stream_created", fingerprint: "sha256:8e7e6d5ab578b8a656ecf6a58e712d15546c6bd95abc5030009597abb0ee5012", topics: [{"name":"stream_id","type":"u64"}], data: [{"name":"sender","type":"Address"},{"name":"recipient","type":"Address"},{"name":"token","type":"Address"},{"name":"deposit","type":"i128"},{"name":"start_time","type":"u64"},{"name":"end_time","type":"u64"},{"name":"cancelable","type":"bool"}] },
+  "stream_nft_link_failed": { struct: "StreamNftLinkFailed", eventKey: "stream_nft_link_failed", fingerprint: "sha256:dbb893a694fa54f3dadae0830e0f48a75efc9a2f8f565bf4523de059f960cb4b", topics: [{"name":"stream_id","type":"u64"},{"name":"nft_contract","type":"Address"}], data: [{"name":"recipient","type":"Address"},{"name":"error_code","type":"u32"}] },
+  "stream_nft_minted": { struct: "StreamNftMinted", eventKey: "stream_nft_minted", fingerprint: "sha256:cf23b906912d12a5f81a2fac0fb51f247cce566a4e972b06e3344af38d4c6a7f", topics: [{"name":"stream_id","type":"u64"},{"name":"nft_contract","type":"Address"}], data: [{"name":"recipient","type":"Address"}] },
   "stream_paused": { struct: "StreamPaused", eventKey: "stream_paused", fingerprint: "sha256:0d457030c164b4e062b06573927350f9782f0cb22409977ae4d6f01e17fb557e", topics: [{"name":"stream_id","type":"u64"}], data: [{"name":"paused_at","type":"u64"}] },
   "stream_policy_set": { struct: "StreamPolicySet", eventKey: "stream_policy_set", fingerprint: "sha256:b351d5e8904e7e12bdd4a02f67b7d93fd47f2c8609661a1414965244a22fcb20", topics: [], data: [{"name":"token","type":"Option<Address>"},{"name":"old_policy","type":"Option<StreamPolicy>"},{"name":"new_policy","type":"StreamPolicy"}] },
   "stream_record_migrated": { struct: "StreamRecordMigrated", eventKey: "stream_record_migrated", fingerprint: "sha256:e1a41c8e2201e81e259bd5f52b1fc85482d3657d3dc15b8385ef9a6ec16c5659", topics: [{"name":"stream_id","type":"u64"}], data: [{"name":"from_version","type":"u32"},{"name":"to_version","type":"u32"}] },
   "stream_refund_target_changed": { struct: "StreamRefundTargetChanged", eventKey: "stream_refund_target_changed", fingerprint: "sha256:20f8ba96f8e86083b6e7f70644ec49d8958349f8dc3b1ee7462e3868dae8d943", topics: [{"name":"stream_id","type":"u64"}], data: [{"name":"previous_target","type":"Address"},{"name":"new_target","type":"Address"},{"name":"at_creation","type":"bool"}] },
   "stream_resumed": { struct: "StreamResumed", eventKey: "stream_resumed", fingerprint: "sha256:76526b2a695c524df20dcea647e64f0cd38a3f8322d5196a26b10134ca4158c0", topics: [{"name":"stream_id","type":"u64"}], data: [{"name":"new_end_time","type":"u64"}] },
   "stream_scheduled": { struct: "StreamScheduled", eventKey: "stream_scheduled", fingerprint: "sha256:fcfb97a34e2115fabfcea45aa6a1a8e807ab85dd467186eb5e25e494fe490487", topics: [{"name":"intent_id","type":"u64"}], data: [{"name":"sender","type":"Address"},{"name":"recipient","type":"Address"},{"name":"token","type":"Address"},{"name":"deposit","type":"i128"},{"name":"start_time","type":"u64"},{"name":"end_time","type":"u64"},{"name":"cancelable","type":"bool"},{"name":"interval","type":"u64"},{"name":"occurrences","type":"u32"},{"name":"fee_budget","type":"i128"},{"name":"execute_after","type":"u64"},{"name":"expires_at","type":"u64"}] },
+  "stream_swept": { struct: "StreamSwept", eventKey: "stream_swept", fingerprint: "sha256:245343ff47cced9cf5751fb6977185d758cce635735e9f112dff7a82fa94e35d", topics: [{"name":"stream_id","type":"u64"}], data: [{"name":"refund_target","type":"Address"},{"name":"depleted","type":"bool"},{"name":"entries_removed","type":"u32"}] },
   "stream_topped_up": { struct: "StreamToppedUp", eventKey: "stream_topped_up", fingerprint: "sha256:846293901988cf6cfb2fc5e8a7821a66f8c61c2496e7e4c52c0e2f099df932c9", topics: [{"name":"stream_id","type":"u64"}], data: [{"name":"sender","type":"Address"},{"name":"amount","type":"i128"},{"name":"new_deposit","type":"i128"}] },
   "streams_created": { struct: "StreamsCreated", eventKey: "streams_created", fingerprint: "sha256:affd0ccd120eb20fa19a2b6072ab17bb95cf1349fdc89898e4eb9187583fbdd3", topics: [{"name":"sender","type":"Address"}], data: [{"name":"stream_ids","type":"Vec<u64>"}] },
   "template_approved": { struct: "TemplateApproved", eventKey: "template_approved", fingerprint: "sha256:2556ce26fef265a2d6a39bec5ffe01924ad60ca4e3bd4f96310ad439fb6f0b3b", topics: [{"name":"template_id","type":"u32"}], data: [{"name":"version","type":"u32"},{"name":"token","type":"Address"},{"name":"duration","type":"u64"}] },
@@ -829,14 +951,18 @@ export const EVENT_FINGERPRINTS: Record<string, string> = {
   "DisputeResolved": "sha256:dd2cc4e7266dce42775243de26406c0ea108c7c9d6b1d8199a61484bd6253e13",
   "FeeCharged": "sha256:420b24e1ebc51ffeb444b36b41ea403e281b23304357650d811e145b4fb505da",
   "FeeWithdrawn": "sha256:9ff2fcadb55242503df39977b4db5c00d64728bc970fb0b58db39422bb5a516d",
-  "GovernanceActionExecuted": "sha256:de687ceefc10aefae7e339b119adb836dd36507d01aaaf97c1b85fc222d8cc02",
-  "GovernanceActionProposed": "sha256:1930191a03f61d83e3fe628ce152834f7b639b71af8e817838fc0c57794ba850",
+  "GovernanceActionExecuted": "sha256:7dc586070477ca5929f0ca735bf1c5348a89f2dbfa8452d85fe86f4e9a28357f",
+  "GovernanceActionProposed": "sha256:219775906a7cdfc9d4977befbd6b7c96b9071a50567ad54e9684af992cfed051",
   "GovernanceActionSigned": "sha256:05a46601921e524677a6b100a6b1d038f189fe1ab4e796b2ecf3cef374d94b4d",
   "GovernanceActionVetoed": "sha256:fe6590a48703dc9d3f3f61e0e05c54467fc771245b0c63f546451909ad4230a7",
   "GovernanceSignersSet": "sha256:c80b3f90f2621ff7578044e47b82978b1f997300723831e782bc137d0ac33a16",
   "HookFailed": "sha256:7fba9960155e2e33b3f357c702946c62c9a7d873c054d4e85e6acba47894324f",
   "HookInvoked": "sha256:11cae2306cfb934411dc921d7d98e1441f494b980474db591c2f7f9ff6555a2e",
   "HookRegistered": "sha256:be27fe4f3537259a7dbc0b805c963dd2393d49967ca47f74de98d438b47fb9c0",
+  "MergeStream": "sha256:70a8dd6e5d4ae8d5fe0b3359d32845f91dcc91471c59dbb79ab5a1c0ce46599f",
+  "MigrationExported": "sha256:d282ba568f81760464decabe6043cdbb58fb583c960da7510b311075cdfeb525",
+  "MigrationFinalized": "sha256:cf155a3ee32b7c146e46fe2089edd692230cb95f0c2558c11565bfaccfd8951c",
+  "MigrationImported": "sha256:90bd4976d70d74bf95adc5c47f11e45b8d408cf2443eee6d2b15d6ed81315d6e",
   "OperatorKeyRotated": "sha256:e173c61697b4045d0fb1e94358fe8b4675bfca312369ac887f2ff23f21fb413b",
   "OracleConfigUpdated": "sha256:91f894797f41c1566560dd5c04581611fb8d29bd0ac48bfc022d0ab4de0e6099",
   "OracleStaleFallback": "sha256:d1baed22ab39c524cd1297b2a5f14d39eeec300ef27ce95583562f1e2e26dbec",
@@ -851,24 +977,29 @@ export const EVENT_FINGERPRINTS: Record<string, string> = {
   "PolicyInitialized": "sha256:332dec01d9e44b08a077228239c6b3fdcc435b4c59862a9efd6d4001a7cbd44b",
   "RateChangeAccepted": "sha256:66b7fcbf7e912df0adfb728f6dd025e43a3678b76885950fb68c9e7b1ea41da3",
   "RateChangeProposed": "sha256:9e2dec2cd991106085acabb92aaec4edf32ca518a688d2090ded15d91c7f70c0",
+  "ReputationUpdated": "sha256:e55d499b26e37e7b62ea675a51df0106b6d74b5b5d2232943c41cda5f6707a33",
   "ScheduledIntentCancelled": "sha256:fe727619a69c546daa9f512a6cbe4162453a8404bd8dba614384557f162e5f0e",
   "ScheduledIntentExpired": "sha256:708a995061ac8713d9a6fc7ea04f7c39eee313276cc42fb0cd9268f3210500ee",
   "ScheduledStreamExecuted": "sha256:318937479fdb35060d6640657c70d51fcda211fc4408f5902b7eac1224f89f06",
   "SenderTransferExpired": "sha256:52f1ec5001642966297a3a1d96e94c2a155edfeccf6622164a0834724863ba60",
   "SenderTransferProposed": "sha256:7012eae001bbc92c7ecce6275cab31714970ba85e5ab1bde135e93dff4ec0f92",
   "SenderTransferred": "sha256:db820aba8791ee0f230ae1ae551812251458457ad061bd13b996b21a2c18cf0d",
+  "SplitStream": "sha256:38f05ba0dac924929ccf0fc69bdf97ea3ed9d8833f57f21a0154af857f46b674",
   "SponsorActiveSet": "sha256:7bbd39680d30fd7bd9d76fcd1adbf06561b0a338af9de46d09960a87476ba8a5",
   "SponsorClaim": "sha256:0fcc98031e4670bce6e2722764f5033590803a9c84681e2f7dccf74f8457c864",
   "SponsorRegistered": "sha256:d725d4b0decb76963259805f48770b81d0c2530094f16d2241daa27e41bc28c5",
   "StorageMigrated": "sha256:3e0dc77f4cd7ab650f0239a9420df76cb30b78707cd25dcbdabe542c9d37baae",
   "StreamCancelled": "sha256:2b3062308e34986aea101c7c25e12965e40b9b9143475359a87741417bca71a7",
   "StreamCreated": "sha256:8e7e6d5ab578b8a656ecf6a58e712d15546c6bd95abc5030009597abb0ee5012",
+  "StreamNftLinkFailed": "sha256:dbb893a694fa54f3dadae0830e0f48a75efc9a2f8f565bf4523de059f960cb4b",
+  "StreamNftMinted": "sha256:cf23b906912d12a5f81a2fac0fb51f247cce566a4e972b06e3344af38d4c6a7f",
   "StreamPaused": "sha256:0d457030c164b4e062b06573927350f9782f0cb22409977ae4d6f01e17fb557e",
   "StreamPolicySet": "sha256:b351d5e8904e7e12bdd4a02f67b7d93fd47f2c8609661a1414965244a22fcb20",
   "StreamRecordMigrated": "sha256:e1a41c8e2201e81e259bd5f52b1fc85482d3657d3dc15b8385ef9a6ec16c5659",
   "StreamRefundTargetChanged": "sha256:20f8ba96f8e86083b6e7f70644ec49d8958349f8dc3b1ee7462e3868dae8d943",
   "StreamResumed": "sha256:76526b2a695c524df20dcea647e64f0cd38a3f8322d5196a26b10134ca4158c0",
   "StreamScheduled": "sha256:fcfb97a34e2115fabfcea45aa6a1a8e807ab85dd467186eb5e25e494fe490487",
+  "StreamSwept": "sha256:245343ff47cced9cf5751fb6977185d758cce635735e9f112dff7a82fa94e35d",
   "StreamToppedUp": "sha256:846293901988cf6cfb2fc5e8a7821a66f8c61c2496e7e4c52c0e2f099df932c9",
   "StreamsCreated": "sha256:affd0ccd120eb20fa19a2b6072ab17bb95cf1349fdc89898e4eb9187583fbdd3",
   "TemplateApproved": "sha256:2556ce26fef265a2d6a39bec5ffe01924ad60ca4e3bd4f96310ad439fb6f0b3b",

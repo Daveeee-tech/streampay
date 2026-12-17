@@ -49,7 +49,8 @@ export interface MockRpc {
  */
 export async function startMockRpc(
   contractId: string,
-  states: MockStream[]
+  states: MockStream[],
+  simulationError?: string
 ): Promise<MockRpc> {
   const transactionData = new SorobanDataBuilder().build().toXDR("base64");
   let calls = 0;
@@ -65,6 +66,18 @@ export async function startMockRpc(
       if (parsed.method !== "simulateTransaction") {
         response.statusCode = 400;
         response.end("unsupported mock method");
+        return;
+      }
+      if (simulationError !== undefined) {
+        response.setHeader("content-type", "application/json");
+        response.end(
+          JSON.stringify({
+            jsonrpc: "2.0",
+            id: parsed.id ?? 1,
+            result: { latestLedger: ledger, error: simulationError, events: [] },
+          })
+        );
+        ledger += 1;
         return;
       }
       const state = states[Math.min(calls, states.length - 1)] ?? mockStream();

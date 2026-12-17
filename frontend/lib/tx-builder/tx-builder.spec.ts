@@ -55,18 +55,39 @@ function sampleArgs(functionName: string): Record<string, TxValue> {
 }
 
 describe("canonical contract spec", () => {
-  it("exposes one unique entrypoint per name, and never loses the shipped surface", () => {
-    const names = SPEC_FUNCTIONS.map((entry) => entry.name);
-    // A merge that lands a second `#[contractimpl]` leg for a name the contract
-    // already publishes reaches this file as a duplicate entry, and the builder
-    // then silently dispatches to whichever copy the map keeps last.
-    expect(new Set(names).size).toBe(names.length);
+  it("exposes one unique entrypoint per (contract, name), and never loses the shipped surface", () => {
+    const keys = SPEC_FUNCTIONS.map(
+      (entry) => `${entry.contract ?? "core"}:${entry.name}`
+    );
+    // A merge that lands a second `#[contractimpl]` leg for a name the
+    // contract already publishes reaches this file as a duplicate entry,
+    // and the builder then silently dispatches to whichever copy the map
+    // keeps last.
+    expect(new Set(keys).size).toBe(keys.length);
+    // Since #441 the same name can exist on both contracts (read-only views
+    // the admin mirrors). That is only safe for the name-only lookup because
+    // the shared names are signature-identical on both contracts.
+    const byName = new Map<string, (typeof SPEC_FUNCTIONS)[number][]>();
+    for (const entry of SPEC_FUNCTIONS) {
+      const list = byName.get(entry.name) ?? [];
+      list.push(entry);
+      byName.set(entry.name, list);
+    }
+    for (const [name, copies] of byName) {
+      if (copies.length < 2) continue;
+      for (const copy of copies.slice(1)) {
+        expect(copy.args).toEqual(copies[0].args);
+        expect(copy.returns).toEqual(copies[0].returns);
+        expect(copy.mutating).toBe(copies[0].mutating);
+      }
+      expect(copies.every((c) => c.mutating === false)).toBe(true);
+    }
     // Lower bound, not an exact count: the surface only ever grows (an added
     // entrypoint must not break the frontend), while a dropped one — a revert,
     // or a spec regenerated from a partial tree — must fail here.
-    expect(names.length).toBeGreaterThanOrEqual(117);
-    expect(names).toContain("create_stream");
-    expect(names).toContain("governance_propose");
+    expect(keys.length).toBeGreaterThanOrEqual(117);
+    expect(SPEC_FUNCTIONS.map((entry) => entry.name)).toContain("create_stream");
+    expect(SPEC_FUNCTIONS.map((entry) => entry.name)).toContain("governance_propose");
   });
 
   it("builds a contract invocation for every entrypoint from generated values", () => {

@@ -3,8 +3,13 @@
 resolver = "2"
 members = [
     "contracts/streaming-payments",
+    "contracts/stream-types",
+    "contracts/stream-admin",
+    "contracts/stream-nft",
     "contracts/passkey-signer",
+    "contracts/multisig",
     "contracts/vault",
+    "contracts/payout-router",
     "model",
     "tools/streampay-state",
 ]
@@ -21,7 +26,7 @@ edition = "2021"
 license = "Apache-2.0"
 
 [workspace.dependencies]
-soroban-sdk = "=29.0.1"
+soroban-sdk = "=30.0.0"
 
 [profile.release]
 opt-level = "z"

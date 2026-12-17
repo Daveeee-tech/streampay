@@ -49,7 +49,24 @@
         "error": {
           "type": "object",
           "required": ["code", "message"],
-          "properties": { "code": { "type": "string" }, "message": { "type": "string" } },
+          "properties": {
+            "code": { "type": "string" },
+            "message": { "type": "string" },
+            "category": {
+              "enum": [
+                "validation",
+                "auth",
+                "insufficient_funds",
+                "state_conflict",
+                "rate_limit",
+                "network",
+                "unknown"
+              ]
+            },
+            "retryable": { "type": "boolean" },
+            "hint": { "type": "string" },
+            "machineCode": { "type": "string" }
+          },
           "additionalProperties": false
         }
       },

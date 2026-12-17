@@ -11,10 +11,10 @@
 
 use soroban_sdk::{contracttype, Address, Env};
 
-use crate::errors::StreamError;
 use crate::events::{AdvanceDrawn, AdvanceLiquidated, AdvanceRepaid};
 use crate::stream::{get_stream, DataKey, StreamStatus, TTL_EXTEND_LEDGERS, TTL_THRESHOLD_LEDGERS};
 use crate::surface::{self, Branch};
+use streampay_types::StreamError;
 
 pub const BPS_DENOMINATOR: u32 = 10_000;
 pub const DEFAULT_MAX_LTV_BPS: u32 = 7_500; // 75% max LTV

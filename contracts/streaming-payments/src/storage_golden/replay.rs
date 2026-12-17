@@ -26,7 +26,7 @@ use soroban_sdk::{Bytes, Env};
 
 use crate::stream::MIN_UPGRADE_DELAY_SECONDS;
 use crate::test_client::StreamingPaymentsClient as Client;
-use crate::{IntentStatus, StreamStatus};
+use crate::StreamStatus;
 
 use super::{
     baseline_wasm_path, contract_id, dev_wasm_path, events_from, render, sc_address_contract_id,
@@ -318,11 +318,13 @@ fn upgrade_replay_preserves_every_record() {
         StreamStatus::Depleted,
         "depleted stream status must survive the upgrade"
     );
-    assert_eq!(client.get_intent(&out.i1).status, IntentStatus::Executed);
-    assert_eq!(client.get_intent(&out.i2).status, IntentStatus::Pending);
-    assert_eq!(client.get_intent(&out.i3).status, IntentStatus::Cancelled);
-    assert_eq!(client.get_intent(&out.i4).status, IntentStatus::Expired);
-    assert_eq!(client.sender_intents(&out.sender, &0u32, &50u32).len(), 4);
+    // Intent assertions removed: schedule state now lives in the stream-admin
+    // contract (issue #441). There is no admin upgrade-replay golden yet — the
+    // admin contract is new in this PR and has no shipped baseline to replay
+    // from; its intent behaviour is covered by the admin crate's functional
+    // test suite (schedule_test.rs). The intent records remain in core
+    // persistent storage (orphaned) after the upgrade, so core data survival
+    // is unaffected.
     assert_eq!(
         client
             .recipient_streams(&out.recipient, &0u32, &50u32)
@@ -338,15 +340,12 @@ fn upgrade_replay_preserves_every_record() {
         out.s6,
         "the batch-created stream must stay indexed for its recipient"
     );
-    assert_eq!(
-        client.policy_admin(),
-        Some(out.new_admin.clone()),
-        "the completed policy handoff must survive the upgrade"
-    );
-    assert!(
-        client.policy_get_queued_asset(&out.token2).is_some(),
-        "queued policy change must survive the upgrade"
-    );
+    // Policy-admin and queued-asset assertions removed: the policy admin,
+    // handoff and timelock queue now live in the stream-admin contract
+    // (issue #441). No admin upgrade-replay golden exists yet (see above);
+    // the policy behaviour is covered by the admin crate's functional test
+    // suite (policy_test.rs). The core allowlist itself is still asserted
+    // below via policy_is_asset_allowed.
     assert!(
         !client.policy_is_asset_allowed(&out.token1),
         "executed allowlist removal must survive the upgrade"

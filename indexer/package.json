@@ -11,6 +11,7 @@
     "build": "tsc --outDir dist",
     "test": "npm run build && node --test dist",
     "outbox:replay": "npm run build --silent && node dist/outbox/replay-cli.js",
+    "audit:verify": "npm run build --silent && node dist/audit/verify-cli.js",
     "test:ingest": "npm run build && node --test dist/ingest/pipeline.test.js dist/shutdown.test.js",
     "bench:ingest": "npm run build && node ../perf/harness/indexer_parallel_bench.mjs",
     "typecheck": "tsc --noEmit",

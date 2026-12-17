@@ -19,7 +19,6 @@ import {
   decodeGetStreamResult,
   decodeStreamPayEvent,
   decodeWithdrawEntry,
-  decodeWithdrawAllResult,
   type StreamPayEvent,
 } from "./generated.js";
 
@@ -83,21 +82,6 @@ function canonicalValue(value: xdr.ScVal, type: string): Canonical {
       if (inner === "address") return asString(item, inner);
       throw new Error(`unsupported vec element type ${inner}`);
     });
-  }
-  if (type === "WithdrawAllResult") {
-    const decoded = decodeWithdrawAllResult(scValToNative(value));
-    return {
-      transfers: decoded.transfers.map((transfer) => ({
-        token: transfer.token,
-        amount: transfer.amount.toString(),
-      })),
-      successful_stream_ids: decoded.successfulStreamIds.map((id) => id.toString()),
-      failed_streams: decoded.failedStreams.map((failure) => ({
-        stream_id: failure.streamId.toString(),
-        error_code: String(failure.errorCode),
-      })),
-      next_offset: decoded.nextOffset === null ? null : String(decoded.nextOffset),
-    };
   }
   if (type.startsWith("option:")) {
     const native = scValToNative(value);

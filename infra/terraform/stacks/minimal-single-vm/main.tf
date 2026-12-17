@@ -24,10 +24,11 @@ module "services" {
   source = "../../modules/services"
 
   chain = {
-    network     = var.network
-    contract_id = var.contract_id
-    rpc_url     = var.rpc_url
-    horizon_url = var.horizon_url
+    network           = var.network
+    contract_id       = var.contract_id
+    admin_contract_id = var.admin_contract_id
+    rpc_url           = var.rpc_url
+    horizon_url       = var.horizon_url
   }
 
   runtime = {

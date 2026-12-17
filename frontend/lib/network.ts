@@ -93,6 +93,14 @@ export function truncateContractId(
   return `${contractId.slice(0, head)}…${contractId.slice(-tail)}`;
 }
 
+export function explorerTxUrl(
+  txHash: string,
+  label: "testnet" | "public" = APP_NETWORK_LABEL
+): string {
+  if (!txHash) return "";
+  return `https://stellar.expert/explorer/${label}/tx/${txHash}`;
+}
+
 export function explorerContractUrl(
   contractId = APP_CONTRACT_ID,
   label: "testnet" | "public" = APP_NETWORK_LABEL

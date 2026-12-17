@@ -1,0 +1,27 @@
+{
+  "schema": "streampay-generation/v1",
+  "specFingerprint": "401c399bea3b989bd4f4f492e659c72f24905965ac458bfb5d36e7bde58479f5",
+  "artifacts": [
+    {
+      "path": "sdks/python/src/streampay/_generated.py",
+      "sha256": "e394198a11b5bb5b4ba1874be66081898a9c788cbff2ef62bf864b530132d0ed"
+    },
+    {
+      "path": "sdks/python/streampay/_generated.py",
+      "sha256": "c7a98b689357154f5f463b7ccb23a7f1dc2b2366d038cde139ed5b61ff3212b9"
+    },
+    {
+      "path": "sdks/rust/src/generated.rs",
+      "sha256": "ab3edfed1aabb6b70dfcbca9075ed3498f8fd91a262c2a77f7eb13d2f431a47a"
+    },
+    {
+      "path": "sdks/typescript/src/generated.ts",
+      "sha256": "0505764c63cadf353207d244644d34fe6245eec4b7fb0d53941da9701079861d"
+    },
+    {
+      "path": "sdks/typescript/src/methods.ts",
+      "sha256": "453cefc9c378058dfbcef21414dec54aeb6fdb5b3a9c2dbc4ad57329a6b6e6ad"
+    }
+  ],
+  "sha256": "6409a4efa416fbed47d4b1139fb279fa309cb2a2d386df04c7b25221007f6dcf"
+}

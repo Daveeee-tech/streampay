@@ -43,8 +43,14 @@
 use stellar_strkey::{ed25519, Strkey};
 use stellar_xdr::{AccountId, ContractId, Hash, PublicKey, ScAddress, ScError, ScVal, Uint256};
 
+pub mod error_taxonomy;
 mod generated;
+pub mod subscription;
 pub mod vectors;
+
+pub use error_taxonomy::{
+    classify_contract_error, synthetic_taxonomy, ErrorCategory, ErrorTaxonomy,
+};
 
 pub use generated::*;
 
@@ -225,6 +231,82 @@ impl<E: std::error::Error + 'static> std::error::Error for CallError<E> {
             Self::Transport(error) => Some(error),
             Self::Encode(error) => Some(error),
             Self::Decode(error) => Some(error),
+        }
+    }
+}
+
+impl StreamError {
+    /// Canonical taxonomy entry for this contract error (issue #819).
+    pub fn taxonomy(self) -> ErrorTaxonomy {
+        classify_contract_error(self.code())
+    }
+}
+
+impl DecodeError {
+    /// Canonical taxonomy entry for this decode failure.
+    pub fn taxonomy(&self) -> ErrorTaxonomy {
+        match self {
+            Self::Contract(error) => error.taxonomy(),
+            Self::UnknownContractError(code) => classify_contract_error(*code),
+            _ => synthetic_taxonomy("unknown"),
+        }
+    }
+}
+
+impl<E> CallError<E> {
+    /// Canonical taxonomy entry: transport failures are network/retryable,
+    /// encoding failures are validation, contract failures use the fixture.
+    pub fn taxonomy(&self) -> ErrorTaxonomy {
+        match self {
+            Self::Transport(_) => synthetic_taxonomy("transport.network"),
+            Self::Encode(_) => ErrorTaxonomy {
+                code: None,
+                name: "InvalidAddress",
+                machine_code: "validation.invalid_address",
+                category: ErrorCategory::Validation,
+                retryable: false,
+                hint: "Pass a valid StrKey G.../C... address.",
+            },
+            Self::Decode(error) => error.taxonomy(),
+        }
+    }
+
+    /// True only when the identical call may be retried unchanged.
+    pub fn retryable(&self) -> bool {
+        self.taxonomy().retryable
+    }
+}
+
+/// Runs `operation(attempt)`, retrying only taxonomy-retryable errors
+/// (transport / rate-limit) with exponential backoff and full jitter.
+/// `sleep` and `jitter` (returning 0.0..=1.0) are injected for tests.
+pub fn with_retry<T, E, F, S, J>(
+    mut operation: F,
+    max_attempts: u32,
+    initial_backoff_ms: u64,
+    max_backoff_ms: u64,
+    mut sleep: S,
+    mut jitter: J,
+) -> Result<T, CallError<E>>
+where
+    F: FnMut(u32) -> Result<T, CallError<E>>,
+    S: FnMut(u64),
+    J: FnMut() -> f64,
+{
+    let mut attempt = 1;
+    loop {
+        match operation(attempt) {
+            Ok(value) => return Ok(value),
+            Err(error) => {
+                if attempt >= max_attempts.max(1) || !error.retryable() {
+                    return Err(error);
+                }
+                let ceiling = initial_backoff_ms
+                    .saturating_mul(1u64 << (attempt - 1).min(30))
+                    .min(max_backoff_ms);
+                sleep((ceiling as f64 * jitter().clamp(0.0, 1.0)) as u64);
+                attempt += 1;
+            }
         }
     }
 }

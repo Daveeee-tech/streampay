@@ -13,7 +13,7 @@
  * (`frontend/lib/budget-manager.ts`): exponential growth, a hard cap, and a
  * server-provided `Retry-After` is honoured rather than undercut.
  */
-import { StreamPayError } from "./errors.js";
+import { classifyError, StreamPayError } from "./errors.js";
 
 /** Where in the pipeline a retry happened. */
 export type RetryStage = "account" | "simulation" | "submission" | "inclusion";
@@ -165,7 +165,10 @@ const TRANSIENT_CODES = new Set([
  * 4xx responses and anything unrecognised are permanent.
  */
 export function isTransientError(error: unknown): boolean {
-  if (error instanceof StreamPayError) return false;
+  // Consult the canonical taxonomy (issue #819): contract errors
+  // (validation/auth/state/...) are never retried; transport ones are.
+  if (error instanceof StreamPayError) return error.retryable;
+  if (classifyError(error).category === "rate_limit") return true;
   if (typeof error !== "object" || error === null) return false;
   const status = httpStatusOf(error);
   if (status !== undefined) return TRANSIENT_STATUS.has(status);

@@ -21,20 +21,18 @@ from typing import Any, Callable, Protocol
 from ._generated import (
     MAX_PAGE_SIZE,
     METHODS,
-    AvailableArgs,
+    AdminReadOnlyMethods,
     CancelStreamArgs,
     CreateStreamArgs,
-    GetStreamArgs,
+    ReadOnlyMethods,
     RecipientStreamsArgs,
     SenderStreamsArgs,
     Stream,
     TopUpArgs,
     WithdrawArgs,
     WithdrawMaxArgs,
-    decode_available_result,
     decode_cancel_stream_result,
     decode_create_stream_result,
-    decode_get_stream_result,
     decode_recipient_streams_result,
     decode_sender_streams_result,
     decode_top_up_result,
@@ -92,11 +90,12 @@ def signer_from_stellar_sdk(keypair: Any) -> Signer:
     return _KeypairSigner()
 
 
-class Client:
+class Client(ReadOnlyMethods):
     def __init__(
         self,
         contract_id: str,
         *,
+        admin_contract_id: str | None = None,
         rpc_url: str = TESTNET_RPC_URL,
         network_passphrase: str = TESTNET_PASSPHRASE,
         signer: Any | None = None,
@@ -107,6 +106,7 @@ class Client:
         if not contract_id:
             raise ValueError("contract_id is required")
         self.contract_id = contract_id
+        self.admin_contract_id = admin_contract_id
         self.rpc_url = rpc_url
         self.network_passphrase = network_passphrase
         self.signer = signer
@@ -114,6 +114,24 @@ class Client:
         self.poll_interval = poll_interval
         self.poll_timeout = poll_timeout
         self._request_id = 0
+        self._admin: _AdminClient | None = None
+
+    @property
+    def admin(self) -> "_AdminClient":
+        """Typed admin-contract reads, bound to ``admin_contract_id``.
+
+        Raises unless the client was constructed with ``admin_contract_id``:
+        an admin read against the core contract id would silently target the
+        wrong contract.
+        """
+        if self.admin_contract_id is None:
+            raise StreamPayError(
+                "admin_contract_id is required for admin methods",
+                FailureKind.TRANSPORT,
+            )
+        if self._admin is None:
+            self._admin = _AdminClient(self, self.admin_contract_id)
+        return self._admin
 
     # ------------------------------------------------------------------ RPC
     def _rpc(self, method: str, params: dict[str, Any]) -> Any:
@@ -173,9 +191,18 @@ class Client:
 
     # ------------------------------------------------------------- plumbing
     def _read(self, method: str, args: list[ScVal], decode: Callable[[Any], Any]) -> Any:
+        return self._read_from(self.contract_id, method, args, decode)
+
+    def _read_from(
+        self,
+        contract_id: str,
+        method: str,
+        args: list[ScVal],
+        decode: Callable[[Any], Any],
+    ) -> Any:
         envelope = build_invoke_envelope(
             source=_DUMMY_SOURCE,
-            contract=self.contract_id,
+            contract=contract_id,
             function=method,
             args=args,
             fee=100,
@@ -190,6 +217,15 @@ class Client:
     def _write(
         self, method: str, args: list[ScVal], decode: Callable[[Any], Any]
     ) -> Any:
+        return self._write_to(self.contract_id, method, args, decode)
+
+    def _write_to(
+        self,
+        contract_id: str,
+        method: str,
+        args: list[ScVal],
+        decode: Callable[[Any], Any],
+    ) -> Any:
         signer = self.signer
         if signer is None:
             raise StreamPayError(
@@ -199,7 +235,7 @@ class Client:
         sequence = self._account_sequence(public_key)
         envelope = build_invoke_envelope(
             source=public_key,
-            contract=self.contract_id,
+            contract=contract_id,
             function=method,
             args=args,
             fee=1_000_000,
@@ -240,10 +276,13 @@ class Client:
                     f"{json.dumps(result.get('resultXdr') or result)}",
                     signed,
                 )
+        # Submitted but unconfirmed: outcome unknown, never auto-retried.
+        # Reconcile with the transaction hash instead of resubmitting.
         raise StreamPayError(
             f"timed out after {self.poll_timeout}s waiting for {tx_hash}",
             FailureKind.INCLUSION,
             transaction_xdr=signed,
+            synthetic="transport.confirmation_timeout",
         )
 
     # ---------------------------------------------------------------- writes
@@ -269,17 +308,6 @@ class Client:
 
     def top_up(self, args: TopUpArgs) -> None:
         return self._write(METHODS["topUp"], args.to_scvals(), decode_top_up_result)
-
-    # ----------------------------------------------------------------- reads
-    def get_stream(self, stream_id: int) -> Stream:
-        args = GetStreamArgs(stream_id=stream_id)
-        return self._read(
-            METHODS["getStream"], args.to_scvals(), decode_get_stream_result
-        )
-
-    def available(self, stream_id: int) -> int:
-        args = AvailableArgs(stream_id=stream_id)
-        return self._read(METHODS["available"], args.to_scvals(), decode_available_result)
 
     # ------------------------------------------------------------ pagination
     def stream_ids_page(
@@ -313,6 +341,23 @@ class Client:
                 # A stale index entry must not hide the rest of the portfolio.
                 continue
         return streams
+
+
+class _AdminClient(AdminReadOnlyMethods):
+    """Admin-contract reads over a :class:`Client`'s RPC plumbing.
+
+    Only reads: the legacy client's hand-written writes cover a small core
+    subset, and the admin surface stays read-only here for the same reason.
+    """
+
+    def __init__(self, client: Client, contract_id: str) -> None:
+        self._client = client
+        self.contract_id = contract_id
+
+    def _read(
+        self, method: str, args: list[ScVal], decode: Callable[[Any], Any]
+    ) -> Any:
+        return self._client._read_from(self.contract_id, method, args, decode)
 
 
 # Re-exported so callers can encode one-off arguments without importing xdr.

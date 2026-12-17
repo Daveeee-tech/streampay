@@ -67,6 +67,7 @@ const MINT: i128 = 100 * DEPOSIT;
 
 /// What the scenario created, by id. The replay harness asserts these
 /// survive a wasm upgrade unchanged.
+#[allow(dead_code)] // token2/new_admin/i1-i4 are exercised by the admin crate's functional test suite (#441); no admin upgrade-replay golden exists yet
 pub(crate) struct ScenarioOut {
     pub(crate) env: Env,
     pub(crate) contract: Address,

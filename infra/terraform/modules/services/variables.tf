@@ -14,6 +14,7 @@ variable "chain" {
   type = object({
     network            = optional(string, "testnet")
     contract_id        = string
+    admin_contract_id  = optional(string, "")
     rpc_url            = optional(string, "")
     horizon_url        = optional(string, "")
     network_passphrase = optional(string, "")
@@ -28,6 +29,14 @@ variable "chain" {
     # Stellar strkey: 56 chars, base32 alphabet, `C` for a contract account.
     condition     = can(regex("^C[A-Z2-7]{55}$", var.chain.contract_id))
     error_message = "chain.contract_id must be a Soroban contract id (C + 55 base32 characters, 56 total)."
+  }
+
+  validation {
+    # The stream-admin contract (#441) is optional: pre-split deployments
+    # have no admin contract, so an empty string means "core only". When set
+    # it must be a valid contract strkey, like contract_id.
+    condition     = var.chain.admin_contract_id == "" || can(regex("^C[A-Z2-7]{55}$", var.chain.admin_contract_id))
+    error_message = "chain.admin_contract_id must be empty or a Soroban contract id (C + 55 base32 characters, 56 total)."
   }
 }
 

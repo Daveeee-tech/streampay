@@ -3,7 +3,7 @@
 # Goal: < 5 minutes from clone to a fully working environment.
 set -euo pipefail
 
-STELLAR_CLI_VERSION="${STELLAR_CLI_VERSION:-28.1.0}"
+STELLAR_CLI_VERSION="${STELLAR_CLI_VERSION:-30.0.1}"
 ARCH="$(uname -m)"
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 

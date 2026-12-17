@@ -3,7 +3,7 @@
   "info": {
     "title": "StreamPay Indexer Read API",
     "version": "0.1.0",
-    "description": "Machine-readable description of the StreamPay indexer's HTTP read surface (issue #480).\n\nThis document describes what `indexer/src/index.ts` already returns; it does not change any endpoint. It covers every `GET` route the server registers, including the Server-Sent Events stream, the persisted-query GraphQL read API and the Prometheus endpoint. Mutating routes (POST/DELETE) are intentionally out of scope.\n\n`indexer/src/contract/openapi.test.ts` keeps this document honest in two ways: it checks the component schemas against the TypeScript interfaces in `indexer/src/types.ts`, and it exercises every documented route, validating the actual response bodies against these schemas. `npm test` fails when either drifts.\n\nKnown deviation from the TypeScript types: `StreamServerEvent.streamId` is typed `string`, but the SSE stream emits `null` for events the registry binds to no stream (see `formatSse` in `src/index.ts`). The `SseEvent` schema documents the wire behaviour (`string | null`) and the contract test's type-drift allow-list names this exception."
+    "description": "Machine-readable description of the StreamPay indexer's HTTP read surface (issue #480).\n\nThis document describes what `indexer/src/index.ts` already returns; it does not change any endpoint. It covers every `GET` route the server registers, including the Server-Sent Events stream, the persisted-query GraphQL read API and the Prometheus endpoint. Mutating routes (POST/DELETE) are intentionally out of scope, including the API-key management writes under `/api/keys` (issue #811); the key list, usage and audit reads are documented below.\n\nAuthentication (issue #811): when `INDEXER_API_KEYS_ENABLED=1`, every route except `GET /health` and `GET /graphql/schema` requires a scoped API key (`X-Api-Key` header or bearer token) carrying the operation\u2019s `x-required-scope`, inside its per-key rate limit and hourly quota. Rejections are `401` (missing/invalid/revoked/expired key), `403` (insufficient scope) and `429` (rate limit or quota, with `Retry-After`). Legacy analytics bearer tokens and webhook tenant keys keep working during migration unless `INDEXER_API_LEGACY_BEARER=0`.\n\n`indexer/src/contract/openapi.test.ts` keeps this document honest in two ways: it checks the component schemas against the TypeScript interfaces in `indexer/src/types.ts`, and it exercises every documented route, validating the actual response bodies against these schemas. `npm test` fails when either drifts.\n\nKnown deviation from the TypeScript types: `StreamServerEvent.streamId` is typed `string`, but the SSE stream emits `null` for events the registry binds to no stream (see `formatSse` in `src/index.ts`). The `SseEvent` schema documents the wire behaviour (`string | null`) and the contract test's type-drift allow-list names this exception."
   },
   "servers": [
     {
@@ -21,12 +21,15 @@
     { "name": "Traces" },
     { "name": "WASM plugins" },
     { "name": "GraphQL" },
-    { "name": "Observability" }
+    { "name": "Observability" },
+    { "name": "API Keys" },
+    { "name": "Audit" }
   ],
   "paths": {
     "/health": {
       "get": {
         "operationId": "getHealth",
+        "security": [],
         "summary": "Liveness, ingestion progress and RPC endpoint health",
         "tags": ["Health"],
         "responses": {
@@ -44,6 +47,8 @@
     "/events/stream": {
       "get": {
         "operationId": "streamEvents",
+        "security": [{ "ApiKeyAuth": [] }, { "LegacyBearer": [] }],
+        "x-required-scope": "streams:read",
         "summary": "Server-Sent Events stream of indexed contract events",
         "description": "Streams live events as `text/event-stream`. An optional `Last-Event-ID` header (or `lastEventId` query parameter) replays the journal after that event id first. A `: ping` comment frame is written every 15 seconds. Each `data:` frame is a JSON document conforming to `#/components/schemas/SseEvent`.",
         "tags": ["Events"],
@@ -85,6 +90,9 @@
           }
         ],
         "responses": {
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "403": { "$ref": "#/components/responses/Forbidden" },
+          "429": { "$ref": "#/components/responses/TooManyRequests" },
           "200": {
             "description": "Event stream. Frames are `id:`, `event:` and `data:` lines terminated by a blank line.",
             "content": {
@@ -100,6 +108,8 @@
     "/streams": {
       "get": {
         "operationId": "listStreamsByRecipient",
+        "security": [{ "ApiKeyAuth": [] }, { "LegacyBearer": [] }],
+        "x-required-scope": "streams:read",
         "summary": "Streams for a recipient address",
         "description": "Returns every stream whose recipient is `recipient`. A missing `recipient` returns an empty array, not an error.",
         "tags": ["Streams"],
@@ -112,6 +122,9 @@
           }
         ],
         "responses": {
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "403": { "$ref": "#/components/responses/Forbidden" },
+          "429": { "$ref": "#/components/responses/TooManyRequests" },
           "200": {
             "description": "Matching streams, oldest stream id first.",
             "content": {
@@ -126,10 +139,15 @@
     "/streams/{id}": {
       "get": {
         "operationId": "getStream",
+        "security": [{ "ApiKeyAuth": [] }, { "LegacyBearer": [] }],
+        "x-required-scope": "streams:read",
         "summary": "Latest indexed projection of one stream",
         "tags": ["Streams"],
         "parameters": [{ "$ref": "#/components/parameters/StreamId" }],
         "responses": {
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "403": { "$ref": "#/components/responses/Forbidden" },
+          "429": { "$ref": "#/components/responses/TooManyRequests" },
           "200": {
             "description": "The projected stream.",
             "content": {
@@ -146,11 +164,16 @@
     "/streams/{id}/history": {
       "get": {
         "operationId": "getStreamHistory",
+        "security": [{ "ApiKeyAuth": [] }, { "LegacyBearer": [] }],
+        "x-required-scope": "streams:read",
         "summary": "Full event log for one stream",
         "description": "Events are ordered by ledger sequence, then event id. An unknown stream id returns an empty array, not 404.",
         "tags": ["Streams"],
         "parameters": [{ "$ref": "#/components/parameters/StreamId" }],
         "responses": {
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "403": { "$ref": "#/components/responses/Forbidden" },
+          "429": { "$ref": "#/components/responses/TooManyRequests" },
           "200": {
             "description": "The stream's journal rows.",
             "content": {
@@ -165,6 +188,8 @@
     "/streams/{id}/events": {
       "get": {
         "operationId": "replayStreamEvents",
+        "security": [{ "ApiKeyAuth": [] }, { "LegacyBearer": [] }],
+        "x-required-scope": "streams:read",
         "summary": "Transactional-outbox replay feed for one stream",
         "description": "Cursor-based replay ordered by outbox `seq`. Retracted (reorged) rows are excluded. `next_cursor` is null when the page is empty; otherwise it is the last returned `seq`.",
         "tags": ["Outbox"],
@@ -186,6 +211,9 @@
           }
         ],
         "responses": {
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "403": { "$ref": "#/components/responses/Forbidden" },
+          "429": { "$ref": "#/components/responses/TooManyRequests" },
           "200": {
             "description": "One replay page.",
             "content": {
@@ -201,10 +229,15 @@
     "/streams/{id}/proof": {
       "get": {
         "operationId": "getStreamProof",
+        "security": [{ "ApiKeyAuth": [] }, { "LegacyBearer": [] }],
+        "x-required-scope": "streams:read",
         "summary": "Signed light-client inclusion proof for one stream",
         "tags": ["Streams"],
         "parameters": [{ "$ref": "#/components/parameters/StreamId" }],
         "responses": {
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "403": { "$ref": "#/components/responses/Forbidden" },
+          "429": { "$ref": "#/components/responses/TooManyRequests" },
           "200": {
             "description": "Merkle inclusion proof against the signed checkpoint.",
             "content": {
@@ -222,6 +255,8 @@
     "/address/{addr}/streams": {
       "get": {
         "operationId": "listAddressStreams",
+        "security": [{ "ApiKeyAuth": [] }, { "LegacyBearer": [] }],
+        "x-required-scope": "streams:read",
         "summary": "Streams where the address is sender or recipient",
         "tags": ["Streams"],
         "parameters": [
@@ -233,6 +268,9 @@
           }
         ],
         "responses": {
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "403": { "$ref": "#/components/responses/Forbidden" },
+          "429": { "$ref": "#/components/responses/TooManyRequests" },
           "200": {
             "description": "Streams plus the total count.",
             "content": {
@@ -248,9 +286,14 @@
     "/api/ingest/stats": {
       "get": {
         "operationId": "getIngestStats",
+        "security": [{ "ApiKeyAuth": [] }, { "LegacyBearer": [] }],
+        "x-required-scope": "operator:admin",
         "summary": "Parallel-ingest accounting for the last tick",
         "tags": ["Observability"],
         "responses": {
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "403": { "$ref": "#/components/responses/Forbidden" },
+          "429": { "$ref": "#/components/responses/TooManyRequests" },
           "200": {
             "description": "Ingest statistics.",
             "content": {
@@ -266,9 +309,14 @@
     "/api/outbox/consumers": {
       "get": {
         "operationId": "listOutboxConsumers",
+        "security": [{ "ApiKeyAuth": [] }, { "LegacyBearer": [] }],
+        "x-required-scope": "outbox:replay",
         "summary": "Registered outbox consumers",
         "tags": ["Outbox"],
         "responses": {
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "403": { "$ref": "#/components/responses/Forbidden" },
+          "429": { "$ref": "#/components/responses/TooManyRequests" },
           "200": {
             "description": "Consumers, oldest first.",
             "content": {
@@ -283,6 +331,8 @@
     "/api/outbox/consumers/{id}": {
       "get": {
         "operationId": "getOutboxConsumer",
+        "security": [{ "ApiKeyAuth": [] }, { "LegacyBearer": [] }],
+        "x-required-scope": "outbox:replay",
         "summary": "One outbox consumer",
         "tags": ["Outbox"],
         "parameters": [
@@ -294,6 +344,9 @@
           }
         ],
         "responses": {
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "403": { "$ref": "#/components/responses/Forbidden" },
+          "429": { "$ref": "#/components/responses/TooManyRequests" },
           "200": {
             "description": "The consumer.",
             "content": {
@@ -309,6 +362,8 @@
     "/api/outbox/intents": {
       "get": {
         "operationId": "listOutboxIntents",
+        "security": [{ "ApiKeyAuth": [] }, { "LegacyBearer": [] }],
+        "x-required-scope": "outbox:replay",
         "summary": "Delivery intents, optionally filtered by state or consumer",
         "tags": ["Outbox"],
         "parameters": [
@@ -333,6 +388,9 @@
           }
         ],
         "responses": {
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "403": { "$ref": "#/components/responses/Forbidden" },
+          "429": { "$ref": "#/components/responses/TooManyRequests" },
           "200": {
             "description": "Matching intents, oldest id first.",
             "content": {
@@ -348,9 +406,14 @@
     "/api/outbox/stats": {
       "get": {
         "operationId": "getOutboxStats",
+        "security": [{ "ApiKeyAuth": [] }, { "LegacyBearer": [] }],
+        "x-required-scope": "outbox:replay",
         "summary": "Outbox depth by state and replay high-water mark",
         "tags": ["Outbox"],
         "responses": {
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "403": { "$ref": "#/components/responses/Forbidden" },
+          "429": { "$ref": "#/components/responses/TooManyRequests" },
           "200": {
             "description": "Outbox counters.",
             "content": {
@@ -365,10 +428,15 @@
     "/api/webhooks/endpoints": {
       "get": {
         "operationId": "listWebhookEndpoints",
+        "security": [{ "ApiKeyAuth": [] }, { "LegacyBearer": [] }],
+        "x-required-scope": "webhooks:admin",
         "summary": "Registered webhook endpoints",
         "description": "Administrative surface: responses include the endpoint's signing secret so an operator can verify deliveries.",
         "tags": ["Webhooks"],
         "responses": {
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "403": { "$ref": "#/components/responses/Forbidden" },
+          "429": { "$ref": "#/components/responses/TooManyRequests" },
           "200": {
             "description": "Endpoints, newest first.",
             "content": {
@@ -383,6 +451,8 @@
     "/api/webhooks/endpoints/{id}": {
       "get": {
         "operationId": "getWebhookEndpoint",
+        "security": [{ "ApiKeyAuth": [] }, { "LegacyBearer": [] }],
+        "x-required-scope": "webhooks:admin",
         "summary": "One webhook endpoint (includes its signing secret)",
         "tags": ["Webhooks"],
         "parameters": [
@@ -394,6 +464,9 @@
           }
         ],
         "responses": {
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "403": { "$ref": "#/components/responses/Forbidden" },
+          "429": { "$ref": "#/components/responses/TooManyRequests" },
           "200": {
             "description": "The endpoint.",
             "content": {
@@ -409,6 +482,8 @@
     "/api/webhooks/deliveries": {
       "get": {
         "operationId": "listWebhookDeliveries",
+        "security": [{ "ApiKeyAuth": [] }, { "LegacyBearer": [] }],
+        "x-required-scope": "webhooks:admin",
         "summary": "Recent webhook delivery attempts",
         "tags": ["Webhooks"],
         "parameters": [
@@ -421,6 +496,9 @@
           }
         ],
         "responses": {
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "403": { "$ref": "#/components/responses/Forbidden" },
+          "429": { "$ref": "#/components/responses/TooManyRequests" },
           "200": {
             "description": "Deliveries, newest first.",
             "content": {
@@ -435,6 +513,8 @@
     "/api/webhooks/dlq": {
       "get": {
         "operationId": "listWebhookDeadLetters",
+        "security": [{ "ApiKeyAuth": [] }, { "LegacyBearer": [] }],
+        "x-required-scope": "webhooks:admin",
         "summary": "Webhook dead-letter queue",
         "tags": ["Webhooks"],
         "parameters": [
@@ -447,6 +527,9 @@
           }
         ],
         "responses": {
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "403": { "$ref": "#/components/responses/Forbidden" },
+          "429": { "$ref": "#/components/responses/TooManyRequests" },
           "200": {
             "description": "Dead-letter items, newest first.",
             "content": {
@@ -461,6 +544,8 @@
     "/api/traces/correlate": {
       "get": {
         "operationId": "getTraceCorrelation",
+        "security": [{ "ApiKeyAuth": [] }, { "LegacyBearer": [] }],
+        "x-required-scope": "operator:admin",
         "summary": "Look up a registered trace correlation by transaction hash or stream id",
         "tags": ["Traces"],
         "parameters": [
@@ -478,6 +563,9 @@
           }
         ],
         "responses": {
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "403": { "$ref": "#/components/responses/Forbidden" },
+          "429": { "$ref": "#/components/responses/TooManyRequests" },
           "200": {
             "description": "The stored span context.",
             "content": {
@@ -493,9 +581,14 @@
     "/api/wasm/plugins": {
       "get": {
         "operationId": "listWasmPlugins",
+        "security": [{ "ApiKeyAuth": [] }, { "LegacyBearer": [] }],
+        "x-required-scope": "operator:admin",
         "summary": "Registered WASM plugins (only present when a dispatcher is configured)",
         "tags": ["WASM plugins"],
         "responses": {
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "403": { "$ref": "#/components/responses/Forbidden" },
+          "429": { "$ref": "#/components/responses/TooManyRequests" },
           "200": {
             "description": "Plugins, newest first. Plugin bytes are not returned, only their size.",
             "content": {
@@ -510,9 +603,14 @@
     "/api/wasm/fallbacks": {
       "get": {
         "operationId": "listWasmFallbacks",
+        "security": [{ "ApiKeyAuth": [] }, { "LegacyBearer": [] }],
+        "x-required-scope": "operator:admin",
         "summary": "Last 100 WASM plugin fallbacks (only present when a dispatcher is configured)",
         "tags": ["WASM plugins"],
         "responses": {
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "403": { "$ref": "#/components/responses/Forbidden" },
+          "429": { "$ref": "#/components/responses/TooManyRequests" },
           "200": {
             "description": "Fallback alerts, oldest first.",
             "content": {
@@ -527,10 +625,15 @@
     "/graphql": {
       "get": {
         "operationId": "getGraphql",
+        "security": [{ "ApiKeyAuth": [] }, { "LegacyBearer": [] }],
+        "x-required-scope": "streams:read",
         "summary": "Ad-hoc GraphQL queries are not supported",
         "description": "Always answers 400 with the list of allowlisted persisted query ids.",
         "tags": ["GraphQL"],
         "responses": {
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "403": { "$ref": "#/components/responses/Forbidden" },
+          "429": { "$ref": "#/components/responses/TooManyRequests" },
           "400": {
             "description": "Ad-hoc queries are rejected; use `POST /graphql` with a persisted `queryId`.",
             "content": {
@@ -545,6 +648,7 @@
     "/graphql/schema": {
       "get": {
         "operationId": "getGraphqlSchema",
+        "security": [],
         "summary": "GraphQL schema SDL",
         "tags": ["GraphQL"],
         "responses": {
@@ -559,12 +663,48 @@
         }
       }
     },
+    "/api/audit/export": {
+      "get": {
+        "operationId": "getAuditExport",
+        "security": [{ "ApiKeyAuth": [] }, { "LegacyBearer": [] }],
+        "x-required-scope": "operator:admin",
+        "summary": "Signed, hash-chained audit log export page (governance + stream events)",
+        "tags": ["Audit"],
+        "parameters": [
+          { "name": "fromLedger", "in": "query", "required": false, "description": "First ledger of the range (default: certified history start).", "schema": { "type": "integer", "minimum": 0 } },
+          { "name": "toLedger", "in": "query", "required": false, "description": "Last ledger of the range (default: indexed-through ledger).", "schema": { "type": "integer", "minimum": 0 } },
+          { "name": "limit", "in": "query", "required": false, "description": "Records per page.", "schema": { "type": "integer", "minimum": 1, "maximum": 10000, "default": 1000 } },
+          { "name": "cursor", "in": "query", "required": false, "description": "HMAC-signed nextCursor from the previous page's manifest; resumes the hash chain. Altered cursors are refused.", "schema": { "type": "string" } },
+          { "name": "format", "in": "query", "required": false, "description": "json bundle, csv records, or manifest only.", "schema": { "type": "string", "enum": ["json", "csv", "manifest"], "default": "json" } }
+        ],
+        "responses": {
+          "200": {
+            "description": "One signed export page. format=csv returns text/csv records with x-audit-chain-head / x-audit-next-cursor headers; format=manifest returns the manifest alone.",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/AuditBundle" }
+              }
+            }
+          },
+          "400": { "$ref": "#/components/responses/BadRequest" },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "403": { "$ref": "#/components/responses/Forbidden" },
+          "429": { "description": "Per-client export rate limit exceeded; see Retry-After." },
+          "503": { "$ref": "#/components/responses/ServiceUnavailable" }
+        }
+      }
+    },
     "/metrics": {
       "get": {
         "operationId": "getMetrics",
+        "security": [{ "ApiKeyAuth": [] }, { "LegacyBearer": [] }],
+        "x-required-scope": "operator:admin",
         "summary": "Prometheus text exposition",
         "tags": ["Observability"],
         "responses": {
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "403": { "$ref": "#/components/responses/Forbidden" },
+          "429": { "$ref": "#/components/responses/TooManyRequests" },
           "200": {
             "description": "Prometheus exposition format. When no outbox metrics are configured the body is a single comment line.",
             "content": {
@@ -575,9 +715,91 @@
           }
         }
       }
+    },
+    "/api/keys": {
+      "get": {
+        "operationId": "listApiKeys",
+        "summary": "List the calling tenant's API keys (metadata only)",
+        "description": "Requires the `keys:admin` scope (or the admin token with `tenant_id`). Plaintext keys are shown once at creation/rotation and never again; only the public prefix is listed.",
+        "tags": ["API Keys"],
+        "security": [{ "ApiKeyAuth": [] }, { "LegacyBearer": [] }],
+        "x-required-scope": "keys:admin",
+        "parameters": [
+          { "name": "tenant_id", "in": "query", "required": false, "schema": { "type": "string" } }
+        ],
+        "responses": {
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "403": { "$ref": "#/components/responses/Forbidden" },
+          "429": { "$ref": "#/components/responses/TooManyRequests" },
+          "200": {
+            "description": "The tenant's keys, oldest first.",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ApiKeyList" } } }
+          }
+        }
+      }
+    },
+    "/api/keys/usage": {
+      "get": {
+        "operationId": "getApiKeyUsage",
+        "summary": "Hourly usage metering for the calling tenant",
+        "description": "Requests bucketed by hour, key, route template and status. Route labels never contain addresses or amounts. `metering.dropped` counts events dropped because the bounded metering buffer was full.",
+        "tags": ["API Keys"],
+        "security": [{ "ApiKeyAuth": [] }, { "LegacyBearer": [] }],
+        "x-required-scope": "keys:admin",
+        "parameters": [
+          { "name": "tenant_id", "in": "query", "required": false, "schema": { "type": "string" } },
+          { "name": "from", "in": "query", "required": false, "schema": { "type": "string", "format": "date-time" } },
+          { "name": "to", "in": "query", "required": false, "schema": { "type": "string", "format": "date-time" } }
+        ],
+        "responses": {
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "403": { "$ref": "#/components/responses/Forbidden" },
+          "429": { "$ref": "#/components/responses/TooManyRequests" },
+          "200": {
+            "description": "Hourly usage buckets for the tenant.",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ApiKeyUsage" } } }
+          }
+        }
+      }
+    },
+    "/api/keys/audit": {
+      "get": {
+        "operationId": "getApiKeyAudit",
+        "summary": "Key lifecycle audit log for the calling tenant",
+        "description": "Create, rotate and revoke events, newest first.",
+        "tags": ["API Keys"],
+        "security": [{ "ApiKeyAuth": [] }, { "LegacyBearer": [] }],
+        "x-required-scope": "keys:admin",
+        "parameters": [
+          { "name": "tenant_id", "in": "query", "required": false, "schema": { "type": "string" } },
+          { "name": "limit", "in": "query", "required": false, "schema": { "type": "integer", "minimum": 1, "maximum": 500 } }
+        ],
+        "responses": {
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "403": { "$ref": "#/components/responses/Forbidden" },
+          "429": { "$ref": "#/components/responses/TooManyRequests" },
+          "200": {
+            "description": "Audit entries for the tenant.",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ApiKeyAudit" } } }
+          }
+        }
+      }
     }
   },
   "components": {
+    "securitySchemes": {
+      "ApiKeyAuth": {
+        "type": "apiKey",
+        "in": "header",
+        "name": "X-Api-Key",
+        "description": "Scoped API key (issue #811), format `spk_<prefix>_<secret>`. The operation's `x-required-scope` names the scope the key must carry. A bearer token carrying the same key is also accepted."
+      },
+      "LegacyBearer": {
+        "type": "http",
+        "scheme": "bearer",
+        "description": "Migration credentials kept working behind config: the analytics bearer token on analytics routes, webhook tenant keys on webhook routes, and the admin token on `/api/keys`. Disabled with `INDEXER_API_LEGACY_BEARER=0`."
+      }
+    },
     "parameters": {
       "StreamId": {
         "name": "id",
@@ -611,6 +833,18 @@
             "schema": { "$ref": "#/components/schemas/ErrorResponse" }
           }
         }
+      },
+      "Unauthorized": {
+        "description": "Missing, invalid, revoked or expired API key. Body `code` is `unauthorized`, `api_key_revoked` or `api_key_expired`.",
+        "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ApiKeyErrorResponse" } } }
+      },
+      "Forbidden": {
+        "description": "The API key does not carry the operation's required scope (`code: insufficient_scope`, with `required_scope`).",
+        "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ApiKeyErrorResponse" } } }
+      },
+      "TooManyRequests": {
+        "description": "Per-key rate limit (`code: rate_limited`, minute window) or hourly quota (`code: quota_exceeded`) exhausted. `Retry-After` and `retry_after_seconds` say when to retry; `X-RateLimit-*` / `X-Quota-*` headers carry the budget.",
+        "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ApiKeyErrorResponse" } } }
       }
     },
     "schemas": {
@@ -703,7 +937,7 @@
       "OutboxReplayEvent": {
         "type": "object",
         "additionalProperties": false,
-        "required": ["seq", "idempotency_key", "event_id", "stream_id", "name", "ledger", "ledger_cursor", "payload", "ingested_at"],
+        "required": ["seq", "idempotency_key", "event_id", "stream_id", "name", "ledger", "ledger_closed_at", "tx_hash", "ledger_cursor", "payload", "ingested_at"],
         "properties": {
           "seq": { "type": "integer" },
           "idempotency_key": { "type": "string" },
@@ -711,6 +945,8 @@
           "stream_id": { "type": ["string", "null"] },
           "name": { "type": "string" },
           "ledger": { "type": "integer" },
+          "ledger_closed_at": { "type": "string" },
+          "tx_hash": { "type": ["string", "null"] },
           "ledger_cursor": { "type": "string" },
           "payload": { "type": "object", "additionalProperties": true },
           "ingested_at": { "type": "string" }
@@ -1177,6 +1413,184 @@
           "value": {},
           "txHash": { "type": "string" },
           "transactionHash": { "type": "string" }
+        }
+      },
+      "ApiKeyErrorResponse": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["code", "error"],
+        "properties": {
+          "code": { "type": "string" },
+          "error": { "type": "string" },
+          "required_scope": { "type": "string" },
+          "retry_after_seconds": { "type": "integer" },
+          "limit": { "type": "integer" },
+          "window": { "type": "string", "enum": ["minute", "hour"] }
+        }
+      },
+      "ApiKey": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "tenant_id", "name", "prefix", "scopes", "rate_limit_per_minute", "hourly_quota", "status", "created_at", "expires_at", "revoked_at", "rotated_at", "last_used_at"],
+        "properties": {
+          "id": { "type": "string" },
+          "tenant_id": { "type": "string" },
+          "name": { "type": "string" },
+          "prefix": { "type": "string" },
+          "scopes": { "type": "array", "items": { "type": "string", "enum": ["streams:read", "analytics:read", "analytics:admin", "webhooks:admin", "outbox:replay", "keys:admin", "operator:admin"] } },
+          "rate_limit_per_minute": { "type": ["integer", "null"], "minimum": 1, "maximum": 10000 },
+          "hourly_quota": { "type": ["integer", "null"], "minimum": 1, "maximum": 1000000 },
+          "status": { "type": "string", "enum": ["active", "revoked", "expired"] },
+          "created_at": { "type": "string", "format": "date-time" },
+          "expires_at": { "type": ["string", "null"], "format": "date-time" },
+          "revoked_at": { "type": ["string", "null"], "format": "date-time" },
+          "rotated_at": { "type": ["string", "null"], "format": "date-time" },
+          "last_used_at": { "type": ["string", "null"], "format": "date-time" }
+        }
+      },
+      "ApiKeyList": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["tenant_id", "keys"],
+        "properties": {
+          "tenant_id": { "type": "string" },
+          "keys": { "type": "array", "items": { "$ref": "#/components/schemas/ApiKey" } }
+        }
+      },
+      "ApiKeyUsageBucket": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["key_id", "tenant_id", "hour", "route", "status", "requests"],
+        "properties": {
+          "key_id": { "type": "string" },
+          "tenant_id": { "type": "string" },
+          "hour": { "type": "string", "format": "date-time" },
+          "route": { "type": "string" },
+          "status": { "type": "integer" },
+          "requests": { "type": "integer" }
+        }
+      },
+      "ApiKeyUsage": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["tenant_id", "usage", "metering"],
+        "properties": {
+          "tenant_id": { "type": "string" },
+          "usage": { "type": "array", "items": { "$ref": "#/components/schemas/ApiKeyUsageBucket" } },
+          "metering": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["dropped", "buffered"],
+            "properties": {
+              "dropped": { "type": "integer" },
+              "buffered": { "type": "integer" }
+            }
+          }
+        }
+      },
+      "ApiKeyAuditEntry": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "tenant_id", "key_id", "action", "actor", "detail", "created_at"],
+        "properties": {
+          "id": { "type": "integer" },
+          "tenant_id": { "type": "string" },
+          "key_id": { "type": ["string", "null"] },
+          "action": { "type": "string" },
+          "actor": { "type": "string" },
+          "detail": { "type": "object" },
+          "created_at": { "type": "string", "format": "date-time" }
+        }
+      },
+      "ApiKeyAudit": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["tenant_id", "audit"],
+        "properties": {
+          "tenant_id": { "type": "string" },
+          "audit": { "type": "array", "items": { "$ref": "#/components/schemas/ApiKeyAuditEntry" } }
+        }
+      },
+      "AuditManifest": {
+        "type": "object",
+        "additionalProperties": false,
+        "description": "Signed manifest of one audit export page (#803). The Ed25519 signature covers the domain-separated hash of every field except signerPublicKey/signature.",
+        "required": ["schema", "exportedAt", "networkPassphrase", "contractIds", "range", "ordering", "counts", "firstSeq", "prevChainHead", "chainHead", "complete", "finalPage", "nextCursor", "coverage", "signerPublicKey", "signature"],
+        "properties": {
+          "schema": { "type": "string", "const": "streampay.audit-export/v1" },
+          "exportedAt": { "type": "string" },
+          "networkPassphrase": { "type": ["string", "null"] },
+          "contractIds": { "type": "array", "items": { "type": "string" } },
+          "range": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["fromLedger", "toLedger"],
+            "properties": {
+              "fromLedger": { "type": "integer" },
+              "toLedger": { "type": "integer" }
+            }
+          },
+          "ordering": { "type": "string" },
+          "counts": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["totalInRange", "returned", "duplicatesDropped", "byCategory", "byName"],
+            "properties": {
+              "totalInRange": { "type": "integer" },
+              "returned": { "type": "integer" },
+              "duplicatesDropped": { "type": "integer", "description": "Duplicate source rows dropped before chaining, cumulative across pages; unique records = totalInRange - duplicatesDropped." },
+              "byCategory": { "type": "object", "additionalProperties": { "type": "integer" } },
+              "byName": { "type": "object", "additionalProperties": { "type": "integer" } }
+            }
+          },
+          "firstSeq": { "type": "integer" },
+          "prevChainHead": { "type": "string" },
+          "chainHead": { "type": "string" },
+          "complete": { "type": "boolean", "description": "True only when this bundle alone is the whole range (starts at seq 0 and reaches the end)." },
+          "finalPage": { "type": "boolean", "description": "True when this page reaches the end of the range." },
+          "nextCursor": { "type": ["string", "null"] },
+          "coverage": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["journalFloorLedger", "completeHistoryStartLedger", "indexedThroughLedger", "governanceIngestionStartLedger", "warnings"],
+            "properties": {
+              "journalFloorLedger": { "type": ["integer", "null"] },
+              "completeHistoryStartLedger": { "type": ["integer", "null"] },
+              "indexedThroughLedger": { "type": ["integer", "null"] },
+              "governanceIngestionStartLedger": { "type": ["integer", "null"], "description": "First ledger from which governance events were journalled; earlier ranges warn governance may be missing." },
+              "warnings": { "type": "array", "items": { "type": "string" } }
+            }
+          },
+          "signerPublicKey": { "type": "string" },
+          "signature": { "type": "string" }
+        }
+      },
+      "AuditRecord": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["seq", "id", "name", "category", "ledger", "ledgerClosedAt", "txHash", "contractId", "streamId", "data", "prevHash", "hash"],
+        "properties": {
+          "seq": { "type": "integer" },
+          "id": { "type": "string" },
+          "name": { "type": "string" },
+          "category": { "type": "string", "enum": ["governance", "policy", "template", "oracle", "stream", "other"] },
+          "ledger": { "type": "integer" },
+          "ledgerClosedAt": { "type": "string" },
+          "txHash": { "type": ["string", "null"] },
+          "contractId": { "type": ["string", "null"] },
+          "streamId": { "type": ["string", "null"] },
+          "data": { "type": "object" },
+          "prevHash": { "type": "string" },
+          "hash": { "type": "string" }
+        }
+      },
+      "AuditBundle": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["manifest", "records"],
+        "properties": {
+          "manifest": { "$ref": "#/components/schemas/AuditManifest" },
+          "records": { "type": "array", "items": { "$ref": "#/components/schemas/AuditRecord" } }
         }
       }
     }

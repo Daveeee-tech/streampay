@@ -1,0 +1,9 @@
+[package]
+name = "streampay-types"
+version = "0.1.0"
+edition = "2021"
+description = "Shared Soroban types for the StreamPay contracts (core + admin): error codes, stream records, and the admin_apply action enum."
+license = "Apache-2.0"
+
+[dependencies]
+soroban-sdk.workspace = true

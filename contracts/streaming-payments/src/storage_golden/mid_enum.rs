@@ -26,7 +26,8 @@ use std::vec::Vec;
 use soroban_sdk::xdr::{self, VecM};
 use soroban_sdk::{Env, TryFromVal};
 
-use crate::schedule::{IntentStatus, ScheduledIntent};
+use streampay_types::{IntentStatus, ScheduledIntent};
+
 use crate::stream::{Stream, StreamStatus};
 
 use super::{diff_fields, fields_of, fixtures_dir, read_manifest, read_record_bin};

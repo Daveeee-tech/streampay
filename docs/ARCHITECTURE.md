@@ -1,5 +1,14 @@
 # StreamPay architecture
 
+> **Split contracts (#441).** The system is two deployed contracts — core
+> (`contracts/streaming-payments`: stream lifecycle, funds, treasury
+> ledger) and admin (`contracts/stream-admin`: governance, policy,
+> sponsor, schedule, disputes, ownership/rate, lineage, batch
+> withdrawals) — plus shared `contracts/stream-types`. See
+> `docs/SPLIT_DESIGN.md`. Sections below that describe a single contract
+> predate the split; entrypoint families named there now live on the
+> contract noted in `docs/SPLIT_DESIGN.md` and the SDK spec.
+
 How StreamPay works internally: the storage model, the accrual math, auth and
 reentrancy, TTL strategy, and the design decisions behind the v1 API. Read the
 [README](../README.md) first for the overview.
@@ -23,7 +32,7 @@ reentrancy, TTL strategy, and the design decisions behind the v1 API. Read the
 │  lib.rs      entrypoints: create_stream(s) / withdraw / withdraw_max /│
 │  lib.rs      entrypoints: create_stream / create_streams /          │
 │              create_streams_batch / withdraw / withdraw_max /       │
-│              withdraw_all / cancel_stream / top_up / get_stream /   │
+│              cancel_stream / top_up / get_stream /                 │
 │              recipient_streams / sender_streams / schedule_stream / │
 │              execute_scheduled / cancel_scheduled / reclaim_expired │
 │              set_fee_bps / nominate_governor / accept_governor /    │
@@ -106,9 +115,10 @@ paginated on read
 one counter write and groups token pulls by token; stream records and address
 indexes remain per stream. The indexes are *advisory*: never authorize against
 them; the `Stream` entry is the source of truth. A single-stream call emits
-`StreamCreated`; a batch emits one `StreamsCreated` event listing its ids.
-Fee-enabled batches retain one `FeeCharged` event per charged stream, keeping
-the fee ledger independently auditable.
+`StreamCreated`; atomic `create_streams` emits one `StreamCreated` per stream
+plus a `StreamsCreated` summary listing its ids. Fee-enabled batches retain one
+`FeeCharged` event per charged stream, keeping the fee ledger independently
+auditable.
 
 ### Storage layout decision & read/write profiling
 
@@ -495,9 +505,10 @@ instrumentation (`src/surface.rs`) by `cargo run -p streampay-contract --example
 error_surface_doc`, with a CI step that regenerates it and fails on drift. Each
 rejection site calls `surface::reject(Branch::…)` instead of returning a raw
 code, so the mapping is generated rather than hand-maintained; the
-`error_surface_test.rs` matrix proves every reachable branch fires its declared
-code, and the coverage test fails CI on any error code with zero reachable
-branches (unless explicitly retired) or any branch that lacks a code.
+error-surface generator fails CI on any error code with zero branches in
+either the core or admin registry (unless explicitly retired). The former
+`error_surface_test.rs` per-branch firing matrix was deleted in the split
+and is a tracked follow-up (see `docs/SPLIT_DESIGN.md`).
 
 ## 8. Design decisions (and rejected alternatives)
 
@@ -647,11 +658,10 @@ griefing) is in [`SCHEDULED_INTENTS.md`](./SCHEDULED_INTENTS.md).
 
   CI runs a scheduled session (`fuzz.yml`, non-blocking); any crash becomes a
   regression unit test.
-- **Error surface** (`error_surface_test.rs`): the branch registry in
-  `surface.rs` is walked by generated tests — one probe per branch asserts the
-  exact branch fires its declared code — plus coverage tests proving no code is
-  dead and no branch uncoded. `docs/ERROR_SURFACE.md` is generated from the same table
-  and diffed in CI.
+- **Error surface**: the core and admin branch registries (`surface.rs` in
+  each crate) feed `docs/ERROR_SURFACE.md`, generated and diffed in CI; the
+  generator fails on any code with zero branches. The former per-branch
+  firing-probe suite is a tracked follow-up (see `docs/SPLIT_DESIGN.md`).
 - **`withdraw_max`** shares the `withdraw` payout tail (`pay_out`) so both
   paths inherit the same CEI ordering and reentrancy proof; `withdraw_many`
   (#205) runs that same tail once per requested id, so a batch claim differs
@@ -913,7 +923,7 @@ the never-extended counter drift from what this section documents.
 Recipients who have never held XLM cannot pay a Soroban transaction fee, so a
 first payroll or subscription claim dead-ends at "insufficient funds to claim
 funds". Soroban offers no protocol-level relayer and a contract cannot meter
-another account's fee, so [`sponsor.rs`](../contracts/streaming-payments/src/sponsor.rs)
+another account's fee, so [`sponsor.rs`](../contracts/stream-admin/src/sponsor.rs)
 implements sponsorship as **inner authorization by dual ed25519 signature**:
 the two parties who *would* have signed the transaction sign a canonical
 off-chain intent, and any operator may submit it.
@@ -1483,7 +1493,7 @@ set_refund_target(caller, id, refund_to)
       overwrites RefundTarget(id); emits StreamRefundTargetChanged
 ```
 
-The rejection order is deliberate and is what `error_surface_test.rs` probes:
+The rejection order is deliberate:
 authorization before existence-checking would leak which ids exist to a caller
 the contract is about to refuse anyway, while `StreamNotActive` before
 `RefundTargetNotSender` keeps a stranger from learning a finished stream's

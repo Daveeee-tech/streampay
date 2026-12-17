@@ -22,6 +22,7 @@ import {
   NETWORKS,
   READ_COMMANDS,
   SIGNER_MODES,
+  TUI_COMMAND,
   TRANSACTION_COMMANDS,
   booleanFlags as registryBooleanFlags,
 } from "./registry.ts";
@@ -51,7 +52,18 @@ import {
   validateProfileName,
   type Profile,
 } from "./profiles.ts";
+import { runJsonLines, runTui } from "./tui/runtime.ts";
+import type { PendingAction, StreamRow } from "./tui/model.ts";
 import { durationSecondsFromDays } from "../../../scripts/lib/duration.ts";
+import { dryRun, executeManifest, loadManifest, readCheckpoint, writeCheckpoint } from "./batch-manifest.ts";
+import { diffSurface, exploreSurface, renderTable, type ContractSpec } from "./abi-explorer.ts";
+import {
+  classifyContractError,
+  CLI_EXIT_CODES,
+  SYNTHETIC_ERROR_TAXONOMY,
+  type ErrorCategory,
+  type ErrorTaxonomyEntry,
+} from "./error-taxonomy.ts";
 
 type OutputMode = "json" | "text";
 type SignerMode = (typeof SIGNER_MODES)[number];
@@ -97,18 +109,66 @@ interface PreparedBatch {
   streamIds: string[];
 }
 
+/**
+ * CLI code -> canonical taxonomy category (issue #819). The process exit code
+ * is always `CLI_EXIT_CODES[category]` — one number per category, no legacy
+ * exceptions. `TIMEOUT` is only thrown while waiting for transaction
+ * inclusion, i.e. a confirmation timeout: outcome unknown, non-retryable.
+ */
+const LEGACY_CATEGORY: Record<string, ErrorCategory> = {
+  USAGE: "validation",
+  CONFIG: "validation",
+  SIGNER: "auth",
+  SIMULATION: "state_conflict",
+  RPC: "network",
+  TIMEOUT: "unknown",
+};
+
+const LEGACY_HINT: Record<string, string> = {
+  USAGE: "Fix the command arguments; run with --help for usage. Do not retry unchanged.",
+  CONFIG: "Fix the profile/config value named in the message. Do not retry unchanged.",
+  SIGNER: "Provide a valid signing key for the required account. Do not retry unchanged.",
+  SIMULATION: "The operation was rejected in simulation; check stream state and arguments before retrying.",
+};
+
+/** Synthetic taxonomy entry for CLI codes that are transport failures. */
+const LEGACY_SYNTHETIC: Record<string, string> = {
+  RPC: "transport.network",
+  TIMEOUT: "transport.confirmation_timeout",
+};
+
 class CliError extends Error {
   readonly code: string;
   readonly exitCode: number;
+  readonly category: ErrorCategory;
+  readonly retryable: boolean;
+  readonly hint: string;
+  readonly machineCode: string;
 
-  constructor(
-    message: string,
-    code: string,
-    exitCode: number
-  ) {
+  constructor(message: string, code: string) {
     super(message);
     this.code = code;
-    this.exitCode = exitCode;
+    // A contract error code in the message classifies via the shared
+    // fixture; otherwise the CLI code maps to a category. Either way the
+    // exit code derives from the category alone.
+    const contract = /Error\(Contract, #(\d+)\)/.exec(message);
+    const synthetic = LEGACY_SYNTHETIC[code];
+    const taxonomy: ErrorTaxonomyEntry = contract
+      ? classifyContractError(Number(contract[1]))
+      : synthetic !== undefined
+        ? SYNTHETIC_ERROR_TAXONOMY[synthetic]!
+        : {
+            ...SYNTHETIC_ERROR_TAXONOMY["unknown"]!,
+            category: LEGACY_CATEGORY[code] ?? "unknown",
+            hint: LEGACY_HINT[code] ?? SYNTHETIC_ERROR_TAXONOMY["unknown"]!.hint,
+            retryable: false,
+            machineCode: `cli.${code.toLowerCase()}`,
+          };
+    this.category = taxonomy.category;
+    this.retryable = taxonomy.retryable;
+    this.hint = taxonomy.hint;
+    this.machineCode = taxonomy.machineCode;
+    this.exitCode = CLI_EXIT_CODES[taxonomy.category];
   }
 }
 
@@ -123,9 +183,12 @@ function usage(): string {
   return `Usage:
   streampay [global options] <create|withdraw|cancel|top-up|claim-all> [options]
   streampay [global options] <status|get> --stream-id <n> [--watch] [options]
+  streampay [global options] tui [--recipient <G...>] [--interval <ms>]
   streampay key encrypt --out <file> [--secret-env <name>] [--password-env <name>]
   streampay completion <bash|zsh|fish>
   streampay profile <list|show|set|remove|use|resolve> [name] [settings]
+  streampay batch --manifest <file> [--confirm yes] [--checkpoint <file>]
+  streampay abi --spec <file> [--kind <function|error|event>] [--name <name>] [--diff <file>]
 
 Global options:
   --contract <C...>       StreamPay contract id
@@ -147,6 +210,8 @@ Commands:
   cancel --stream-id <n>
   top-up --stream-id <n> --amount <units>
   claim-all
+  batch --manifest <file> [--confirm yes] [--checkpoint <file>]
+  abi --spec <file> [--kind <function|error|event>] [--name <name>] [--diff <file>]
   profile set <name> --network <testnet|mainnet> [--rpc-url ...] [--contract C...] [--signer ...]
   profile list | show <name> | remove <name> | use <name> | resolve
   status, get             Read and print one decoded stream snapshot
@@ -154,6 +219,15 @@ Commands:
     --watch               Poll and emit JSON Lines, one line per state change
     --interval <ms>       Watch poll interval in milliseconds
                           (default: ${DEFAULT_WATCH_INTERVAL_MS}; minimum: ${MIN_WATCH_INTERVAL_MS})
+
+  tui                     Interactive dashboard: Streams, Accrual, Forecast, Events panels
+    --recipient <G...>    Recipient to show (default: --source, else the signing key)
+    --interval <ms>       Refresh interval (default: 5000; minimum: 1000); failed
+                          refreshes back off exponentially up to 30s
+  Keys: tab/arrows or 1-4 switch panels, j/k select, w withdraw, c cancel,
+  r refresh, q quit. w and c only stage an action; nothing is submitted until
+  you press y at the confirmation prompt. Without a TTY (or with --json) tui
+  prints JSON Lines (one change line per stream, then a summary) and exits.
 
 Watch mode always emits JSON Lines, even without --json. It prints a baseline
 line on the first successful poll, nothing for unchanged polls, and a final
@@ -192,7 +266,7 @@ function parseArgs(argv: string[]): Options {
     }
     const value = argv[index + 1];
     if (!value || value.startsWith("--")) {
-      throw new CliError(`missing value for ${part}`, "USAGE", 2);
+      throw new CliError(`missing value for ${part}`, "USAGE");
     }
     values.set(part.slice(2), value);
     index += 1;
@@ -217,7 +291,7 @@ function getOption(options: Options, name: string): string | undefined {
 
 function required(options: Options, name: string): string {
   const value = getOption(options, name);
-  if (!value) throw new CliError(`missing required --${name}`, "USAGE", 2);
+  if (!value) throw new CliError(`missing required --${name}`, "USAGE");
   return value;
 }
 
@@ -225,13 +299,13 @@ function parseAddress(value: string, label: string): string {
   try {
     return Address.fromString(value).toString();
   } catch {
-    throw new CliError(`invalid ${label} address`, "USAGE", 2);
+    throw new CliError(`invalid ${label} address`, "USAGE");
   }
 }
 
 function parsePositiveInteger(value: string, label: string): bigint {
   if (!/^[0-9]+$/.test(value) || BigInt(value) <= 0n) {
-    throw new CliError(`${label} must be a positive integer`, "USAGE", 2);
+    throw new CliError(`${label} must be a positive integer`, "USAGE");
   }
   return BigInt(value);
 }
@@ -242,8 +316,7 @@ function parseInterval(options: Options): number {
   if (!/^[0-9]+$/.test(raw) || Number(raw) < MIN_WATCH_INTERVAL_MS) {
     throw new CliError(
       `--interval must be an integer number of milliseconds >= ${MIN_WATCH_INTERVAL_MS}`,
-      "USAGE",
-      2
+      "USAGE"
     );
   }
   return Number(raw);
@@ -252,7 +325,7 @@ function parseInterval(options: Options): number {
 function networkConfig(options: Options): { passphrase: string; rpcUrl: string; label: string } {
   const network = getOption(options, "network") ?? "testnet";
   if (!(NETWORKS as readonly string[]).includes(network)) {
-    throw new CliError("--network must be testnet or mainnet", "USAGE", 2);
+    throw new CliError("--network must be testnet or mainnet", "USAGE");
   }
   const defaults = networkDefaults(network);
   return {
@@ -406,23 +479,23 @@ function readSecret(mode: SignerMode, options: Options): { keypair?: Keypair; so
   if (mode === "env") {
     const envName = getOption(options, "secret-env") ?? "STREAMPAY_SECRET_KEY";
     secret = process.env[envName] ?? "";
-    if (!secret) throw new CliError(`signing secret is missing from ${envName}`, "SIGNER", 3);
+    if (!secret) throw new CliError(`signing secret is missing from ${envName}`, "SIGNER");
   } else {
     const keyFile = required(options, "key-file");
     const passwordEnv = getOption(options, "password-env") ?? "STREAMPAY_KEY_PASSWORD";
     const password = process.env[passwordEnv];
-    if (!password) throw new CliError(`password is missing from ${passwordEnv}`, "SIGNER", 3);
+    if (!password) throw new CliError(`password is missing from ${passwordEnv}`, "SIGNER");
     try {
       secret = decryptSecret(JSON.parse(readFileSync(keyFile, "utf8")), password);
     } catch (error) {
-      throw new CliError(`could not unlock key file: ${errorMessage(error)}`, "SIGNER", 3);
+      throw new CliError(`could not unlock key file: ${errorMessage(error)}`, "SIGNER");
     }
   }
   try {
     const keypair = Keypair.fromSecret(secret.trim());
     return { keypair, source: keypair.publicKey() };
   } catch {
-    throw new CliError("signing secret is not a valid Stellar secret key", "SIGNER", 3);
+    throw new CliError("signing secret is not a valid Stellar secret key", "SIGNER");
   }
 }
 
@@ -443,10 +516,10 @@ async function simulateRead(
     .build();
   const result = await server.simulateTransaction(tx);
   if (rpc.Api.isSimulationError(result)) {
-    throw new CliError(`simulation of ${method} failed: ${result.error}`, "SIMULATION", 4);
+    throw new CliError(`simulation of ${method} failed: ${result.error}`, "SIMULATION");
   }
   if (!result.result?.retval) {
-    throw new CliError(`simulation of ${method} returned no value`, "SIMULATION", 4);
+    throw new CliError(`simulation of ${method} returned no value`, "SIMULATION");
   }
   return scValToNative(result.result.retval);
 }
@@ -480,7 +553,7 @@ async function readStreamState(
   try {
     return decodeStreamState(native);
   } catch (error) {
-    throw new CliError(`could not decode get_stream result: ${errorMessage(error)}`, "SIMULATION", 4);
+    throw new CliError(`could not decode get_stream result: ${errorMessage(error)}`, "SIMULATION");
   }
 }
 
@@ -516,6 +589,130 @@ function printText(stream: StreamState): void {
 function flushStdout(): Promise<void> {
   if (process.stdout.writableLength === 0) return Promise.resolve();
   return new Promise((resolve) => process.stdout.write("", () => resolve()));
+}
+
+/** Every stream the recipient owns, with the contract's `available` read for each. */
+async function readRecipientRows(
+  server: rpc.Server,
+  contractId: string,
+  passphrase: string,
+  recipient: string
+): Promise<StreamRow[]> {
+  const ids: string[] = [];
+  for (let offset = 0; ; offset += MAX_PAGE_SIZE) {
+    const page = await simulateRead(server, contractId, passphrase, "recipient_streams", [
+      scAddress(recipient),
+      scInteger(BigInt(offset), "u32"),
+      scInteger(BigInt(MAX_PAGE_SIZE), "u32"),
+    ]) as bigint[];
+    const pageIds = (page ?? []).map(String);
+    ids.push(...pageIds);
+    if (pageIds.length < MAX_PAGE_SIZE || ids.length >= 1_000) break;
+  }
+  const rows: StreamRow[] = [];
+  for (const id of ids) {
+    const stream = await readStreamState(server, contractId, passphrase, id);
+    const available = await simulateRead(server, contractId, passphrase, "available", [
+      scInteger(BigInt(id), "u64"),
+    ]);
+    rows.push({ stream, available: String(available) });
+  }
+  return rows;
+}
+
+function tuiRecipient(options: Options): string {
+  const explicit = getOption(options, "recipient") ?? getOption(options, "source");
+  if (explicit) return parseAddress(explicit, "recipient");
+  const secretEnv = getOption(options, "secret-env") ?? "STREAMPAY_SECRET_KEY";
+  const secret = process.env[secretEnv];
+  if (secret) {
+    try {
+      return Keypair.fromSecret(secret.trim()).publicKey();
+    } catch {
+      throw new CliError(`${secretEnv} does not hold a valid secret key`, "SIGNER");
+    }
+  }
+  throw new CliError("tui needs --recipient <G...> (or --source, or a signing key in the environment)", "USAGE");
+}
+
+async function runTuiCommand(options: Options): Promise<{ value: Record<string, unknown>; exitCode: number }> {
+  const contractId = parseAddress(required(options, "contract"), "contract");
+  const network = networkConfig(options);
+  const intervalMs = parseInterval(options);
+  const recipient = tuiRecipient(options);
+  const server = createServer(network.rpcUrl);
+  const fetchRows = () => readRecipientRows(server, contractId, network.passphrase, recipient);
+
+  if (options.json || !process.stdin.isTTY || !process.stdout.isTTY) {
+    await runJsonLines(
+      { network: network.label, contract: contractId, recipient },
+      fetchRows,
+      (line) => console.log(JSON.stringify(line))
+    );
+    await flushStdout();
+    process.exit(0);
+  }
+
+  const submit = async (action: PendingAction, row: StreamRow | undefined): Promise<string> => {
+    const values = new Map(options.values);
+    values.set("stream-id", action.streamId);
+    if (action.kind === "withdraw") {
+      if (!row) throw new CliError("stream is no longer listed", "USAGE");
+      values.set("amount", row.available);
+    }
+    const result = await resolveOptionsAndRun({
+      ...options,
+      command: action.kind,
+      subcommand: undefined,
+      values,
+      flags: new Set(options.flags),
+      json: true,
+      dryRun: false,
+      watch: false,
+      positionals: [action.kind],
+    });
+    return `${action.kind} #${action.streamId}: ${String(result.value.status)}`;
+  };
+
+  const controller = new AbortController();
+  const onSigint = () => controller.abort();
+  process.once("SIGINT", onSigint);
+  process.stdin.setRawMode(true);
+  process.stdin.resume();
+  process.stdin.setEncoding("utf8");
+  process.stdout.write("\u001b[?25l");
+  try {
+    await runTui(
+      { recipient, network: network.label, intervalMs, signal: controller.signal },
+      {
+        fetchRows,
+        submit,
+        nowSeconds: () => Math.floor(Date.now() / 1000),
+        sleep: (ms, signal) => new Promise<void>((resolve) => {
+          const timer = setTimeout(done, ms);
+          function done(): void {
+            clearTimeout(timer);
+            signal.removeEventListener("abort", done);
+            resolve();
+          }
+          signal.addEventListener("abort", done, { once: true });
+        }),
+        write: (text) => void process.stdout.write(text),
+        columns: () => process.stdout.columns ?? 80,
+        onInput: (handler) => {
+          process.stdin.on("data", handler);
+          return () => process.stdin.removeListener("data", handler);
+        },
+      }
+    );
+  } finally {
+    process.removeListener("SIGINT", onSigint);
+    process.stdin.setRawMode(false);
+    process.stdin.pause();
+    process.stdout.write("\u001b[?25h\n");
+  }
+  await flushStdout();
+  process.exit(0);
 }
 
 async function runReadCommand(
@@ -572,7 +769,7 @@ async function prepareBatch(
   try {
     account = await server.getAccount(source);
   } catch (error) {
-    throw new CliError(`could not load source account: ${errorMessage(error)}`, "RPC", 1);
+    throw new CliError(`could not load source account: ${errorMessage(error)}`, "RPC");
   }
   const builder = new TransactionBuilder(account, { fee: "100000", networkPassphrase: passphrase });
   for (const operation of operations) builder.addOperation(operation);
@@ -581,10 +778,10 @@ async function prepareBatch(
   try {
     simulation = await server.simulateTransaction(tx);
   } catch (error) {
-    throw new CliError(`Soroban RPC simulation failed: ${errorMessage(error)}`, "RPC", 1);
+    throw new CliError(`Soroban RPC simulation failed: ${errorMessage(error)}`, "RPC");
   }
   if (rpc.Api.isSimulationError(simulation)) {
-    throw new CliError(`simulation rejected the operation: ${simulation.error}`, "SIMULATION", 4);
+    throw new CliError(`simulation rejected the operation: ${simulation.error}`, "SIMULATION");
   }
   const transaction = rpc.assembleTransaction(tx, simulation).build();
   const transactionData = xdr.SorobanTransactionData.fromXDR(simulation.transactionData, "base64");
@@ -631,7 +828,7 @@ async function discoverClaimOperations(
     ids.push(...pageIds);
     if (pageIds.length < MAX_PAGE_SIZE) break;
     if (ids.length >= 50_000) {
-      throw new CliError("claim-all stopped after 50,000 streams; narrow the wallet's stream set", "USAGE", 2);
+      throw new CliError("claim-all stopped after 50,000 streams; narrow the wallet's stream set", "USAGE");
     }
   }
 
@@ -677,7 +874,7 @@ async function buildOperations(
     try {
       duration = durationSecondsFromDays(daysText);
     } catch (error) {
-      throw new CliError(errorMessage(error), "USAGE", 2);
+      throw new CliError(errorMessage(error), "USAGE");
     }
     const start = BigInt(Math.floor(Date.now() / 1000) + 60);
     const end = start + duration;
@@ -714,7 +911,7 @@ async function buildOperations(
   if (options.command === "claim-all") {
     throw new Error("claim-all operations require asynchronous stream discovery");
   }
-  throw new CliError(`unknown command: ${options.command}`, "USAGE", 2);
+  throw new CliError(`unknown command: ${options.command}`, "USAGE");
 }
 
 async function resolveOptionsAndRun(options: Options): Promise<{ value: Record<string, unknown>; exitCode: number }> {
@@ -723,10 +920,10 @@ async function resolveOptionsAndRun(options: Options): Promise<{ value: Record<s
   }
   if (options.command === "completion") {
     if (options.json) {
-      throw new CliError("completion prints a shell script; drop --json", "USAGE", 2);
+      throw new CliError("completion prints a shell script; drop --json", "USAGE");
     }
     if (!isCompletionShell(options.subcommand)) {
-      throw new CliError(`completion needs a shell: ${COMPLETION_SHELLS.join(", ")}`, "USAGE", 2);
+      throw new CliError(`completion needs a shell: ${COMPLETION_SHELLS.join(", ")}`, "USAGE");
     }
     return { value: { script: completionScript(options.subcommand) }, exitCode: 0 };
   }
@@ -737,19 +934,24 @@ async function resolveOptionsAndRun(options: Options): Promise<{ value: Record<s
     const secret = process.env[secretEnv];
     const password = process.env[passwordEnv];
     if (!secret || !password) {
-      throw new CliError(`secret and password must be set in ${secretEnv} and ${passwordEnv}`, "SIGNER", 3);
+      throw new CliError(`secret and password must be set in ${secretEnv} and ${passwordEnv}`, "SIGNER");
     }
     if (existsSync(output) && !options.flags.has("--force")) {
-      throw new CliError(`refusing to overwrite ${output}; pass --force to replace it`, "USAGE", 2);
+      throw new CliError(`refusing to overwrite ${output}; pass --force to replace it`, "USAGE");
     }
     try {
       Keypair.fromSecret(secret.trim());
       writeFileSync(output, `${JSON.stringify(encryptSecret(secret.trim(), password), null, 2)}\n`, { mode: 0o600 });
       if (process.platform !== "win32") chmodSync(output, 0o600);
     } catch (error) {
-      throw new CliError(`could not create encrypted key file: ${errorMessage(error)}`, "SIGNER", 3);
+      throw new CliError(`could not create encrypted key file: ${errorMessage(error)}`, "SIGNER");
     }
     return { value: { schemaVersion: 1, ok: true, command: "key encrypt", keyFile: output }, exitCode: 0 };
+  }
+  if (options.command === TUI_COMMAND) {
+    applyProfile(options);
+    requireProfileContract(options);
+    return await runTuiCommand(options);
   }
   if (READ_COMMANDS.includes(options.command)) {
     applyProfile(options);
@@ -760,7 +962,7 @@ async function resolveOptionsAndRun(options: Options): Promise<{ value: Record<s
     return { value: runProfileCommand(options), exitCode: 0 };
   }
   if (!TRANSACTION_COMMANDS.includes(options.command)) {
-    throw new CliError(`unknown command: ${options.command}`, "USAGE", 2);
+    throw new CliError(`unknown command: ${options.command}`, "USAGE");
   }
 
   applyProfile(options);
@@ -769,13 +971,13 @@ async function resolveOptionsAndRun(options: Options): Promise<{ value: Record<s
   const network = networkConfig(options);
   const signerMode = (getOption(options, "signer") ?? (options.dryRun ? "ledger" : "env")) as SignerMode;
   if (!(SIGNER_MODES as readonly string[]).includes(signerMode)) {
-    throw new CliError("--signer must be env, file, or ledger", "USAGE", 2);
+    throw new CliError("--signer must be env, file, or ledger", "USAGE");
   }
   const signer = readSecret(signerMode, options);
   const source = signerMode === "ledger" ? signer.source :
     (getOption(options, "source") ? parseAddress(required(options, "source"), "source") : signer.source);
   if (signer.keypair && source !== signer.keypair.publicKey()) {
-    throw new CliError("--source must match the selected signing key", "SIGNER", 3);
+    throw new CliError("--source must match the selected signing key", "SIGNER");
   }
   const server = new rpc.Server(network.rpcUrl);
   let operations: xdr.Operation[];
@@ -812,7 +1014,7 @@ async function resolveOptionsAndRun(options: Options): Promise<{ value: Record<s
   const signedXdrPath = getOption(options, "signed-xdr");
   const isLedgerHandoff = signerMode === "ledger";
   if (signedXdrPath && !isLedgerHandoff) {
-    throw new CliError("--signed-xdr requires --signer ledger", "USAGE", 2);
+    throw new CliError("--signed-xdr requires --signer ledger", "USAGE");
   }
   const prepareOnly = options.dryRun || (isLedgerHandoff && !signedXdrPath);
   const operationLimit = isLedgerHandoff && !options.dryRun
@@ -854,7 +1056,7 @@ async function resolveOptionsAndRun(options: Options): Promise<{ value: Record<s
   }
 
   if (isLedgerHandoff && operationGroups.length !== 1) {
-    throw new CliError("submit one ledger-signed batch per invocation", "USAGE", 2);
+    throw new CliError("submit one ledger-signed batch per invocation", "USAGE");
   }
   const transactionResults: Array<{ hash: string; status: string }> = [];
   const batches: PreparedBatch[] = [];
@@ -868,10 +1070,10 @@ async function resolveOptionsAndRun(options: Options): Promise<{ value: Record<s
         signedContents = readFileSync(signedXdrPath!, "utf8").trim();
         signed = TransactionBuilder.fromXDR(signedContents, network.passphrase);
       } catch (error) {
-        throw new CliError(`could not read signed transaction XDR: ${errorMessage(error)}`, "SIGNER", 3);
+        throw new CliError(`could not read signed transaction XDR: ${errorMessage(error)}`, "SIGNER");
       }
       if (!Buffer.from(signed.hash()).equals(Buffer.from(batch.transaction.hash()))) {
-        throw new CliError("signed XDR does not match the simulated transaction", "SIGNER", 3);
+        throw new CliError("signed XDR does not match the simulated transaction", "SIGNER");
       }
     } else {
       signed = batch.transaction;
@@ -881,10 +1083,10 @@ async function resolveOptionsAndRun(options: Options): Promise<{ value: Record<s
     try {
       sent = await server.sendTransaction(signed);
     } catch (error) {
-      throw new CliError(`transaction submission failed: ${errorMessage(error)}`, "RPC", 1);
+      throw new CliError(`transaction submission failed: ${errorMessage(error)}`, "RPC");
     }
     if (sent.status === "ERROR") {
-      throw new CliError(`transaction rejected: ${JSON.stringify(sent.errorResult)}`, "RPC", 1);
+      throw new CliError(`transaction rejected: ${JSON.stringify(sent.errorResult)}`, "RPC");
     }
     let finalStatus = sent.status;
     for (let attempt = 0; attempt < 30; attempt += 1) {
@@ -894,9 +1096,9 @@ async function resolveOptionsAndRun(options: Options): Promise<{ value: Record<s
         break;
       }
       if (result.status === rpc.Api.GetTransactionStatus.FAILED) {
-        throw new CliError("transaction failed on-chain", "RPC", 1);
+        throw new CliError("transaction failed on-chain", "RPC");
       }
-      if (attempt === 29) throw new CliError("timed out waiting for transaction inclusion", "TIMEOUT", 5);
+      if (attempt === 29) throw new CliError("timed out waiting for transaction inclusion", "TIMEOUT");
       await new Promise((resolve) => setTimeout(resolve, 1_000));
     }
     transactionResults.push({ hash: sent.hash, status: finalStatus });
@@ -962,15 +1164,14 @@ function requireProfileContract(options: Options): void {
     throw new CliError(
       `profile "${options.profileName}" has no contract and --contract was not given; ` +
         `run \`streampay profile set ${options.profileName} --contract C...\` or pass --contract`,
-      "USAGE",
-      2
+      "USAGE"
     );
   }
 }
 
 function profileName(options: Options, verb: string): string {
   const name = options.positionals[2];
-  if (!name) throw new CliError(`profile ${verb} needs a profile name`, "USAGE", 2);
+  if (!name) throw new CliError(`profile ${verb} needs a profile name`, "USAGE");
   return name;
 }
 
@@ -1017,11 +1218,11 @@ function runProfileCommand(options: Options): Record<string, unknown> {
       const unset = (getOption(options, "unset") ?? "").split(",").map((f) => f.trim()).filter(Boolean);
       for (const field of unset) {
         if (!(PROFILE_FIELDS as readonly string[]).includes(field)) {
-          throw new CliError(`cannot unset "${field}"; profile settings are: ${PROFILE_FIELDS.join(", ")}`, "USAGE", 2);
+          throw new CliError(`cannot unset "${field}"; profile settings are: ${PROFILE_FIELDS.join(", ")}`, "USAGE");
         }
       }
       if (Object.keys(updates).length === 0 && unset.length === 0) {
-        throw new CliError(`profile set ${name}: nothing to change; pass settings such as --network or --contract`, "USAGE", 2);
+        throw new CliError(`profile set ${name}: nothing to change; pass settings such as --network or --contract`, "USAGE");
       }
       const config = loadConfig(path);
       const next: Profile = { ...config.profiles[name], ...updates };
@@ -1038,7 +1239,7 @@ function runProfileCommand(options: Options): Record<string, unknown> {
       const config = loadConfig(path);
       const known = getProfile(config, name);
       if (!config.profiles[name]) {
-        throw new CliError(`"${name}" is a built-in profile with no overrides; there is nothing to remove`, "USAGE", 2);
+        throw new CliError(`"${name}" is a built-in profile with no overrides; there is nothing to remove`, "USAGE");
       }
       delete config.profiles[name];
       if (config.defaultProfile && !listProfiles(config).some((p) => p.name === config.defaultProfile)) {
@@ -1062,7 +1263,7 @@ function runProfileCommand(options: Options): Record<string, unknown> {
       return { ...base, profile: name ?? null, settings: resolveSettings(options.values, profile) };
     }
     default:
-      throw new CliError("profile needs a subcommand: list, show, set, remove, use, resolve", "USAGE", 2);
+      throw new CliError("profile needs a subcommand: list, show, set, remove, use, resolve", "USAGE");
   }
 }
 
@@ -1149,10 +1350,45 @@ function printResult(value: Record<string, unknown>, mode: OutputMode): void {
   if (value.transactions) console.log(JSON.stringify(value.transactions, null, 2));
 }
 
+function runOfflineCommand(options: Options): void {
+  if (options.command === "batch") {
+    const loaded = loadManifest(required(options, "manifest"));
+    if (!loaded.manifest) throw new CliError(loaded.errors.join("; "), "USAGE");
+    const preview = dryRun(loaded.manifest);
+    if (getOption(options, "confirm") !== "yes") {
+      console.log(JSON.stringify({ dryRun: true, ...preview }, null, 2));
+      return;
+    }
+    const checkpointPath = getOption(options, "checkpoint");
+    const current = checkpointPath ? readCheckpoint(checkpointPath) : { completed: [], audit: [] };
+    const next = executeManifest(loaded.manifest, current, true);
+    if (checkpointPath) writeCheckpoint(checkpointPath, next);
+    console.log(JSON.stringify({ dryRun: false, preview, checkpoint: next }, null, 2));
+    return;
+  }
+  const spec = JSON.parse(readFileSync(required(options, "spec"), "utf8")) as ContractSpec;
+  const kind = getOption(options, "kind");
+  const name = getOption(options, "name");
+  if (options.values.has("diff")) {
+    const other = JSON.parse(readFileSync(required(options, "diff"), "utf8")) as ContractSpec;
+    console.log(JSON.stringify(diffSurface(spec, other), null, 2));
+    return;
+  }
+  const model = exploreSurface(spec, {
+    kind: kind === "function" || kind === "error" || kind === "event" ? kind : undefined,
+    name,
+  });
+  console.log(options.json ? JSON.stringify(model, null, 2) : renderTable(model));
+}
+
 async function main(): Promise<void> {
   let options: Options = { command: "help", values: new Map(), flags: new Set(), json: false, dryRun: false, watch: false, positionals: [] };
   try {
     options = parseArgs(process.argv.slice(2));
+    if (options.command === "batch" || options.command === "abi") {
+      runOfflineCommand(options);
+      return;
+    }
     const result = await resolveOptionsAndRun(options);
     printResult(result.value, options.json ? "json" : "text");
     process.exitCode = result.exitCode;
@@ -1160,13 +1396,20 @@ async function main(): Promise<void> {
     const failure = error instanceof CliError
       ? error
       : error instanceof ConfigError
-        ? new CliError(error.message, error.code, 2)
-        : new CliError(errorMessage(error), "RPC", 1);
+        ? new CliError(error.message, error.code)
+        : new CliError(errorMessage(error), "RPC");
     if (options.json || options.watch || process.argv.includes("--json")) {
       console.log(JSON.stringify({
         schemaVersion: 1,
         ok: false,
-        error: { code: failure.code, message: failure.message },
+        error: {
+          code: failure.code,
+          message: failure.message,
+          category: failure.category,
+          retryable: failure.retryable,
+          hint: failure.hint,
+          machineCode: failure.machineCode,
+        },
       }));
     } else {
       console.error(`streampay: ${failure.message}`);

@@ -18,7 +18,7 @@
 //! the error it returns (the `#[cfg(test)]` trace is the only overhead, and it
 //! disappears entirely in the Wasm build).
 
-use crate::errors::StreamError;
+use streampay_types::StreamError;
 
 /// Whether a rejection branch is expected to be reachable at runtime.
 #[derive(Copy, Clone, Debug, Eq, PartialEq)]
@@ -149,14 +149,6 @@ pub enum Branch {
     // ------------------------------------------------------------ policy
     /// `create_stream`: asset is not on the policy allowlist.
     PolicyAssetNotAllowed,
-    /// `policy_execute_asset`: timelock delay has not elapsed.
-    PolicyTimelockNotElapsed,
-    /// `policy_execute_asset`: no change queued for the asset.
-    PolicyNoQueuedChange,
-    /// policy admin entrypoints called before initialization.
-    PolicyNotInitialized,
-    /// `policy_accept_handoff` / `policy_cancel_handoff`: no handoff pending.
-    PolicyNoPendingHandoff,
     // ---------------------------------------------------- create_streams_batch
     /// `create_streams_batch`: entries is empty.
     CreateBatchEmpty,
@@ -177,6 +169,48 @@ pub enum Branch {
     UpgradeDelayTooShort,
     /// `migrate_storage`: the schema has already been migrated to the target version.
     AlreadyMigrated,
+    // ------------------------------------------- emergency state migration
+    // Issue #569: governed break-glass migration to a new contract instance.
+    /// `migration_begin_export` / `migration_begin_import`: a session is
+    /// already active (or, for export, already finalized) on this instance.
+    MigrationBeginSessionActive,
+    /// A migration entrypoint that needs a session found none.
+    MigrationNoSession,
+    /// `migration_import_page`: a record's Merkle proof does not verify
+    /// against the page root.
+    MigrationImportProofInvalid,
+    /// `migration_import_page`: the page root does not bind to the root
+    /// committed at `migration_begin_import`, or disagrees with the root the
+    /// source instance currently publishes for that page.
+    MigrationImportRootMismatch,
+    /// `migration_begin_import`: this root was already consumed by a
+    /// completed import into this instance.
+    MigrationImportRootConsumed,
+    /// `migration_begin_import`: the target instance already holds state.
+    MigrationImportTargetNotFresh,
+    /// `migration_finalize_import`: pages or records are still missing.
+    MigrationFinalizeImportIncomplete,
+    /// `migration_finalize_import`: imported value differs from exported
+    /// value. Defensive: proofs bind every imported record to the exported
+    /// snapshot and the value of a record is a pure function of the record,
+    /// so a complete import cannot diverge; the check is the conservation
+    /// assertion itself, kept as a guard rather than an assumption.
+    MigrationConservationTotalMismatch,
+    /// `migration_import_page`: the page was already imported.
+    MigrationImportPageReplay,
+    /// `migration_import_page`: the page index is outside the export.
+    MigrationImportPageOutOfRange,
+    /// `migration_begin_import`: the source export is not finalized or the
+    /// source is not frozen.
+    MigrationSourceExportNotFinal,
+    /// `migration_export_page`: a supplied record does not match storage.
+    MigrationExportRecordMismatch,
+    /// `migration_export_page`: records are not in strictly increasing
+    /// record-key order (duplicate or out-of-order record).
+    MigrationExportPageOutOfOrder,
+    /// `migration_export_page` / `migration_import_page`: the page is empty
+    /// or exceeds the maximum record count.
+    MigrationPageTooLarge,
     // ------------------------------------------------ stream policy floors
     PolicyRateBelowFloor,
     PolicyRateAboveCeiling,
@@ -208,38 +242,13 @@ pub enum Branch {
     // ------------------------------------------------------------ governance
     // Issue #119: admin actions behind the two-key timelock. Named after the
     // rule that refuses the call, because the rule *is* the security property.
-    /// A governance entrypoint called before the signer set was bootstrapped.
-    GovernanceNotInitialized,
-    /// `governance_bootstrap` on a contract that already has a signer set.
+    /// `set_admin_contract` on a contract that already has an admin wired.
     GovernanceAlreadyInitialized,
-    /// The caller is not in the signer set.
-    NotGovernanceSigner,
-    /// A proposed signer set lists the same address twice — one key in two slots.
-    GovernanceDuplicateSigner,
-    /// A proposed signer set is empty.
-    GovernanceSignerSetEmpty,
-    /// A proposed signer set exceeds MAX_SIGNERS.
-    GovernanceTooManySigners,
-    /// A proposed signer set cannot supply two distinct signatures.
-    GovernanceSignersNotDistinct,
-    /// No proposal is stored under the supplied id.
-    GovernanceProposalNotFound,
-    /// `governance_execute`: the veto window is still open.
-    GovernanceVetoWindowOpen,
-    /// `governance_veto`: the veto window has closed.
-    GovernanceVetoWindowClosed,
-    /// A configured veto window below MIN_VETO_WINDOW_SECONDS.
-    GovernanceVetoWindowTooShort,
-    /// The proposal was vetoed and is dead.
-    GovernanceAlreadyVetoed,
-    /// The proposal has already been executed.
-    GovernanceAlreadyExecuted,
-    /// `governance_sign`: this address already signed the proposal.
-    GovernanceDuplicateSignature,
-    /// `governance_execute`: not enough distinct, still-current signatures.
-    GovernanceSignaturesInsufficient,
-    /// A migrated admin entry point called directly after bootstrap.
+    /// A migrated admin entry point called directly after the admin contract
+    /// was wired.
     GovernanceTimelockRequired,
+    /// `admin_apply`: the caller is not the wired admin contract.
+    AdminApplyNotAdmin,
     // ---------------------------------------------- rate renegotiation
     /// `propose_rate_change`: the caller is neither the sender nor the
     /// recipient.
@@ -362,13 +371,66 @@ pub enum Branch {
     HookReentrancyBlocked,
     HookExecutionFailed,
     InvalidHookSelector,
+    // ------------------------------------------- dust economics (#78)
+    /// creation: the deposit is below `MIN_STREAM_DEPOSIT`.
+    CreateDepositBelowMinimum,
+    /// `schedule_stream`: the per-occurrence deposit is below
+    /// `MIN_STREAM_DEPOSIT`, so every stream it would create is dust.
+    ScheduleDepositBelowMinimum,
+    /// `withdraw`: the amount is below `MIN_CLAIM_AMOUNT` while the stream is
+    /// still accruing.
+    WithdrawBelowMinimum,
+    /// `withdraw_max`: the whole accrued balance is below `MIN_CLAIM_AMOUNT`
+    /// while the stream is still accruing.
+    WithdrawMaxBelowMinimum,
+    /// `sweep_stream`: the stream is still `Active`.
+    SweepStreamActive,
+    /// `sweep_stream`: the ledger clock is before `end_time + SWEEP_GRACE_SECONDS`.
+    SweepGraceNotElapsed,
+    /// `sweep_stream`: the stream is disputed, has a pending proposal, an
+    /// outstanding advance, an unmet release condition, a registered hook or a
+    /// held reentrancy lock.
+    SweepStreamEncumbered,
+    // ------------------------------------------- stream lineage (#197)
+    /// `split_stream` / `merge_streams`: an input is paused, disputed,
+    /// hook-bound, release-gated, carries an outstanding advance, or has a
+    /// pending rate, ownership or sender-transfer proposal.
+    LineageStreamEncumbered,
+    /// `split_stream`: `first_remaining` is not strictly between zero and the
+    /// unaccrued remainder.
+    SplitAllocationOutOfRange,
+    /// `split_stream`: a child would end before the parent.
+    SplitEndBeforeParent,
+    /// `split_stream`: a child window would exceed `MAX_DURATION_SECONDS`.
+    SplitDurationTooLong,
+    /// `split_stream` / `merge_streams`: the (earlier) window has elapsed, so
+    /// nothing is left to re-allocate.
+    LineageWindowElapsed,
+    /// `merge_streams`: both ids name the same stream.
+    MergeSameStream,
+    /// `merge_streams`: the streams differ in sender, recipient, token, status,
+    /// cancelability, clock or refund target.
+    MergeIncompatible,
+    /// `lineage::check_conservation`: the outputs do not carry exactly the
+    /// inputs' withdrawn, claimable and refundable value.
+    LineageConservationViolated,
+    // ------------------------------------------------- atomic stream + NFT
+    /// `create_stream_with_nft`: the linked NFT mint invocation failed
+    /// (callee error, panic or trap); the transaction rolls back in full.
+    CreateWithNftMintFailed,
+    /// `create_stream_with_nft`: the NFT contract is bound to a stream id
+    /// other than the one just created.
+    CreateWithNftLinkMismatch,
+    /// `create_stream_with_nft`: re-entered while an atomic mint linkage
+    /// was already in flight.
+    CreateWithNftReentrancyBlocked,
 }
 
 impl Branch {
     /// Every branch, in declaration order. The matrix test walks this list and
     /// the coverage test requires each [`StreamError`] variant to be produced by
     /// one of these (or retired).
-    pub const ALL: [Branch; 159] = [
+    pub const ALL: [Branch; 174] = [
         Branch::CreateDepositNonPositive,
         Branch::CreateStartTimeInPast,
         Branch::CreateInvalidTimeRange,
@@ -423,10 +485,6 @@ impl Branch {
         Branch::SenderRefundFailed,
         Branch::TreasuryPayoutFailed,
         Branch::PolicyAssetNotAllowed,
-        Branch::PolicyTimelockNotElapsed,
-        Branch::PolicyNoQueuedChange,
-        Branch::PolicyNotInitialized,
-        Branch::PolicyNoPendingHandoff,
         Branch::CreateBatchEmpty,
         Branch::CreateBatchTooLarge,
         Branch::ContractFrozen,
@@ -436,6 +494,20 @@ impl Branch {
         Branch::TimelockNotExpired,
         Branch::UpgradeDelayTooShort,
         Branch::AlreadyMigrated,
+        Branch::MigrationBeginSessionActive,
+        Branch::MigrationNoSession,
+        Branch::MigrationImportProofInvalid,
+        Branch::MigrationImportRootMismatch,
+        Branch::MigrationImportRootConsumed,
+        Branch::MigrationImportTargetNotFresh,
+        Branch::MigrationFinalizeImportIncomplete,
+        Branch::MigrationConservationTotalMismatch,
+        Branch::MigrationImportPageReplay,
+        Branch::MigrationImportPageOutOfRange,
+        Branch::MigrationSourceExportNotFinal,
+        Branch::MigrationExportRecordMismatch,
+        Branch::MigrationExportPageOutOfOrder,
+        Branch::MigrationPageTooLarge,
         Branch::PolicyRateBelowFloor,
         Branch::PolicyRateAboveCeiling,
         Branch::PolicyDurationBelowFloor,
@@ -452,22 +524,9 @@ impl Branch {
         Branch::OwnershipProposalExpired,
         Branch::NoPendingOwnership,
         Branch::CancelProposalNotProposer,
-        Branch::GovernanceNotInitialized,
         Branch::GovernanceAlreadyInitialized,
-        Branch::NotGovernanceSigner,
-        Branch::GovernanceDuplicateSigner,
-        Branch::GovernanceSignerSetEmpty,
-        Branch::GovernanceTooManySigners,
-        Branch::GovernanceSignersNotDistinct,
-        Branch::GovernanceProposalNotFound,
-        Branch::GovernanceVetoWindowOpen,
-        Branch::GovernanceVetoWindowClosed,
-        Branch::GovernanceVetoWindowTooShort,
-        Branch::GovernanceAlreadyVetoed,
-        Branch::GovernanceAlreadyExecuted,
-        Branch::GovernanceDuplicateSignature,
-        Branch::GovernanceSignaturesInsufficient,
         Branch::GovernanceTimelockRequired,
+        Branch::AdminApplyNotAdmin,
         Branch::RateProposeNotAuthorized,
         Branch::RateProposalAmountNonPositive,
         Branch::RateProposalWindowElapsed,
@@ -528,6 +587,24 @@ impl Branch {
         Branch::HookReentrancyBlocked,
         Branch::HookExecutionFailed,
         Branch::InvalidHookSelector,
+        Branch::CreateDepositBelowMinimum,
+        Branch::ScheduleDepositBelowMinimum,
+        Branch::WithdrawBelowMinimum,
+        Branch::WithdrawMaxBelowMinimum,
+        Branch::SweepStreamActive,
+        Branch::SweepGraceNotElapsed,
+        Branch::SweepStreamEncumbered,
+        Branch::LineageStreamEncumbered,
+        Branch::SplitAllocationOutOfRange,
+        Branch::SplitEndBeforeParent,
+        Branch::SplitDurationTooLong,
+        Branch::LineageWindowElapsed,
+        Branch::MergeSameStream,
+        Branch::MergeIncompatible,
+        Branch::LineageConservationViolated,
+        Branch::CreateWithNftMintFailed,
+        Branch::CreateWithNftLinkMismatch,
+        Branch::CreateWithNftReentrancyBlocked,
     ];
 
     /// The entrypoint(s) through which this branch can fire. Shared helpers
@@ -543,14 +620,12 @@ impl Branch {
             Branch::WithdrawAmountNonPositive | Branch::WithdrawAmountExceedsAvailable => {
                 &["withdraw"]
             }
-            Branch::WithdrawMaxNothingToWithdraw => {
-                &["withdraw_max", "withdraw_many", "withdraw_all"]
-            }
+            Branch::WithdrawMaxNothingToWithdraw => &["withdraw_max", "withdraw_many"],
             Branch::WithdrawManyEmpty
             | Branch::WithdrawManyTooLarge
             | Branch::WithdrawManyDuplicateIds => &["withdraw_many"],
-            Branch::WithdrawManyNotStreamRecipient => &["withdraw_many", "withdraw_all"],
-            Branch::WithdrawManyTotalOverflow => &["withdraw_many", "withdraw_all"],
+            Branch::WithdrawManyNotStreamRecipient => &["withdraw_many"],
+            Branch::WithdrawManyTotalOverflow => &["withdraw_many"],
             Branch::CancelStreamNotCancellable | Branch::CancelStreamNotAuthorized => {
                 &["cancel_stream"]
             }
@@ -567,7 +642,6 @@ impl Branch {
                 "withdraw",
                 "withdraw_max",
                 "withdraw_many",
-                "withdraw_all",
                 "cancel_stream",
                 "top_up",
                 "raise_dispute",
@@ -588,12 +662,14 @@ impl Branch {
                 "sender_history",
                 "pause_stream",
                 "resume_stream",
+                "sweep_stream",
+                "split_stream",
+                "merge_streams",
             ],
             Branch::StreamNotActive => &[
                 "withdraw",
                 "withdraw_max",
                 "withdraw_many",
-                "withdraw_all",
                 "cancel_stream",
                 "top_up",
                 "raise_dispute",
@@ -607,26 +683,29 @@ impl Branch {
                 "set_refund_target",
                 "pause_stream",
                 "resume_stream",
+                "split_stream",
+                "merge_streams",
             ],
-            Branch::CapacityOverflow => &["create_stream", "top_up", "accept_rate_change"],
+            Branch::CapacityOverflow => &[
+                "create_stream",
+                "top_up",
+                "accept_rate_change",
+                "split_stream",
+                "merge_streams",
+            ],
             Branch::RateProductOverflow => &[
                 "streamed_at",
                 "available",
                 "withdraw",
                 "withdraw_max",
                 "withdraw_many",
-                "withdraw_all",
                 "cancel_stream",
                 "sponsored_withdraw",
                 "accept_rate_change",
             ],
-            Branch::AvailableBalanceOverflow => &[
-                "available",
-                "withdraw",
-                "withdraw_max",
-                "withdraw_many",
-                "withdraw_all",
-            ],
+            Branch::AvailableBalanceOverflow => {
+                &["available", "withdraw", "withdraw_max", "withdraw_many"]
+            }
             Branch::CancelSplitOverflow => &["cancel_stream"],
             Branch::SetFeeRateTooHigh => &["set_fee_bps"],
             Branch::GovernorNotAllowed => &[
@@ -651,7 +730,6 @@ impl Branch {
                 "withdraw",
                 "withdraw_max",
                 "withdraw_many",
-                "withdraw_all",
                 "sponsored_withdraw",
             ],
             // ----------------------------------------------------- sponsor module
@@ -670,10 +748,14 @@ impl Branch {
                 "execute_scheduled",
                 "cancel_scheduled",
                 "reclaim_expired",
+                "admin_consume_legacy_intent",
             ],
-            Branch::IntentNotPending => {
-                &["execute_scheduled", "cancel_scheduled", "reclaim_expired"]
-            }
+            Branch::IntentNotPending => &[
+                "execute_scheduled",
+                "cancel_scheduled",
+                "reclaim_expired",
+                "admin_consume_legacy_intent",
+            ],
             Branch::IntentNotYetExecutable
             | Branch::IntentExpired
             | Branch::IntentParamsMismatch => &["execute_scheduled"],
@@ -682,35 +764,18 @@ impl Branch {
             Branch::IntentNotExpired => &["reclaim_expired"],
             Branch::CreateDepositTransferFailed => &["create_stream", "create_streams"],
             Branch::TopUpTransferFailed => &["top_up"],
-            Branch::RecipientPayoutFailed => &[
-                "withdraw",
-                "withdraw_max",
-                "withdraw_many",
-                "withdraw_all",
-                "cancel_stream",
-            ],
+            Branch::RecipientPayoutFailed => {
+                &["withdraw", "withdraw_max", "withdraw_many", "cancel_stream"]
+            }
             Branch::SenderRefundFailed => &["cancel_stream"],
             Branch::TreasuryPayoutFailed => &["withdraw_treasury"],
             Branch::PolicyAssetNotAllowed => &["create_stream", "create_streams"],
-            Branch::PolicyTimelockNotElapsed | Branch::PolicyNoQueuedChange => {
-                &["policy_execute_asset"]
-            }
-            Branch::PolicyNotInitialized => &[
-                "policy_execute_asset",
-                "policy_propose_asset",
-                "policy_propose_handoff",
-                "policy_accept_handoff",
-                "policy_cancel_handoff",
-                "policy_set_timelock_delay",
-            ],
-            Branch::PolicyNoPendingHandoff => &["policy_accept_handoff", "policy_cancel_handoff"],
             Branch::ContractFrozen => &[
                 "create_stream",
                 "create_streams",
                 "withdraw",
                 "withdraw_max",
                 "withdraw_many",
-                "withdraw_all",
                 "cancel_stream",
                 "top_up",
                 "propose_ownership_transfer",
@@ -725,8 +790,31 @@ impl Branch {
                 "set_refund_target",
                 "create_stream_with_refund",
                 "migrate_stream_version",
+                "sweep_stream",
             ],
             Branch::MigrationNotFrozen | Branch::AlreadyMigrated => &["migrate_storage"],
+            Branch::MigrationBeginSessionActive => {
+                &["migration_begin_export", "migration_begin_import"]
+            }
+            Branch::MigrationNoSession => &[
+                "migration_export_page",
+                "migration_finalize_export",
+                "migration_begin_import",
+                "migration_import_page",
+                "migration_finalize_import",
+            ],
+            Branch::MigrationImportProofInvalid => &["migration_import_page"],
+            Branch::MigrationImportRootMismatch => &["migration_import_page"],
+            Branch::MigrationImportRootConsumed => &["migration_begin_import"],
+            Branch::MigrationImportTargetNotFresh => &["migration_begin_import"],
+            Branch::MigrationFinalizeImportIncomplete => &["migration_finalize_import"],
+            Branch::MigrationConservationTotalMismatch => &["migration_finalize_import"],
+            Branch::MigrationImportPageReplay => &["migration_import_page"],
+            Branch::MigrationImportPageOutOfRange => &["migration_import_page"],
+            Branch::MigrationSourceExportNotFinal => &["migration_begin_import"],
+            Branch::MigrationExportRecordMismatch => &["migration_export_page"],
+            Branch::MigrationExportPageOutOfOrder => &["migration_export_page"],
+            Branch::MigrationPageTooLarge => &["migration_export_page", "migration_import_page"],
             Branch::ExecuteUpgradeNoPending | Branch::TimelockNotExpired => &["execute_upgrade"],
             Branch::CancelUpgradeNoPending => &["cancel_upgrade"],
             Branch::UpgradeDelayTooShort => &["propose_upgrade"],
@@ -752,49 +840,14 @@ impl Branch {
             }
             Branch::CancelProposalNotProposer => &["cancel_ownership_transfer"],
             // ------------------------------------------------------------ governance
-            Branch::GovernanceNotInitialized => &[
-                "governance_propose",
-                "governance_sign",
-                "governance_veto",
-                "governance_execute",
-            ],
-            Branch::GovernanceAlreadyInitialized => &["governance_bootstrap"],
-            Branch::NotGovernanceSigner => {
-                &["governance_propose", "governance_sign", "governance_veto"]
-            }
-            Branch::GovernanceDuplicateSigner
-            | Branch::GovernanceSignerSetEmpty
-            | Branch::GovernanceTooManySigners
-            | Branch::GovernanceSignersNotDistinct => &[
-                "governance_bootstrap",
-                "governance_propose",
-                "governance_execute",
-            ],
-            Branch::GovernanceVetoWindowTooShort => &["governance_bootstrap", "governance_propose"],
-            Branch::GovernanceProposalNotFound => {
-                &["governance_sign", "governance_veto", "governance_execute"]
-            }
-            Branch::GovernanceVetoWindowOpen | Branch::GovernanceSignaturesInsufficient => {
-                &["governance_execute"]
-            }
-            Branch::GovernanceVetoWindowClosed => &["governance_veto"],
-            Branch::GovernanceAlreadyVetoed => {
-                &["governance_sign", "governance_veto", "governance_execute"]
-            }
-            Branch::GovernanceAlreadyExecuted => {
-                &["governance_sign", "governance_veto", "governance_execute"]
-            }
-            Branch::GovernanceDuplicateSignature => &["governance_sign"],
+            Branch::GovernanceAlreadyInitialized => &["set_admin_contract"],
+            Branch::AdminApplyNotAdmin => &["admin_apply", "admin_consume_legacy_intent"],
             Branch::GovernanceTimelockRequired => &[
-                "set_fee_bps",
-                "nominate_governor",
-                "withdraw_treasury",
                 "set_stream_policy",
-                "set_frozen",
-                "propose_upgrade",
-                "execute_upgrade",
                 "migrate_storage",
                 "set_oracle_config",
+                "migration_begin_export",
+                "migration_begin_import",
             ],
             // ---------------------------------------------- rate renegotiation
             Branch::RateProposeNotAuthorized
@@ -834,7 +887,6 @@ impl Branch {
                 "withdraw",
                 "withdraw_max",
                 "withdraw_many",
-                "withdraw_all",
                 "cancel_stream",
                 "top_up",
                 "sponsored_withdraw",
@@ -876,8 +928,29 @@ impl Branch {
             | Branch::TemplateRateInvalid => &["approve_template"],
             // ------------------------------------------------------ integrator hooks
             Branch::HookAlreadyRegistered | Branch::InvalidHookSelector => &["register_hook"],
+            // ------------------------------------------- dust economics (#78)
+            Branch::CreateDepositBelowMinimum => {
+                &["create_stream", "create_streams", "create_streams_batch"]
+            }
+            Branch::ScheduleDepositBelowMinimum => &["schedule_stream"],
+            Branch::WithdrawBelowMinimum => &["withdraw"],
+            Branch::WithdrawMaxBelowMinimum => &["withdraw_max"],
+            Branch::SweepStreamActive
+            | Branch::SweepGraceNotElapsed
+            | Branch::SweepStreamEncumbered => &["sweep_stream"],
             Branch::HookNotFound => &["unregister_hook"],
             Branch::HookReentrancyBlocked | Branch::HookExecutionFailed => &["dispatch_hook"],
+            // ------------------------------------------- stream lineage (#197)
+            Branch::LineageStreamEncumbered
+            | Branch::LineageWindowElapsed
+            | Branch::LineageConservationViolated => &["split_stream", "merge_streams"],
+            Branch::SplitAllocationOutOfRange
+            | Branch::SplitEndBeforeParent
+            | Branch::SplitDurationTooLong => &["split_stream"],
+            Branch::MergeSameStream | Branch::MergeIncompatible => &["merge_streams"],
+            Branch::CreateWithNftMintFailed
+            | Branch::CreateWithNftLinkMismatch
+            | Branch::CreateWithNftReentrancyBlocked => &["create_stream_with_nft"],
         }
     }
 
@@ -941,10 +1014,6 @@ impl Branch {
             Branch::SenderRefundFailed => StreamError::SenderRefundFailed,
             Branch::TreasuryPayoutFailed => StreamError::TreasuryPayoutFailed,
             Branch::PolicyAssetNotAllowed => StreamError::PolicyAssetNotAllowed,
-            Branch::PolicyTimelockNotElapsed => StreamError::PolicyTimelockNotElapsed,
-            Branch::PolicyNoQueuedChange => StreamError::PolicyNoQueuedChange,
-            Branch::PolicyNotInitialized => StreamError::PolicyNotInitialized,
-            Branch::PolicyNoPendingHandoff => StreamError::PolicyNoPendingHandoff,
             Branch::CreateBatchEmpty => StreamError::BatchEmpty,
             Branch::CreateBatchTooLarge => StreamError::BatchTooLarge,
             Branch::ContractFrozen => StreamError::ContractFrozen,
@@ -955,6 +1024,22 @@ impl Branch {
             Branch::TimelockNotExpired => StreamError::TimelockNotExpired,
             Branch::UpgradeDelayTooShort => StreamError::UpgradeDelayTooShort,
             Branch::AlreadyMigrated => StreamError::AlreadyMigrated,
+            Branch::MigrationBeginSessionActive => StreamError::MigrationSessionActive,
+            Branch::MigrationNoSession => StreamError::MigrationSessionNotFound,
+            Branch::MigrationImportProofInvalid => StreamError::MigrationProofInvalid,
+            Branch::MigrationImportRootMismatch => StreamError::MigrationRootMismatch,
+            Branch::MigrationImportRootConsumed => StreamError::MigrationRootConsumed,
+            Branch::MigrationImportTargetNotFresh => StreamError::MigrationTargetNotFresh,
+            Branch::MigrationFinalizeImportIncomplete => StreamError::MigrationImportIncomplete,
+            Branch::MigrationConservationTotalMismatch => {
+                StreamError::MigrationConservationMismatch
+            }
+            Branch::MigrationImportPageReplay => StreamError::MigrationPageAlreadyImported,
+            Branch::MigrationImportPageOutOfRange => StreamError::MigrationPageOutOfRange,
+            Branch::MigrationSourceExportNotFinal => StreamError::MigrationSourceNotFinalized,
+            Branch::MigrationExportRecordMismatch => StreamError::MigrationRecordMismatch,
+            Branch::MigrationExportPageOutOfOrder => StreamError::MigrationExportOrderViolation,
+            Branch::MigrationPageTooLarge => StreamError::MigrationPageTooLarge,
             Branch::PolicyRateBelowFloor => StreamError::PolicyRateBelowFloor,
             Branch::PolicyRateAboveCeiling => StreamError::PolicyRateAboveCeiling,
             Branch::PolicyDurationBelowFloor => StreamError::PolicyDurationBelowFloor,
@@ -994,24 +1079,9 @@ impl Branch {
             Branch::PauseAlreadyPaused | Branch::ResumeNotPaused => {
                 StreamError::InvalidPauseTransition
             }
-            Branch::GovernanceNotInitialized => StreamError::GovernanceNotInitialized,
             Branch::GovernanceAlreadyInitialized => StreamError::GovernanceAlreadyInitialized,
-            Branch::NotGovernanceSigner => StreamError::NotGovernanceSigner,
-            Branch::GovernanceDuplicateSigner => StreamError::GovernanceDuplicateSigner,
-            Branch::GovernanceSignerSetEmpty => StreamError::GovernanceSignerSetEmpty,
-            Branch::GovernanceTooManySigners => StreamError::GovernanceTooManySigners,
-            Branch::GovernanceSignersNotDistinct => StreamError::GovernanceSignersNotDistinct,
-            Branch::GovernanceProposalNotFound => StreamError::GovernanceProposalNotFound,
-            Branch::GovernanceVetoWindowOpen => StreamError::GovernanceVetoWindowOpen,
-            Branch::GovernanceVetoWindowClosed => StreamError::GovernanceVetoWindowClosed,
-            Branch::GovernanceVetoWindowTooShort => StreamError::GovernanceVetoWindowTooShort,
-            Branch::GovernanceAlreadyVetoed => StreamError::GovernanceAlreadyVetoed,
-            Branch::GovernanceAlreadyExecuted => StreamError::GovernanceAlreadyExecuted,
-            Branch::GovernanceDuplicateSignature => StreamError::GovernanceDuplicateSignature,
-            Branch::GovernanceSignaturesInsufficient => {
-                StreamError::GovernanceSignaturesInsufficient
-            }
             Branch::GovernanceTimelockRequired => StreamError::GovernanceTimelockRequired,
+            Branch::AdminApplyNotAdmin => StreamError::NotAuthorized,
             Branch::SchemaVersionUnsupported => StreamError::SchemaVersionUnsupported,
             Branch::SenderTransferNotFound => StreamError::SenderTransferNotFound,
             Branch::SenderTransferExpired => StreamError::SenderTransferExpired,
@@ -1056,6 +1126,28 @@ impl Branch {
             Branch::HookReentrancyBlocked => StreamError::HookReentrancyBlocked,
             Branch::HookExecutionFailed => StreamError::HookExecutionFailed,
             Branch::InvalidHookSelector => StreamError::InvalidHookSelector,
+            // ------------------------------------------- dust economics (#78)
+            Branch::CreateDepositBelowMinimum | Branch::ScheduleDepositBelowMinimum => {
+                StreamError::DepositBelowMinimum
+            }
+            Branch::WithdrawBelowMinimum | Branch::WithdrawMaxBelowMinimum => {
+                StreamError::ClaimBelowMinimum
+            }
+            Branch::SweepStreamActive
+            | Branch::SweepGraceNotElapsed
+            | Branch::SweepStreamEncumbered => StreamError::StreamNotSweepable,
+            // ------------------------------------------- stream lineage (#197)
+            Branch::LineageStreamEncumbered => StreamError::StreamEncumbered,
+            Branch::SplitAllocationOutOfRange => StreamError::InvalidSplitAllocation,
+            Branch::SplitEndBeforeParent => StreamError::InvalidLineageEndTime,
+            Branch::SplitDurationTooLong => StreamError::DurationTooLong,
+            Branch::LineageWindowElapsed => StreamError::LineageWindowElapsed,
+            Branch::MergeSameStream => StreamError::MergeSameStream,
+            Branch::MergeIncompatible => StreamError::MergeIncompatibleStreams,
+            Branch::LineageConservationViolated => StreamError::MathOverflow,
+            Branch::CreateWithNftMintFailed => StreamError::NftMintFailed,
+            Branch::CreateWithNftLinkMismatch => StreamError::NftLinkMismatch,
+            Branch::CreateWithNftReentrancyBlocked => StreamError::AtomicMintReentrancyBlocked,
         }
     }
 
@@ -1160,12 +1252,6 @@ impl Branch {
             Branch::PolicyAssetNotAllowed => {
                 "the asset is not permitted by the policy module allowlist"
             }
-            Branch::PolicyTimelockNotElapsed => {
-                "the timelock delay has not elapsed for this queued policy change"
-            }
-            Branch::PolicyNoQueuedChange => "no policy change is queued for the specified asset",
-            Branch::PolicyNotInitialized => "the policy module has not been initialized",
-            Branch::PolicyNoPendingHandoff => "no admin handoff proposal is pending",
             Branch::CreateBatchEmpty => "entries is empty",
             Branch::CreateBatchTooLarge => "entries length exceeds MAX_BATCH",
             Branch::ContractFrozen => "the contract is frozen for maintenance or upgrade",
@@ -1178,6 +1264,46 @@ impl Branch {
             }
             Branch::AlreadyMigrated => {
                 "storage has already been migrated to the target schema version"
+            }
+            Branch::MigrationBeginSessionActive => {
+                "a migration session is already active or finalized on this instance"
+            }
+            Branch::MigrationNoSession => "no migration session exists on this instance",
+            Branch::MigrationImportProofInvalid => {
+                "a record's Merkle proof does not verify against its page root"
+            }
+            Branch::MigrationImportRootMismatch => {
+                "the page root does not bind to the committed migration root or disagrees with the source instance"
+            }
+            Branch::MigrationImportRootConsumed => {
+                "this migration root has already been consumed by an import into this instance"
+            }
+            Branch::MigrationImportTargetNotFresh => {
+                "the migration import target already holds streams or intents"
+            }
+            Branch::MigrationFinalizeImportIncomplete => {
+                "migration import cannot finalize: pages or records are still missing"
+            }
+            Branch::MigrationConservationTotalMismatch => {
+                "imported total value does not equal the exported total value"
+            }
+            Branch::MigrationImportPageReplay => {
+                "this migration page has already been imported"
+            }
+            Branch::MigrationImportPageOutOfRange => {
+                "migration page index is outside the exported page range"
+            }
+            Branch::MigrationSourceExportNotFinal => {
+                "the source instance's export is not finalized or the source is not frozen"
+            }
+            Branch::MigrationExportRecordMismatch => {
+                "an export record does not match the record stored on this instance"
+            }
+            Branch::MigrationExportPageOutOfOrder => {
+                "export page records are not in strictly increasing record-key order"
+            }
+            Branch::MigrationPageTooLarge => {
+                "a migration page is empty or exceeds the maximum record count"
             }
             Branch::PolicyRateBelowFloor => "stream rate is below the governance policy floor",
             Branch::PolicyRateAboveCeiling => "stream rate exceeds the governance policy ceiling",
@@ -1266,42 +1392,13 @@ impl Branch {
             Branch::PauseAlreadyPaused => "the stream is already paused",
             Branch::ResumeNotPaused => "the stream is not paused",
             // ------------------------------------------------------------ governance
-            Branch::GovernanceNotInitialized => {
-                "the governance signer set has not been bootstrapped"
-            }
             Branch::GovernanceAlreadyInitialized => {
-                "governance_bootstrap was called but a signer set already exists"
-            }
-            Branch::NotGovernanceSigner => "the caller is not a member of the signer set",
-            Branch::GovernanceDuplicateSigner => {
-                "the signer set lists the same address twice (one key in two slots)"
-            }
-            Branch::GovernanceSignerSetEmpty => "the signer set is empty",
-            Branch::GovernanceTooManySigners => "the signer set exceeds MAX_SIGNERS",
-            Branch::GovernanceSignersNotDistinct => {
-                "the signer set holds fewer than two distinct keys"
-            }
-            Branch::GovernanceProposalNotFound => "no proposal is stored under the id",
-            Branch::GovernanceVetoWindowOpen => {
-                "execution was attempted before the veto window closed"
-            }
-            Branch::GovernanceVetoWindowClosed => {
-                "a veto was attempted after the veto window closed"
-            }
-            Branch::GovernanceVetoWindowTooShort => {
-                "the veto window is shorter than MIN_VETO_WINDOW_SECONDS"
-            }
-            Branch::GovernanceAlreadyVetoed => "the proposal was vetoed and is dead",
-            Branch::GovernanceAlreadyExecuted => "the proposal has already been executed",
-            Branch::GovernanceDuplicateSignature => {
-                "this address already signed the proposal; execution needs two distinct keys"
-            }
-            Branch::GovernanceSignaturesInsufficient => {
-                "fewer than the required distinct, still-current signatures are recorded"
+                "set_admin_contract was called but an admin contract is already wired"
             }
             Branch::GovernanceTimelockRequired => {
-                "the action requires an executed governance proposal now that governance is bootstrapped"
+                "the action requires an executed governance proposal now that the admin contract is wired"
             }
+            Branch::AdminApplyNotAdmin => "the caller is not the wired admin contract",
             Branch::SchemaVersionUnsupported => {
                 "the stored record carries a layout version this build does not understand"
             }
@@ -1394,6 +1491,57 @@ impl Branch {
                 "callback contract invocation failed or reverted under Revert failure policy"
             }
             Branch::InvalidHookSelector => "callback selector is invalid",
+            // ------------------------------------------- dust economics (#78)
+            Branch::CreateDepositBelowMinimum => {
+                "deposit_amount is below MIN_STREAM_DEPOSIT (the dust floor)"
+            }
+            Branch::ScheduleDepositBelowMinimum => {
+                "the per-occurrence deposit_amount is below MIN_STREAM_DEPOSIT (the dust floor)"
+            }
+            Branch::WithdrawBelowMinimum => {
+                "amount is below MIN_CLAIM_AMOUNT while the stream is still accruing"
+            }
+            Branch::WithdrawMaxBelowMinimum => {
+                "the accrued balance is below MIN_CLAIM_AMOUNT while the stream is still accruing"
+            }
+            Branch::SweepStreamActive => "the stream is still Active",
+            Branch::SweepGraceNotElapsed => {
+                "the ledger time is before end_time + SWEEP_GRACE_SECONDS"
+            }
+            Branch::SweepStreamEncumbered => {
+                "the stream is disputed, has a pending proposal, an outstanding advance, an unmet condition, a hook or a held lock"
+            }
+            // ------------------------------------------- stream lineage (#197)
+            Branch::LineageStreamEncumbered => {
+                "an input stream is paused, disputed, hook-bound, release-gated, has an outstanding advance or a pending proposal"
+            }
+            Branch::SplitAllocationOutOfRange => {
+                "first_remaining is not strictly between zero and the unaccrued remainder"
+            }
+            Branch::SplitEndBeforeParent => "a child end_time is before the parent end_time",
+            Branch::SplitDurationTooLong => {
+                "a child window exceeds MAX_DURATION_SECONDS (100 years)"
+            }
+            Branch::LineageWindowElapsed => {
+                "the (earlier) stream window has elapsed; nothing is left to re-allocate"
+            }
+            Branch::MergeSameStream => "both ids name the same stream",
+            Branch::MergeIncompatible => {
+                "the streams differ in sender, recipient, token, status, cancelability, clock or refund target"
+            }
+            Branch::LineageConservationViolated => {
+                "split/merge outputs do not carry exactly the inputs' withdrawn, claimable and refundable value"
+            }
+            Branch::CreateWithNftMintFailed => {
+                "the linked stream-NFT mint invocation failed; the atomic transaction rolls back"
+            }
+            Branch::CreateWithNftLinkMismatch => {
+                "the NFT contract is bound to a different stream id than the one just created"
+            }
+            Branch::CreateWithNftReentrancyBlocked => {
+                "atomic create+mint re-entered while a mint linkage was in flight"
+
+            }
         }
     }
 
@@ -1426,7 +1574,24 @@ impl Branch {
             | Branch::CancelSplitOverflow
             | Branch::RateSegmentSumOverflow
             | Branch::RateHeadroomUnderflow
-            | Branch::WithdrawManyTotalOverflow => Reachability::Defensive,
+            | Branch::WithdrawManyTotalOverflow
+            // `MigrationConservationTotalMismatch` is Reachable (the
+            // default below) even though an honest import cannot produce
+            // it: Merkle proofs bind every imported record to the exported
+            // snapshot and a record's value is a pure function of the
+            // record, so a page-complete, count-complete import carries
+            // exactly the exported total by construction. The finalize-time
+            // comparison is the conservation assertion itself, and the
+            // matrix probe reaches it the way reality would — through a
+            // stored session whose total no longer matches the imported
+            // pages (a corrupted write, or a record-value change between
+            // export and import).
+            // `lineage::check_conservation` re-derives, from the planned
+            // records, an identity the construction already guarantees: clipped
+            // segments accrue exactly the input history, and each tail carries
+            // exactly its share of `deposit - accrued`.
+            | Branch::LineageConservationViolated => Reachability::Defensive,
+
             _ => Reachability::Reachable,
         }
     }

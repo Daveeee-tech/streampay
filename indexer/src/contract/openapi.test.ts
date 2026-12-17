@@ -148,6 +148,7 @@ function request(
   pathname: string,
   method = "GET",
   payload?: unknown,
+  extraHeaders: Record<string, string> = {},
 ): Promise<{ status: number; headers: http.IncomingHttpHeaders; text: string; json: any }> {
   return new Promise((resolve, reject) => {
     const body = payload === undefined ? undefined : JSON.stringify(payload);
@@ -158,7 +159,7 @@ function request(
         port: url.port,
         path: url.pathname + url.search,
         method,
-        headers: body === undefined ? {} : { "content-type": "application/json", "content-length": Buffer.byteLength(body) },
+        headers: { ...extraHeaders, ...(body === undefined ? {} : { "content-type": "application/json", "content-length": Buffer.byteLength(body) }) },
       },
       (res) => {
         let text = "";
@@ -398,6 +399,7 @@ describe("indexer read-API routes conform to openapi.json", () => {
   let baseUrl: string;
   let stream: Stream;
   let webhookEndpointId: string;
+  let apiKeyPlaintext: string;
   let consumerId: string;
 
   const proofConfig: ProofConfig = {
@@ -522,6 +524,16 @@ describe("indexer read-API routes conform to openapi.json", () => {
       onFallback: () => {},
     });
 
+    // API-key management reads (#811) are documented; enforcement stays off
+    // in this harness so the historical read routes answer as before, while
+    // the management routes authenticate the seeded keys:admin key themselves.
+    const seededKey = store.apiKeys.createKey(
+      { tenantId: "acme", name: "contract", scopes: ["keys:admin"] },
+      "contract-test",
+      Date.now(),
+    );
+    apiKeyPlaintext = seededKey.plaintext;
+
     const app = createApp(
       store,
       undefined,
@@ -532,6 +544,12 @@ describe("indexer read-API routes conform to openapi.json", () => {
       proofConfig,
       undefined,
       { dispatcher: wasmDispatcher },
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      { enabled: false, adminToken: "contract-admin-token" },
+      { signer: Keypair.random(), networkPassphrase: Networks.TESTNET, contractIds: [contractId] },
     );
     server = http.createServer(app);
     await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
@@ -735,6 +753,40 @@ describe("indexer read-API routes conform to openapi.json", () => {
     exercised.add("getMetrics");
     assert.match(String(response.headers["content-type"]), /text\/plain/);
     assert.ok(response.text.length > 0);
+  });
+
+  it("GET /api/keys lists key metadata for a keys:admin key", async () => {
+    const response = await request(baseUrl, "/api/keys", "GET", undefined, { "x-api-key": apiKeyPlaintext });
+    assert.equal(response.status, 200);
+    assertResponse("listApiKeys", response.status, response.json);
+    assert.equal(response.json.tenant_id, "acme");
+    assert.equal(JSON.stringify(response.json).includes(apiKeyPlaintext), false);
+  });
+
+  it("GET /api/keys/usage returns hourly metering buckets", async () => {
+    const response = await request(baseUrl, "/api/keys/usage", "GET", undefined, { "x-api-key": apiKeyPlaintext });
+    assert.equal(response.status, 200);
+    assertResponse("getApiKeyUsage", response.status, response.json);
+  });
+
+  it("GET /api/keys/audit returns the lifecycle audit log", async () => {
+    const response = await request(baseUrl, "/api/keys/audit", "GET", undefined, { "x-api-key": apiKeyPlaintext });
+    assert.equal(response.status, 200);
+    assertResponse("getApiKeyAudit", response.status, response.json);
+    assert.ok(response.json.audit.some((entry: any) => entry.action === "key.created"));
+  });
+
+  it("GET /api/audit/export", async () => {
+    const response = await request(baseUrl, "/api/audit/export?fromLedger=100&toLedger=120");
+    assert.equal(response.status, 200);
+    assertResponse("getAuditExport", response.status, response.json);
+    assert.equal(response.json.records.length, 4);
+    assert.equal(response.json.manifest.counts.totalInRange, 4);
+    assert.equal(response.json.manifest.complete, true);
+
+    const invalid = await request(baseUrl, "/api/audit/export?fromLedger=120&toLedger=100");
+    assert.equal(invalid.status, 400);
+    assertResponse("getAuditExport", invalid.status, invalid.json);
   });
 
   it("exercises every documented operation", () => {

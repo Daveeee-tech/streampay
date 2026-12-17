@@ -1,649 +1,1089 @@
 {
-  "$schema_version": 1,
+  "$schema_version": 2,
   "error_codes": [
     {
-      "code": 1,
-      "name": "StreamNotFound",
-      "retired": false
-    },
-    {
-      "code": 2,
-      "name": "NotStreamSender",
-      "retired": true
-    },
-    {
-      "code": 3,
-      "name": "NotStreamRecipient",
-      "retired": true
-    },
-    {
-      "code": 4,
-      "name": "StreamNotCancellable",
-      "retired": false
-    },
-    {
-      "code": 5,
-      "name": "StreamNotActive",
-      "retired": false
-    },
-    {
-      "code": 6,
-      "name": "StartTimeInPast",
-      "retired": false
-    },
-    {
-      "code": 7,
-      "name": "InvalidTimeRange",
-      "retired": false
-    },
-    {
-      "code": 8,
-      "name": "DurationTooLong",
-      "retired": false
-    },
-    {
-      "code": 9,
-      "name": "ZeroAmount",
-      "retired": false
-    },
-    {
-      "code": 10,
-      "name": "AmountExceedsAvailable",
-      "retired": false
-    },
-    {
-      "code": 11,
-      "name": "MathOverflow",
-      "retired": false
-    },
-    {
-      "code": 12,
-      "name": "NotAuthorized",
-      "retired": false
-    },
-    {
-      "code": 13,
-      "name": "NothingToWithdraw",
-      "retired": false
-    },
-    {
-      "code": 14,
-      "name": "FeeRateTooHigh",
-      "retired": false
-    },
-    {
-      "code": 15,
-      "name": "NotGovernor",
-      "retired": false
-    },
-    {
-      "code": 16,
-      "name": "NoPendingGovernor",
-      "retired": false
-    },
-    {
-      "code": 17,
-      "name": "InsufficientTreasuryBalance",
-      "retired": false
-    },
-    {
-      "code": 18,
-      "name": "IntentNotFound",
-      "retired": false
-    },
-    {
-      "code": 19,
-      "name": "IntentNotPending",
-      "retired": false
-    },
-    {
-      "code": 20,
-      "name": "IntentNotYetExecutable",
-      "retired": false
-    },
-    {
-      "code": 21,
-      "name": "IntentExpired",
-      "retired": false
-    },
-    {
-      "code": 22,
-      "name": "IntentNotCancellable",
-      "retired": false
-    },
-    {
-      "code": 23,
-      "name": "InvalidScheduleParameters",
-      "retired": false
-    },
-    {
-      "code": 24,
-      "name": "IntentParamsMismatch",
-      "retired": false
-    },
-    {
-      "code": 25,
-      "name": "IntentNotExpired",
-      "retired": false
-    },
-    {
-      "code": 26,
-      "name": "DepositTransferFailed",
-      "retired": false
-    },
-    {
-      "code": 27,
-      "name": "TopUpTransferFailed",
-      "retired": false
-    },
-    {
-      "code": 28,
-      "name": "RecipientPayoutFailed",
-      "retired": false
-    },
-    {
-      "code": 29,
-      "name": "SenderRefundFailed",
-      "retired": false
-    },
-    {
-      "code": 30,
-      "name": "TreasuryPayoutFailed",
-      "retired": false
-    },
-    {
-      "code": 31,
-      "name": "PolicyAssetNotAllowed",
-      "retired": false
-    },
-    {
-      "code": 32,
-      "name": "PolicyTimelockNotElapsed",
-      "retired": false
-    },
-    {
-      "code": 33,
-      "name": "PolicyNoQueuedChange",
-      "retired": false
-    },
-    {
-      "code": 34,
-      "name": "PolicyNotInitialized",
-      "retired": false
-    },
-    {
-      "code": 35,
-      "name": "PolicyNoPendingHandoff",
-      "retired": false
-    },
-    {
-      "code": 36,
-      "name": "ContractFrozen",
-      "retired": false
-    },
-    {
-      "code": 37,
-      "name": "ContractNotFrozen",
-      "retired": false
-    },
-    {
-      "code": 38,
-      "name": "NoPendingUpgrade",
-      "retired": false
-    },
-    {
-      "code": 39,
-      "name": "TimelockNotExpired",
-      "retired": false
-    },
-    {
-      "code": 40,
-      "name": "UpgradeDelayTooShort",
-      "retired": false
-    },
-    {
-      "code": 41,
-      "name": "AlreadyMigrated",
-      "retired": false
-    },
-    {
-      "code": 42,
-      "name": "PolicyRateBelowFloor",
-      "retired": false
-    },
-    {
-      "code": 43,
-      "name": "PolicyRateAboveCeiling",
-      "retired": false
-    },
-    {
-      "code": 44,
-      "name": "PolicyDurationBelowFloor",
-      "retired": false
-    },
-    {
-      "code": 45,
-      "name": "PolicyDurationAboveCeiling",
-      "retired": false
-    },
-    {
-      "code": 46,
-      "name": "PolicyDepositBelowFloor",
-      "retired": false
-    },
-    {
-      "code": 47,
-      "name": "BatchEmpty",
-      "retired": false
-    },
-    {
-      "code": 48,
-      "name": "BatchTooLarge",
-      "retired": false
-    },
-    {
-      "code": 49,
-      "name": "SponsorNotFound",
-      "retired": false
-    },
-    {
-      "code": 50,
-      "name": "SponsorInactive",
-      "retired": false
-    },
-    {
-      "code": 51,
-      "name": "BeneficiaryNotEnrolled",
-      "retired": false
-    },
-    {
-      "code": 52,
-      "name": "ClaimExpired",
-      "retired": false
-    },
-    {
-      "code": 53,
-      "name": "ClaimNonceReplay",
-      "retired": false
-    },
-    {
-      "code": 54,
-      "name": "SponsorBudgetExceeded",
-      "retired": false
-    },
-    {
-      "code": 55,
-      "name": "BeneficiaryBudgetExceeded",
-      "retired": false
-    },
-    {
-      "code": 56,
-      "name": "InvalidOracleThreshold",
-      "retired": false
-    },
-    {
-      "code": 57,
-      "name": "OraclePublishersNotConfigured",
-      "retired": false
-    },
-    {
-      "code": 58,
-      "name": "OracleReportTooOld",
-      "retired": false
-    },
-    {
-      "code": 59,
-      "name": "NotOraclePublisher",
-      "retired": false
-    },
-    {
-      "code": 60,
-      "name": "NoPendingOwnership",
-      "retired": false
-    },
-    {
-      "code": 61,
-      "name": "OwnershipProposalExpired",
-      "retired": false
-    },
-    {
-      "code": 62,
-      "name": "InvalidTransferTarget",
-      "retired": false
-    },
-    {
-      "code": 63,
-      "name": "OwnershipProposalPending",
-      "retired": false
-    },
-    {
-      "code": 64,
-      "name": "GovernanceNotInitialized",
-      "retired": false
-    },
-    {
-      "code": 65,
-      "name": "GovernanceAlreadyInitialized",
-      "retired": false
-    },
-    {
-      "code": 66,
-      "name": "NotGovernanceSigner",
-      "retired": false
-    },
-    {
-      "code": 67,
-      "name": "GovernanceDuplicateSigner",
-      "retired": false
-    },
-    {
-      "code": 68,
-      "name": "GovernanceSignerSetEmpty",
-      "retired": false
-    },
-    {
-      "code": 69,
-      "name": "GovernanceTooManySigners",
-      "retired": false
-    },
-    {
-      "code": 70,
-      "name": "GovernanceSignersNotDistinct",
-      "retired": false
-    },
-    {
-      "code": 71,
-      "name": "GovernanceProposalNotFound",
-      "retired": false
-    },
-    {
-      "code": 72,
-      "name": "GovernanceVetoWindowOpen",
-      "retired": false
-    },
-    {
-      "code": 73,
-      "name": "GovernanceVetoWindowClosed",
-      "retired": false
-    },
-    {
-      "code": 74,
-      "name": "GovernanceVetoWindowTooShort",
-      "retired": false
-    },
-    {
-      "code": 75,
-      "name": "GovernanceAlreadyVetoed",
-      "retired": false
-    },
-    {
-      "code": 76,
-      "name": "GovernanceAlreadyExecuted",
-      "retired": false
-    },
-    {
-      "code": 77,
-      "name": "GovernanceDuplicateSignature",
-      "retired": false
-    },
-    {
-      "code": 78,
-      "name": "GovernanceSignaturesInsufficient",
-      "retired": false
-    },
-    {
-      "code": 79,
-      "name": "GovernanceTimelockRequired",
-      "retired": false
-    },
-    {
-      "code": 80,
-      "name": "DisputeActive",
-      "retired": false
-    },
-    {
-      "code": 81,
-      "name": "DisputeNotFound",
-      "retired": false
-    },
-    {
-      "code": 82,
-      "name": "DisputeNotExpired",
-      "retired": false
-    },
-    {
-      "code": 83,
-      "name": "NoPendingRateChange",
-      "retired": false
-    },
-    {
-      "code": 84,
-      "name": "RateProposalExpired",
-      "retired": false
-    },
-    {
-      "code": 85,
-      "name": "RateProposalPending",
-      "retired": false
-    },
-    {
-      "code": 86,
-      "name": "TooManyRateSegments",
-      "retired": false
-    },
-    {
-      "code": 87,
-      "name": "SchemaVersionUnsupported",
-      "retired": false
-    },
-    {
-      "code": 88,
-      "name": "SenderTransferNotFound",
-      "retired": false
-    },
-    {
-      "code": 89,
-      "name": "SenderTransferExpired",
-      "retired": false
-    },
-    {
-      "code": 90,
-      "name": "SenderTransferNotExpired",
-      "retired": false
-    },
-    {
-      "code": 91,
-      "name": "SenderTransferNonceMismatch",
-      "retired": false
-    },
-    {
-      "code": 92,
-      "name": "SenderTransferPending",
-      "retired": false
-    },
-    {
-      "code": 93,
-      "name": "SenderTransferNotConsenter",
-      "retired": false
-    },
-    {
-      "code": 94,
-      "name": "RefundTargetNotSender",
-      "retired": false
-    },
-    {
-      "code": 95,
-      "name": "RefundTargetUnchanged",
-      "retired": false
-    },
-    {
-      "code": 96,
-      "name": "WithdrawBatchEmpty",
-      "retired": false
-    },
-    {
-      "code": 97,
-      "name": "WithdrawBatchTooLarge",
-      "retired": false
-    },
-    {
-      "code": 98,
-      "name": "WithdrawDuplicateStreamIds",
-      "retired": false
-    },
-    {
-      "code": 99,
-      "name": "InvalidPauseTransition",
-      "retired": false
-    },
-    {
-      "code": 100,
-      "name": "AdvanceExceedsMaxLtv",
+      "code": 102,
+      "enum": "StreamError",
+      "name": "AdvanceAlreadyActive",
+      "owner": "shared",
       "retired": false
     },
     {
       "code": 101,
+      "enum": "StreamError",
       "name": "AdvanceAmountNonPositive",
+      "owner": "shared",
       "retired": false
     },
     {
-      "code": 102,
-      "name": "AdvanceAlreadyActive",
+      "code": 100,
+      "enum": "StreamError",
+      "name": "AdvanceExceedsMaxLtv",
+      "owner": "shared",
       "retired": false
     },
     {
       "code": 103,
+      "enum": "StreamError",
       "name": "AdvanceNotFound",
-      "retired": false
-    },
-    {
-      "code": 104,
-      "name": "AdvanceRepaymentNonPositive",
+      "owner": "shared",
       "retired": false
     },
     {
       "code": 105,
+      "enum": "StreamError",
       "name": "AdvanceRepaymentExceedsBalance",
+      "owner": "shared",
       "retired": false
     },
     {
-      "code": 106,
-      "name": "InvalidLtvBps",
-      "retired": false
-    },
-    {
-      "code": 107,
-      "name": "StreamNotEligibleForAdvance",
-      "retired": false
-    },
-    {
-      "code": 108,
-      "name": "ConditionNotMet",
-      "retired": false
-    },
-    {
-      "code": 109,
-      "name": "ConditionExpired",
-      "retired": false
-    },
-    {
-      "code": 110,
-      "name": "ConditionAlreadyRegistered",
-      "retired": false
-    },
-    {
-      "code": 111,
-      "name": "ConditionNotFound",
-      "retired": false
-    },
-    {
-      "code": 112,
-      "name": "ConditionAlreadySatisfied",
-      "retired": false
-    },
-    {
-      "code": 113,
-      "name": "InvalidConditionThreshold",
-      "retired": false
-    },
-    {
-      "code": 114,
-      "name": "NotConditionPublisher",
-      "retired": false
-    },
-    {
-      "code": 115,
-      "name": "ConditionAttestationStale",
-      "retired": false
-    },
-    {
-      "code": 116,
-      "name": "TemplateNotFound",
-      "retired": false
-    },
-    {
-      "code": 117,
-      "name": "TemplateAlreadyApproved",
-      "retired": false
-    },
-    {
-      "code": 118,
-      "name": "TemplateVersionMismatch",
-      "retired": false
-    },
-    {
-      "code": 119,
-      "name": "TemplateValidationFailed",
-      "retired": false
-    },
-    {
-      "code": 120,
-      "name": "TemplateRateInvalid",
-      "retired": false
-    },
-    {
-      "code": 121,
-      "name": "HookAlreadyRegistered",
-      "retired": false
-    },
-    {
-      "code": 122,
-      "name": "HookNotFound",
-      "retired": false
-    },
-    {
-      "code": 123,
-      "name": "HookReentrancyBlocked",
-      "retired": false
-    },
-    {
-      "code": 124,
-      "name": "HookExecutionFailed",
-      "retired": false
-    },
-    {
-      "code": 125,
-      "name": "InvalidHookSelector",
-      "retired": false
-    },
-    {
-      "code": 126,
-      "name": "AgentNotAuthorized",
+      "code": 104,
+      "enum": "StreamError",
+      "name": "AdvanceRepaymentNonPositive",
+      "owner": "shared",
       "retired": false
     },
     {
       "code": 127,
+      "enum": "StreamError",
       "name": "AgentExpired",
+      "owner": "shared",
+      "retired": true
+    },
+    {
+      "code": 126,
+      "enum": "StreamError",
+      "name": "AgentNotAuthorized",
+      "owner": "shared",
+      "retired": true
+    },
+    {
+      "code": 41,
+      "enum": "StreamError",
+      "name": "AlreadyMigrated",
+      "owner": "shared",
+      "retired": false
+    },
+    {
+      "code": 10,
+      "enum": "StreamError",
+      "name": "AmountExceedsAvailable",
+      "owner": "shared",
+      "retired": false
+    },
+    {
+      "code": 141,
+      "enum": "StreamError",
+      "name": "AtomicMintReentrancyBlocked",
+      "owner": "shared",
+      "retired": false
+    },
+    {
+      "code": 47,
+      "enum": "StreamError",
+      "name": "BatchEmpty",
+      "owner": "shared",
+      "retired": false
+    },
+    {
+      "code": 48,
+      "enum": "StreamError",
+      "name": "BatchTooLarge",
+      "owner": "shared",
+      "retired": false
+    },
+    {
+      "code": 55,
+      "enum": "StreamError",
+      "name": "BeneficiaryBudgetExceeded",
+      "owner": "shared",
+      "retired": false
+    },
+    {
+      "code": 51,
+      "enum": "StreamError",
+      "name": "BeneficiaryNotEnrolled",
+      "owner": "shared",
       "retired": false
     },
     {
       "code": 128,
+      "enum": "StreamError",
       "name": "CapExceededPeriod",
-      "retired": false
+      "owner": "shared",
+      "retired": true
     },
     {
       "code": 129,
+      "enum": "StreamError",
       "name": "CapExceededStream",
+      "owner": "shared",
+      "retired": true
+    },
+    {
+      "code": 131,
+      "enum": "StreamError",
+      "name": "ClaimBelowMinimum",
+      "owner": "shared",
+      "retired": false
+    },
+    {
+      "code": 52,
+      "enum": "StreamError",
+      "name": "ClaimExpired",
+      "owner": "shared",
+      "retired": false
+    },
+    {
+      "code": 53,
+      "enum": "StreamError",
+      "name": "ClaimNonceReplay",
+      "owner": "shared",
+      "retired": false
+    },
+    {
+      "code": 110,
+      "enum": "StreamError",
+      "name": "ConditionAlreadyRegistered",
+      "owner": "shared",
+      "retired": false
+    },
+    {
+      "code": 112,
+      "enum": "StreamError",
+      "name": "ConditionAlreadySatisfied",
+      "owner": "shared",
+      "retired": false
+    },
+    {
+      "code": 115,
+      "enum": "StreamError",
+      "name": "ConditionAttestationStale",
+      "owner": "shared",
+      "retired": false
+    },
+    {
+      "code": 109,
+      "enum": "StreamError",
+      "name": "ConditionExpired",
+      "owner": "shared",
+      "retired": false
+    },
+    {
+      "code": 111,
+      "enum": "StreamError",
+      "name": "ConditionNotFound",
+      "owner": "shared",
+      "retired": false
+    },
+    {
+      "code": 108,
+      "enum": "StreamError",
+      "name": "ConditionNotMet",
+      "owner": "shared",
+      "retired": false
+    },
+    {
+      "code": 36,
+      "enum": "StreamError",
+      "name": "ContractFrozen",
+      "owner": "shared",
+      "retired": false
+    },
+    {
+      "code": 37,
+      "enum": "StreamError",
+      "name": "ContractNotFrozen",
+      "owner": "shared",
+      "retired": false
+    },
+    {
+      "code": 130,
+      "enum": "StreamError",
+      "name": "DepositBelowMinimum",
+      "owner": "shared",
+      "retired": false
+    },
+    {
+      "code": 26,
+      "enum": "StreamError",
+      "name": "DepositTransferFailed",
+      "owner": "shared",
+      "retired": false
+    },
+    {
+      "code": 80,
+      "enum": "StreamError",
+      "name": "DisputeActive",
+      "owner": "shared",
+      "retired": false
+    },
+    {
+      "code": 82,
+      "enum": "StreamError",
+      "name": "DisputeNotExpired",
+      "owner": "shared",
+      "retired": false
+    },
+    {
+      "code": 81,
+      "enum": "StreamError",
+      "name": "DisputeNotFound",
+      "owner": "shared",
+      "retired": false
+    },
+    {
+      "code": 8,
+      "enum": "StreamError",
+      "name": "DurationTooLong",
+      "owner": "shared",
+      "retired": false
+    },
+    {
+      "code": 14,
+      "enum": "StreamError",
+      "name": "FeeRateTooHigh",
+      "owner": "shared",
+      "retired": false
+    },
+    {
+      "code": 76,
+      "enum": "StreamError",
+      "name": "GovernanceAlreadyExecuted",
+      "owner": "shared",
+      "retired": false
+    },
+    {
+      "code": 65,
+      "enum": "StreamError",
+      "name": "GovernanceAlreadyInitialized",
+      "owner": "shared",
+      "retired": false
+    },
+    {
+      "code": 75,
+      "enum": "StreamError",
+      "name": "GovernanceAlreadyVetoed",
+      "owner": "shared",
+      "retired": false
+    },
+    {
+      "code": 77,
+      "enum": "StreamError",
+      "name": "GovernanceDuplicateSignature",
+      "owner": "shared",
+      "retired": false
+    },
+    {
+      "code": 67,
+      "enum": "StreamError",
+      "name": "GovernanceDuplicateSigner",
+      "owner": "shared",
+      "retired": false
+    },
+    {
+      "code": 64,
+      "enum": "StreamError",
+      "name": "GovernanceNotInitialized",
+      "owner": "shared",
+      "retired": false
+    },
+    {
+      "code": 71,
+      "enum": "StreamError",
+      "name": "GovernanceProposalNotFound",
+      "owner": "shared",
+      "retired": false
+    },
+    {
+      "code": 78,
+      "enum": "StreamError",
+      "name": "GovernanceSignaturesInsufficient",
+      "owner": "shared",
+      "retired": false
+    },
+    {
+      "code": 68,
+      "enum": "StreamError",
+      "name": "GovernanceSignerSetEmpty",
+      "owner": "shared",
+      "retired": false
+    },
+    {
+      "code": 70,
+      "enum": "StreamError",
+      "name": "GovernanceSignersNotDistinct",
+      "owner": "shared",
+      "retired": false
+    },
+    {
+      "code": 79,
+      "enum": "StreamError",
+      "name": "GovernanceTimelockRequired",
+      "owner": "shared",
+      "retired": false
+    },
+    {
+      "code": 69,
+      "enum": "StreamError",
+      "name": "GovernanceTooManySigners",
+      "owner": "shared",
+      "retired": false
+    },
+    {
+      "code": 73,
+      "enum": "StreamError",
+      "name": "GovernanceVetoWindowClosed",
+      "owner": "shared",
+      "retired": false
+    },
+    {
+      "code": 72,
+      "enum": "StreamError",
+      "name": "GovernanceVetoWindowOpen",
+      "owner": "shared",
+      "retired": false
+    },
+    {
+      "code": 74,
+      "enum": "StreamError",
+      "name": "GovernanceVetoWindowTooShort",
+      "owner": "shared",
+      "retired": false
+    },
+    {
+      "code": 121,
+      "enum": "StreamError",
+      "name": "HookAlreadyRegistered",
+      "owner": "shared",
+      "retired": false
+    },
+    {
+      "code": 124,
+      "enum": "StreamError",
+      "name": "HookExecutionFailed",
+      "owner": "shared",
+      "retired": false
+    },
+    {
+      "code": 122,
+      "enum": "StreamError",
+      "name": "HookNotFound",
+      "owner": "shared",
+      "retired": false
+    },
+    {
+      "code": 123,
+      "enum": "StreamError",
+      "name": "HookReentrancyBlocked",
+      "owner": "shared",
+      "retired": false
+    },
+    {
+      "code": 17,
+      "enum": "StreamError",
+      "name": "InsufficientTreasuryBalance",
+      "owner": "shared",
+      "retired": false
+    },
+    {
+      "code": 21,
+      "enum": "StreamError",
+      "name": "IntentExpired",
+      "owner": "shared",
+      "retired": false
+    },
+    {
+      "code": 22,
+      "enum": "StreamError",
+      "name": "IntentNotCancellable",
+      "owner": "shared",
+      "retired": false
+    },
+    {
+      "code": 25,
+      "enum": "StreamError",
+      "name": "IntentNotExpired",
+      "owner": "shared",
+      "retired": false
+    },
+    {
+      "code": 18,
+      "enum": "StreamError",
+      "name": "IntentNotFound",
+      "owner": "shared",
+      "retired": false
+    },
+    {
+      "code": 19,
+      "enum": "StreamError",
+      "name": "IntentNotPending",
+      "owner": "shared",
+      "retired": false
+    },
+    {
+      "code": 20,
+      "enum": "StreamError",
+      "name": "IntentNotYetExecutable",
+      "owner": "shared",
+      "retired": false
+    },
+    {
+      "code": 24,
+      "enum": "StreamError",
+      "name": "IntentParamsMismatch",
+      "owner": "shared",
+      "retired": false
+    },
+    {
+      "code": 113,
+      "enum": "StreamError",
+      "name": "InvalidConditionThreshold",
+      "owner": "shared",
+      "retired": false
+    },
+    {
+      "code": 125,
+      "enum": "StreamError",
+      "name": "InvalidHookSelector",
+      "owner": "shared",
+      "retired": false
+    },
+    {
+      "code": 135,
+      "enum": "StreamError",
+      "name": "InvalidLineageEndTime",
+      "owner": "shared",
+      "retired": false
+    },
+    {
+      "code": 106,
+      "enum": "StreamError",
+      "name": "InvalidLtvBps",
+      "owner": "shared",
+      "retired": false
+    },
+    {
+      "code": 56,
+      "enum": "StreamError",
+      "name": "InvalidOracleThreshold",
+      "owner": "shared",
+      "retired": false
+    },
+    {
+      "code": 99,
+      "enum": "StreamError",
+      "name": "InvalidPauseTransition",
+      "owner": "shared",
+      "retired": false
+    },
+    {
+      "code": 23,
+      "enum": "StreamError",
+      "name": "InvalidScheduleParameters",
+      "owner": "shared",
+      "retired": false
+    },
+    {
+      "code": 134,
+      "enum": "StreamError",
+      "name": "InvalidSplitAllocation",
+      "owner": "shared",
+      "retired": false
+    },
+    {
+      "code": 7,
+      "enum": "StreamError",
+      "name": "InvalidTimeRange",
+      "owner": "shared",
+      "retired": false
+    },
+    {
+      "code": 62,
+      "enum": "StreamError",
+      "name": "InvalidTransferTarget",
+      "owner": "shared",
+      "retired": false
+    },
+    {
+      "code": 136,
+      "enum": "StreamError",
+      "name": "LineageWindowElapsed",
+      "owner": "shared",
+      "retired": false
+    },
+    {
+      "code": 11,
+      "enum": "StreamError",
+      "name": "MathOverflow",
+      "owner": "shared",
+      "retired": false
+    },
+    {
+      "code": 138,
+      "enum": "StreamError",
+      "name": "MergeIncompatibleStreams",
+      "owner": "shared",
+      "retired": false
+    },
+    {
+      "code": 137,
+      "enum": "StreamError",
+      "name": "MergeSameStream",
+      "owner": "shared",
+      "retired": false
+    },
+    {
+      "code": 149,
+      "enum": "StreamError",
+      "name": "MigrationConservationMismatch",
+      "owner": "shared",
+      "retired": false
+    },
+    {
+      "code": 154,
+      "enum": "StreamError",
+      "name": "MigrationExportOrderViolation",
+      "owner": "shared",
+      "retired": false
+    },
+    {
+      "code": 148,
+      "enum": "StreamError",
+      "name": "MigrationImportIncomplete",
+      "owner": "shared",
+      "retired": false
+    },
+    {
+      "code": 150,
+      "enum": "StreamError",
+      "name": "MigrationPageAlreadyImported",
+      "owner": "shared",
+      "retired": false
+    },
+    {
+      "code": 151,
+      "enum": "StreamError",
+      "name": "MigrationPageOutOfRange",
+      "owner": "shared",
+      "retired": false
+    },
+    {
+      "code": 155,
+      "enum": "StreamError",
+      "name": "MigrationPageTooLarge",
+      "owner": "shared",
+      "retired": false
+    },
+    {
+      "code": 144,
+      "enum": "StreamError",
+      "name": "MigrationProofInvalid",
+      "owner": "shared",
+      "retired": false
+    },
+    {
+      "code": 153,
+      "enum": "StreamError",
+      "name": "MigrationRecordMismatch",
+      "owner": "shared",
+      "retired": false
+    },
+    {
+      "code": 146,
+      "enum": "StreamError",
+      "name": "MigrationRootConsumed",
+      "owner": "shared",
+      "retired": false
+    },
+    {
+      "code": 145,
+      "enum": "StreamError",
+      "name": "MigrationRootMismatch",
+      "owner": "shared",
+      "retired": false
+    },
+    {
+      "code": 142,
+      "enum": "StreamError",
+      "name": "MigrationSessionActive",
+      "owner": "shared",
+      "retired": false
+    },
+    {
+      "code": 143,
+      "enum": "StreamError",
+      "name": "MigrationSessionNotFound",
+      "owner": "shared",
+      "retired": false
+    },
+    {
+      "code": 152,
+      "enum": "StreamError",
+      "name": "MigrationSourceNotFinalized",
+      "owner": "shared",
+      "retired": false
+    },
+    {
+      "code": 147,
+      "enum": "StreamError",
+      "name": "MigrationTargetNotFresh",
+      "owner": "shared",
+      "retired": false
+    },
+    {
+      "code": 140,
+      "enum": "StreamError",
+      "name": "NftLinkMismatch",
+      "owner": "shared",
+      "retired": false
+    },
+    {
+      "code": 139,
+      "enum": "StreamError",
+      "name": "NftMintFailed",
+      "owner": "shared",
+      "retired": false
+    },
+    {
+      "code": 16,
+      "enum": "StreamError",
+      "name": "NoPendingGovernor",
+      "owner": "shared",
+      "retired": false
+    },
+    {
+      "code": 60,
+      "enum": "StreamError",
+      "name": "NoPendingOwnership",
+      "owner": "shared",
+      "retired": false
+    },
+    {
+      "code": 83,
+      "enum": "StreamError",
+      "name": "NoPendingRateChange",
+      "owner": "shared",
+      "retired": false
+    },
+    {
+      "code": 38,
+      "enum": "StreamError",
+      "name": "NoPendingUpgrade",
+      "owner": "shared",
+      "retired": false
+    },
+    {
+      "code": 12,
+      "enum": "StreamError",
+      "name": "NotAuthorized",
+      "owner": "shared",
+      "retired": false
+    },
+    {
+      "code": 114,
+      "enum": "StreamError",
+      "name": "NotConditionPublisher",
+      "owner": "shared",
+      "retired": false
+    },
+    {
+      "code": 66,
+      "enum": "StreamError",
+      "name": "NotGovernanceSigner",
+      "owner": "shared",
+      "retired": false
+    },
+    {
+      "code": 15,
+      "enum": "StreamError",
+      "name": "NotGovernor",
+      "owner": "shared",
+      "retired": false
+    },
+    {
+      "code": 59,
+      "enum": "StreamError",
+      "name": "NotOraclePublisher",
+      "owner": "shared",
+      "retired": false
+    },
+    {
+      "code": 3,
+      "enum": "StreamError",
+      "name": "NotStreamRecipient",
+      "owner": "shared",
+      "retired": true
+    },
+    {
+      "code": 2,
+      "enum": "StreamError",
+      "name": "NotStreamSender",
+      "owner": "shared",
+      "retired": true
+    },
+    {
+      "code": 13,
+      "enum": "StreamError",
+      "name": "NothingToWithdraw",
+      "owner": "shared",
+      "retired": false
+    },
+    {
+      "code": 57,
+      "enum": "StreamError",
+      "name": "OraclePublishersNotConfigured",
+      "owner": "shared",
+      "retired": false
+    },
+    {
+      "code": 58,
+      "enum": "StreamError",
+      "name": "OracleReportTooOld",
+      "owner": "shared",
+      "retired": false
+    },
+    {
+      "code": 61,
+      "enum": "StreamError",
+      "name": "OwnershipProposalExpired",
+      "owner": "shared",
+      "retired": false
+    },
+    {
+      "code": 63,
+      "enum": "StreamError",
+      "name": "OwnershipProposalPending",
+      "owner": "shared",
+      "retired": false
+    },
+    {
+      "code": 31,
+      "enum": "StreamError",
+      "name": "PolicyAssetNotAllowed",
+      "owner": "shared",
+      "retired": false
+    },
+    {
+      "code": 46,
+      "enum": "StreamError",
+      "name": "PolicyDepositBelowFloor",
+      "owner": "shared",
+      "retired": false
+    },
+    {
+      "code": 45,
+      "enum": "StreamError",
+      "name": "PolicyDurationAboveCeiling",
+      "owner": "shared",
+      "retired": false
+    },
+    {
+      "code": 44,
+      "enum": "StreamError",
+      "name": "PolicyDurationBelowFloor",
+      "owner": "shared",
+      "retired": false
+    },
+    {
+      "code": 35,
+      "enum": "StreamError",
+      "name": "PolicyNoPendingHandoff",
+      "owner": "shared",
+      "retired": false
+    },
+    {
+      "code": 33,
+      "enum": "StreamError",
+      "name": "PolicyNoQueuedChange",
+      "owner": "shared",
+      "retired": false
+    },
+    {
+      "code": 34,
+      "enum": "StreamError",
+      "name": "PolicyNotInitialized",
+      "owner": "shared",
+      "retired": false
+    },
+    {
+      "code": 43,
+      "enum": "StreamError",
+      "name": "PolicyRateAboveCeiling",
+      "owner": "shared",
+      "retired": false
+    },
+    {
+      "code": 42,
+      "enum": "StreamError",
+      "name": "PolicyRateBelowFloor",
+      "owner": "shared",
+      "retired": false
+    },
+    {
+      "code": 32,
+      "enum": "StreamError",
+      "name": "PolicyTimelockNotElapsed",
+      "owner": "shared",
+      "retired": false
+    },
+    {
+      "code": 84,
+      "enum": "StreamError",
+      "name": "RateProposalExpired",
+      "owner": "shared",
+      "retired": false
+    },
+    {
+      "code": 85,
+      "enum": "StreamError",
+      "name": "RateProposalPending",
+      "owner": "shared",
+      "retired": false
+    },
+    {
+      "code": 28,
+      "enum": "StreamError",
+      "name": "RecipientPayoutFailed",
+      "owner": "shared",
+      "retired": false
+    },
+    {
+      "code": 94,
+      "enum": "StreamError",
+      "name": "RefundTargetNotSender",
+      "owner": "shared",
+      "retired": false
+    },
+    {
+      "code": 95,
+      "enum": "StreamError",
+      "name": "RefundTargetUnchanged",
+      "owner": "shared",
+      "retired": false
+    },
+    {
+      "code": 87,
+      "enum": "StreamError",
+      "name": "SchemaVersionUnsupported",
+      "owner": "shared",
+      "retired": false
+    },
+    {
+      "code": 29,
+      "enum": "StreamError",
+      "name": "SenderRefundFailed",
+      "owner": "shared",
+      "retired": false
+    },
+    {
+      "code": 89,
+      "enum": "StreamError",
+      "name": "SenderTransferExpired",
+      "owner": "shared",
+      "retired": false
+    },
+    {
+      "code": 91,
+      "enum": "StreamError",
+      "name": "SenderTransferNonceMismatch",
+      "owner": "shared",
+      "retired": false
+    },
+    {
+      "code": 93,
+      "enum": "StreamError",
+      "name": "SenderTransferNotConsenter",
+      "owner": "shared",
+      "retired": false
+    },
+    {
+      "code": 90,
+      "enum": "StreamError",
+      "name": "SenderTransferNotExpired",
+      "owner": "shared",
+      "retired": false
+    },
+    {
+      "code": 88,
+      "enum": "StreamError",
+      "name": "SenderTransferNotFound",
+      "owner": "shared",
+      "retired": false
+    },
+    {
+      "code": 92,
+      "enum": "StreamError",
+      "name": "SenderTransferPending",
+      "owner": "shared",
+      "retired": false
+    },
+    {
+      "code": 54,
+      "enum": "StreamError",
+      "name": "SponsorBudgetExceeded",
+      "owner": "shared",
+      "retired": false
+    },
+    {
+      "code": 50,
+      "enum": "StreamError",
+      "name": "SponsorInactive",
+      "owner": "shared",
+      "retired": false
+    },
+    {
+      "code": 49,
+      "enum": "StreamError",
+      "name": "SponsorNotFound",
+      "owner": "shared",
+      "retired": false
+    },
+    {
+      "code": 6,
+      "enum": "StreamError",
+      "name": "StartTimeInPast",
+      "owner": "shared",
+      "retired": false
+    },
+    {
+      "code": 133,
+      "enum": "StreamError",
+      "name": "StreamEncumbered",
+      "owner": "shared",
+      "retired": false
+    },
+    {
+      "code": 5,
+      "enum": "StreamError",
+      "name": "StreamNotActive",
+      "owner": "shared",
+      "retired": false
+    },
+    {
+      "code": 4,
+      "enum": "StreamError",
+      "name": "StreamNotCancellable",
+      "owner": "shared",
+      "retired": false
+    },
+    {
+      "code": 107,
+      "enum": "StreamError",
+      "name": "StreamNotEligibleForAdvance",
+      "owner": "shared",
+      "retired": false
+    },
+    {
+      "code": 1,
+      "enum": "StreamError",
+      "name": "StreamNotFound",
+      "owner": "shared",
+      "retired": false
+    },
+    {
+      "code": 132,
+      "enum": "StreamError",
+      "name": "StreamNotSweepable",
+      "owner": "shared",
+      "retired": false
+    },
+    {
+      "code": 117,
+      "enum": "StreamError",
+      "name": "TemplateAlreadyApproved",
+      "owner": "shared",
+      "retired": false
+    },
+    {
+      "code": 116,
+      "enum": "StreamError",
+      "name": "TemplateNotFound",
+      "owner": "shared",
+      "retired": false
+    },
+    {
+      "code": 120,
+      "enum": "StreamError",
+      "name": "TemplateRateInvalid",
+      "owner": "shared",
+      "retired": false
+    },
+    {
+      "code": 119,
+      "enum": "StreamError",
+      "name": "TemplateValidationFailed",
+      "owner": "shared",
+      "retired": false
+    },
+    {
+      "code": 118,
+      "enum": "StreamError",
+      "name": "TemplateVersionMismatch",
+      "owner": "shared",
+      "retired": false
+    },
+    {
+      "code": 39,
+      "enum": "StreamError",
+      "name": "TimelockNotExpired",
+      "owner": "shared",
+      "retired": false
+    },
+    {
+      "code": 86,
+      "enum": "StreamError",
+      "name": "TooManyRateSegments",
+      "owner": "shared",
+      "retired": false
+    },
+    {
+      "code": 27,
+      "enum": "StreamError",
+      "name": "TopUpTransferFailed",
+      "owner": "shared",
+      "retired": false
+    },
+    {
+      "code": 30,
+      "enum": "StreamError",
+      "name": "TreasuryPayoutFailed",
+      "owner": "shared",
+      "retired": false
+    },
+    {
+      "code": 40,
+      "enum": "StreamError",
+      "name": "UpgradeDelayTooShort",
+      "owner": "shared",
+      "retired": false
+    },
+    {
+      "code": 96,
+      "enum": "StreamError",
+      "name": "WithdrawBatchEmpty",
+      "owner": "shared",
+      "retired": false
+    },
+    {
+      "code": 97,
+      "enum": "StreamError",
+      "name": "WithdrawBatchTooLarge",
+      "owner": "shared",
+      "retired": false
+    },
+    {
+      "code": 98,
+      "enum": "StreamError",
+      "name": "WithdrawDuplicateStreamIds",
+      "owner": "shared",
+      "retired": false
+    },
+    {
+      "code": 9,
+      "enum": "StreamError",
+      "name": "ZeroAmount",
+      "owner": "shared",
       "retired": false
     }
   ],
@@ -651,30 +1091,30 @@
     {
       "data": [
         {
-          "name": "settled",
-          "type": "Vec<WithdrawOutcome>"
-        },
-        {
-          "name": "total",
-          "type": "i128"
-        },
-        {
           "name": "requested",
           "type": "u32"
         },
         {
+          "name": "settled",
+          "type": "Vec<WithdrawOutcome>"
+        },
+        {
           "name": "skipped",
           "type": "u32"
+        },
+        {
+          "name": "total",
+          "type": "i128"
         }
       ],
       "name": "BatchWithdrawSummary",
+      "owner": "admin",
       "topics": [
         {
           "name": "recipient",
           "type": "Address"
         }
-      ],
-      "xdr_sample_hex": "000000000000000100000000000000000000000000000000000000000000000000000000000000020000000100000000000000020000000f0000001662617463685f77697468647261775f73756d6d6172790000000000120000000100000000000000000000000000000000000000000000000000000000000000040000001100000001000000040000000f0000000972657175657374656400000000000003000000010000000f00000007736574746c6564000000001000000001000000010000001100000001000000020000000f00000006616d6f756e7400000000000a000000000000000000000000000001f40000000f0000000973747265616d5f69640000000000000500000000000000010000000f00000007736b69707065640000000003000000000000000f00000005746f74616c0000000000000a000000000000000000000000000001f4"
+      ]
     },
     {
       "data": [
@@ -684,6 +1124,7 @@
         }
       ],
       "name": "BeneficiaryEnrolled",
+      "owner": "admin",
       "topics": [
         {
           "name": "beneficiary",
@@ -693,75 +1134,86 @@
           "name": "kind",
           "type": "Symbol"
         }
-      ],
-      "xdr_sample_hex": "000000000000000100000000000000000000000000000000000000000000000000000000000000020000000100000000000000030000000f0000001462656e65666963696172795f656e726f6c6c6564000000120000000100000000000000000000000000000000000000000000000000000000000000040000000f00000008656e726f6c6c65640000001100000001000000010000000f0000000a7075626c69635f6b657900000000000d000000200101010101010101010101010101010101010101010101010101010101010101"
+      ]
     },
     {
       "data": [
         {
-          "name": "changed_by",
-          "type": "Address"
+          "name": "condition_id",
+          "type": "u64"
         }
       ],
-      "name": "ContractFrozenStateChanged",
-      "topics": [
-        {
-          "name": "frozen",
-          "type": "bool"
-        }
-      ],
-      "xdr_sample_hex": "000000000000000100000000000000000000000000000000000000000000000000000000000000020000000100000000000000020000000f0000001d636f6e74726163745f66726f7a656e5f73746174655f6368616e67656400000000000000000000010000001100000001000000010000000f0000000a6368616e6765645f6279000000000012000000010000000000000000000000000000000000000000000000000000000000000001"
-    },
-    {
-      "data": [
-        {
-          "name": "executed_by",
-          "type": "Address"
-        }
-      ],
-      "name": "ContractUpgraded",
-      "topics": [
-        {
-          "name": "new_wasm_hash",
-          "type": "BytesN<32>"
-        }
-      ],
-      "xdr_sample_hex": "000000000000000100000000000000000000000000000000000000000000000000000000000000020000000100000000000000020000000f00000011636f6e74726163745f75706772616465640000000000000d0000002001010101010101010101010101010101010101010101010101010101010101010000001100000001000000010000000f0000000b65786563757465645f62790000000012000000010000000000000000000000000000000000000000000000000000000000000001"
-    },
-    {
-      "data": [
-        {
-          "name": "recipient",
-          "type": "Address"
-        },
-        {
-          "name": "bond",
-          "type": "i128"
-        },
-        {
-          "name": "sender_share",
-          "type": "i128"
-        },
-        {
-          "name": "recipient_share",
-          "type": "i128"
-        }
-      ],
-      "name": "DisputeExpired",
+      "name": "ConditionExpired",
+      "owner": "admin",
       "topics": [
         {
           "name": "stream_id",
           "type": "u64"
         }
-      ],
-      "xdr_sample_hex": "000000000000000100000000000000000000000000000000000000000000000000000000000000020000000100000000000000020000000f0000000f646973707574655f65787069726564000000000500000000000000010000001100000001000000040000000f00000004626f6e640000000a000000000000000000000000000000320000000f00000009726563697069656e74000000000000120000000100000000000000000000000000000000000000000000000000000000000000040000000f0000000f726563697069656e745f7368617265000000000a000000000000000000000000000000190000000f0000000c73656e6465725f73686172650000000a00000000000000000000000000000019"
+      ]
     },
     {
       "data": [
         {
+          "name": "condition_id",
+          "type": "u64"
+        }
+      ],
+      "name": "ConditionMet",
+      "owner": "admin",
+      "topics": [
+        {
+          "name": "stream_id",
+          "type": "u64"
+        }
+      ]
+    },
+    {
+      "data": [
+        {
+          "name": "condition_id",
+          "type": "u64"
+        }
+      ],
+      "name": "ConditionRegistered",
+      "owner": "admin",
+      "topics": [
+        {
+          "name": "stream_id",
+          "type": "u64"
+        }
+      ]
+    },
+    {
+      "data": [
+        {
+          "name": "bond",
+          "type": "i128"
+        },
+        {
           "name": "recipient",
           "type": "Address"
         },
+        {
+          "name": "recipient_share",
+          "type": "i128"
+        },
+        {
+          "name": "sender_share",
+          "type": "i128"
+        }
+      ],
+      "name": "DisputeExpired",
+      "owner": "admin",
+      "topics": [
+        {
+          "name": "stream_id",
+          "type": "u64"
+        }
+      ]
+    },
+    {
+      "data": [
         {
           "name": "bond",
           "type": "i128"
@@ -769,23 +1221,23 @@
         {
           "name": "expires_at",
           "type": "u64"
+        },
+        {
+          "name": "recipient",
+          "type": "Address"
         }
       ],
       "name": "DisputeRaised",
+      "owner": "admin",
       "topics": [
         {
           "name": "stream_id",
           "type": "u64"
         }
-      ],
-      "xdr_sample_hex": "000000000000000100000000000000000000000000000000000000000000000000000000000000020000000100000000000000020000000f0000000e646973707574655f72616973656400000000000500000000000000010000001100000001000000030000000f00000004626f6e640000000a000000000000000000000000000000320000000f0000000a657870697265735f617400000000000500000000000003e80000000f00000009726563697069656e7400000000000012000000010000000000000000000000000000000000000000000000000000000000000004"
+      ]
     },
     {
       "data": [
-        {
-          "name": "sender",
-          "type": "Address"
-        },
         {
           "name": "accept",
           "type": "bool"
@@ -793,72 +1245,20 @@
         {
           "name": "bond",
           "type": "i128"
+        },
+        {
+          "name": "sender",
+          "type": "Address"
         }
       ],
       "name": "DisputeResolved",
+      "owner": "admin",
       "topics": [
         {
           "name": "stream_id",
           "type": "u64"
         }
-      ],
-      "xdr_sample_hex": "000000000000000100000000000000000000000000000000000000000000000000000000000000020000000100000000000000020000000f00000010646973707574655f7265736f6c7665640000000500000000000000010000001100000001000000030000000f00000006616363657074000000000000000000010000000f00000004626f6e640000000a000000000000000000000000000000320000000f0000000673656e646572000000000012000000010000000000000000000000000000000000000000000000000000000000000003"
-    },
-    {
-      "data": [
-        {
-          "name": "token",
-          "type": "Address"
-        },
-        {
-          "name": "payer",
-          "type": "Address"
-        },
-        {
-          "name": "amount",
-          "type": "i128"
-        },
-        {
-          "name": "fee_bps",
-          "type": "u32"
-        }
-      ],
-      "name": "FeeCharged",
-      "topics": [
-        {
-          "name": "stream_id",
-          "type": "u64"
-        }
-      ],
-      "xdr_sample_hex": "000000000000000100000000000000000000000000000000000000000000000000000000000000020000000100000000000000020000000f0000000b6665655f63686172676564000000000500000000000000010000001100000001000000040000000f00000006616d6f756e7400000000000a000000000000000000000000000000190000000f000000076665655f6270730000000003000000190000000f000000057061796572000000000000120000000100000000000000000000000000000000000000000000000000000000000000030000000f00000005746f6b656e00000000000012000000010000000000000000000000000000000000000000000000000000000000000005"
-    },
-    {
-      "data": [
-        {
-          "name": "governor",
-          "type": "Address"
-        },
-        {
-          "name": "recipient",
-          "type": "Address"
-        },
-        {
-          "name": "amount",
-          "type": "i128"
-        },
-        {
-          "name": "withdrawn_total",
-          "type": "i128"
-        }
-      ],
-      "name": "FeeWithdrawn",
-      "topics": [
-        {
-          "name": "token",
-          "type": "Address"
-        }
-      ],
-      "xdr_sample_hex": "000000000000000100000000000000000000000000000000000000000000000000000000000000020000000100000000000000020000000f0000000d6665655f77697468647261776e000000000000120000000100000000000000000000000000000000000000000000000000000000000000050000001100000001000000040000000f00000006616d6f756e7400000000000a000000000000000000000000000000640000000f00000008676f7665726e6f72000000120000000100000000000000000000000000000000000000000000000000000000000000010000000f00000009726563697069656e74000000000000120000000100000000000000000000000000000000000000000000000000000000000000040000000f0000000f77697468647261776e5f746f74616c000000000a00000000000000000000000000000064"
+      ]
     },
     {
       "data": [
@@ -867,66 +1267,66 @@
           "type": "GovernanceAction"
         },
         {
-          "name": "signers",
-          "type": "Vec<Address>"
-        },
-        {
           "name": "executed_by",
           "type": "Address"
+        },
+        {
+          "name": "signers",
+          "type": "Vec<Address>"
         }
       ],
       "name": "GovernanceActionExecuted",
+      "owner": "admin",
       "topics": [
         {
           "name": "proposal_id",
           "type": "u64"
         }
-      ],
-      "xdr_sample_hex": "000000000000000100000000000000000000000000000000000000000000000000000000000000020000000100000000000000020000000f0000001a676f7665726e616e63655f616374696f6e5f657865637574656400000000000500000000000000010000001100000001000000030000000f00000006616374696f6e00000000001000000001000000020000000f0000000953657446726f7a656e00000000000000000000010000000f0000000b65786563757465645f627900000000120000000100000000000000000000000000000000000000000000000000000000000000030000000f000000077369676e657273000000001000000001000000020000001200000001000000000000000000000000000000000000000000000000000000000000000300000012000000010000000000000000000000000000000000000000000000000000000000000004"
+      ]
     },
     {
       "data": [
         {
-          "name": "proposed_by",
-          "type": "Address"
+          "name": "action",
+          "type": "GovernanceAction"
         },
         {
           "name": "executable_at",
           "type": "u64"
         },
         {
-          "name": "action",
-          "type": "GovernanceAction"
+          "name": "proposed_by",
+          "type": "Address"
         }
       ],
       "name": "GovernanceActionProposed",
+      "owner": "admin",
       "topics": [
         {
           "name": "proposal_id",
           "type": "u64"
         }
-      ],
-      "xdr_sample_hex": "000000000000000100000000000000000000000000000000000000000000000000000000000000020000000100000000000000020000000f0000001a676f7665726e616e63655f616374696f6e5f70726f706f73656400000000000500000000000000010000001100000001000000030000000f00000006616374696f6e00000000001000000001000000020000000f0000000953657446726f7a656e00000000000000000000010000000f0000000d65786563757461626c655f61740000000000000500000000000027100000000f0000000b70726f706f7365645f62790000000012000000010000000000000000000000000000000000000000000000000000000000000003"
+      ]
     },
     {
       "data": [
         {
-          "name": "signer",
-          "type": "Address"
-        },
-        {
           "name": "signature_count",
           "type": "u32"
+        },
+        {
+          "name": "signer",
+          "type": "Address"
         }
       ],
       "name": "GovernanceActionSigned",
+      "owner": "admin",
       "topics": [
         {
           "name": "proposal_id",
           "type": "u64"
         }
-      ],
-      "xdr_sample_hex": "000000000000000100000000000000000000000000000000000000000000000000000000000000020000000100000000000000020000000f00000018676f7665726e616e63655f616374696f6e5f7369676e65640000000500000000000000010000001100000001000000020000000f0000000f7369676e61747572655f636f756e740000000003000000010000000f000000067369676e6572000000000012000000010000000000000000000000000000000000000000000000000000000000000003"
+      ]
     },
     {
       "data": [
@@ -936,13 +1336,13 @@
         }
       ],
       "name": "GovernanceActionVetoed",
+      "owner": "admin",
       "topics": [
         {
           "name": "proposal_id",
           "type": "u64"
         }
-      ],
-      "xdr_sample_hex": "000000000000000100000000000000000000000000000000000000000000000000000000000000020000000100000000000000020000000f00000018676f7665726e616e63655f616374696f6e5f7665746f65640000000500000000000000010000001100000001000000010000000f000000097665746f65645f627900000000000012000000010000000000000000000000000000000000000000000000000000000000000004"
+      ]
     },
     {
       "data": [
@@ -956,13 +1356,53 @@
         }
       ],
       "name": "GovernanceSignersSet",
+      "owner": "admin",
       "topics": [
         {
           "name": "set_by",
           "type": "Address"
         }
+      ]
+    },
+    {
+      "data": [
+        {
+          "name": "claimable",
+          "type": "i128"
+        },
+        {
+          "name": "end_time",
+          "type": "u64"
+        },
+        {
+          "name": "first_parent_id",
+          "type": "u64"
+        },
+        {
+          "name": "merged_at",
+          "type": "u64"
+        },
+        {
+          "name": "remaining",
+          "type": "i128"
+        },
+        {
+          "name": "second_parent_id",
+          "type": "u64"
+        },
+        {
+          "name": "withdrawn",
+          "type": "i128"
+        }
       ],
-      "xdr_sample_hex": "000000000000000100000000000000000000000000000000000000000000000000000000000000020000000100000000000000020000000f00000016676f7665726e616e63655f7369676e6572735f7365740000000000120000000100000000000000000000000000000000000000000000000000000000000000010000001100000001000000020000000f000000077369676e6572730000000010000000010000000200000012000000010000000000000000000000000000000000000000000000000000000000000003000000120000000100000000000000000000000000000000000000000000000000000000000000040000000f0000000b7665746f5f77696e646f7700000000050000000000015180"
+      "name": "MergeStream",
+      "owner": "admin",
+      "topics": [
+        {
+          "name": "child_id",
+          "type": "u64"
+        }
+      ]
     },
     {
       "data": [
@@ -972,6 +1412,7 @@
         }
       ],
       "name": "OperatorKeyRotated",
+      "owner": "admin",
       "topics": [
         {
           "name": "sponsor",
@@ -981,68 +1422,16 @@
           "name": "kind",
           "type": "Symbol"
         }
-      ],
-      "xdr_sample_hex": "000000000000000100000000000000000000000000000000000000000000000000000000000000020000000100000000000000030000000f000000146f70657261746f725f6b65795f726f7461746564000000120000000100000000000000000000000000000000000000000000000000000000000000030000000f00000007726f7461746564000000001100000001000000010000000f000000106e65775f6f70657261746f725f6b65790000000d000000200101010101010101010101010101010101010101010101010101010101010101"
+      ]
     },
     {
       "data": [
-        {
-          "name": "threshold",
-          "type": "u32"
-        },
-        {
-          "name": "max_stale_seconds",
-          "type": "u64"
-        }
-      ],
-      "name": "OracleConfigUpdated",
-      "topics": [],
-      "xdr_sample_hex": "000000000000000100000000000000000000000000000000000000000000000000000000000000020000000100000000000000010000000f000000156f7261636c655f636f6e6669675f757064617465640000000000001100000001000000020000000f000000116d61785f7374616c655f7365636f6e647300000000000005000000000000012c0000000f000000097468726573686f6c640000000000000300000002"
-    },
-    {
-      "data": [
-        {
-          "name": "ledger_time",
-          "type": "u64"
-        }
-      ],
-      "name": "OracleStaleFallback",
-      "topics": [
-        {
-          "name": "stream_id",
-          "type": "u64"
-        }
-      ],
-      "xdr_sample_hex": "000000000000000100000000000000000000000000000000000000000000000000000000000000020000000100000000000000020000000f000000156f7261636c655f7374616c655f66616c6c6261636b0000000000000500000000000000010000001100000001000000010000000f0000000b6c65646765725f74696d65000000000500000000000003ed"
-    },
-    {
-      "data": [
-        {
-          "name": "reported_time",
-          "type": "u64"
-        },
-        {
-          "name": "ledger_time",
-          "type": "u64"
-        }
-      ],
-      "name": "OracleTimeReported",
-      "topics": [
-        {
-          "name": "publisher",
-          "type": "Address"
-        }
-      ],
-      "xdr_sample_hex": "000000000000000100000000000000000000000000000000000000000000000000000000000000020000000100000000000000020000000f000000146f7261636c655f74696d655f7265706f72746564000000120000000100000000000000000000000000000000000000000000000000000000000000030000001100000001000000020000000f0000000b6c65646765725f74696d65000000000500000000000003ed0000000f0000000d7265706f727465645f74696d650000000000000500000000000003e8"
-    },
-    {
-      "data": [
-        {
-          "name": "previous_owner",
-          "type": "Address"
-        },
         {
           "name": "new_owner",
+          "type": "Address"
+        },
+        {
+          "name": "previous_owner",
           "type": "Address"
         },
         {
@@ -1051,13 +1440,13 @@
         }
       ],
       "name": "OwnershipAccepted",
+      "owner": "admin",
       "topics": [
         {
           "name": "stream_id",
           "type": "u64"
         }
-      ],
-      "xdr_sample_hex": "000000000000000100000000000000000000000000000000000000000000000000000000000000020000000100000000000000020000000f000000126f776e6572736869705f616363657074656400000000000500000000000000010000001100000001000000030000000f000000096e65775f6f776e6572000000000000120000000100000000000000000000000000000000000000000000000000000000000000040000000f0000000e70726576696f75735f6f776e65720000000000120000000100000000000000000000000000000000000000000000000000000000000000030000000f00000004726f6c650000001000000001000000010000000f0000000653656e6465720000"
+      ]
     },
     {
       "data": [
@@ -1066,26 +1455,26 @@
           "type": "Address"
         },
         {
+          "name": "expires_at",
+          "type": "u64"
+        },
+        {
           "name": "new_owner",
           "type": "Address"
         },
         {
           "name": "role",
           "type": "OwnershipRole"
-        },
-        {
-          "name": "expires_at",
-          "type": "u64"
         }
       ],
       "name": "OwnershipProposed",
+      "owner": "admin",
       "topics": [
         {
           "name": "stream_id",
           "type": "u64"
         }
-      ],
-      "xdr_sample_hex": "000000000000000100000000000000000000000000000000000000000000000000000000000000020000000100000000000000020000000f000000126f776e6572736869705f70726f706f73656400000000000500000000000000010000001100000001000000040000000f0000000d63757272656e745f6f776e6572000000000000120000000100000000000000000000000000000000000000000000000000000000000000030000000f0000000a657870697265735f617400000000000500000000000027100000000f000000096e65775f6f776e6572000000000000120000000100000000000000000000000000000000000000000000000000000000000000040000000f00000004726f6c650000001000000001000000010000000f0000000653656e6465720000"
+      ]
     },
     {
       "data": [
@@ -1095,13 +1484,13 @@
         }
       ],
       "name": "PolicyAssetExecuted",
+      "owner": "admin",
       "topics": [
         {
           "name": "asset",
           "type": "Address"
         }
-      ],
-      "xdr_sample_hex": "000000000000000100000000000000000000000000000000000000000000000000000000000000020000000100000000000000020000000f00000015706f6c6963795f61737365745f6578656375746564000000000000120000000100000000000000000000000000000000000000000000000000000000000000050000001100000001000000010000000f00000007616c6c6f776564000000000000000001"
+      ]
     },
     {
       "data": [
@@ -1115,35 +1504,35 @@
         }
       ],
       "name": "PolicyAssetQueued",
+      "owner": "admin",
       "topics": [
         {
           "name": "asset",
           "type": "Address"
         }
-      ],
-      "xdr_sample_hex": "000000000000000100000000000000000000000000000000000000000000000000000000000000020000000100000000000000020000000f00000013706f6c6963795f61737365745f71756575656400000000120000000100000000000000000000000000000000000000000000000000000000000000050000001100000001000000020000000f00000007616c6c6f7765640000000000000000010000000f0000001065786563757461626c655f61667465720000000500000000000001f4"
+      ]
     },
     {
       "data": [],
       "name": "PolicyHandoffAccepted",
+      "owner": "admin",
       "topics": [
         {
           "name": "new_admin",
           "type": "Address"
         }
-      ],
-      "xdr_sample_hex": "000000000000000100000000000000000000000000000000000000000000000000000000000000020000000100000000000000020000000f00000017706f6c6963795f68616e646f66665f61636365707465640000000012000000010000000000000000000000000000000000000000000000000000000000000003000000110000000100000000"
+      ]
     },
     {
       "data": [],
       "name": "PolicyHandoffCancelled",
+      "owner": "admin",
       "topics": [
         {
           "name": "proposed_admin",
           "type": "Address"
         }
-      ],
-      "xdr_sample_hex": "000000000000000100000000000000000000000000000000000000000000000000000000000000020000000100000000000000020000000f00000018706f6c6963795f68616e646f66665f63616e63656c6c656400000012000000010000000000000000000000000000000000000000000000000000000000000003000000110000000100000000"
+      ]
     },
     {
       "data": [
@@ -1153,13 +1542,13 @@
         }
       ],
       "name": "PolicyHandoffProposed",
+      "owner": "admin",
       "topics": [
         {
           "name": "current_admin",
           "type": "Address"
         }
-      ],
-      "xdr_sample_hex": "000000000000000100000000000000000000000000000000000000000000000000000000000000020000000100000000000000020000000f00000017706f6c6963795f68616e646f66665f70726f706f73656400000000120000000100000000000000000000000000000000000000000000000000000000000000070000001100000001000000010000000f0000000e70726f706f7365645f61646d696e000000000012000000010000000000000000000000000000000000000000000000000000000000000003"
+      ]
     },
     {
       "data": [
@@ -1169,8 +1558,8 @@
         }
       ],
       "name": "PolicyInitialized",
-      "topics": [],
-      "xdr_sample_hex": "000000000000000100000000000000000000000000000000000000000000000000000000000000020000000100000000000000010000000f00000012706f6c6963795f696e697469616c697a656400000000001100000001000000010000000f0000000561646d696e00000000000012000000010000000000000000000000000000000000000000000000000000000000000007"
+      "owner": "admin",
+      "topics": []
     },
     {
       "data": [
@@ -1179,12 +1568,20 @@
           "type": "Address"
         },
         {
-          "name": "new_amount_per_second",
+          "name": "adjustment",
+          "type": "i128"
+        },
+        {
+          "name": "deposit",
           "type": "i128"
         },
         {
           "name": "effective_from",
           "type": "u64"
+        },
+        {
+          "name": "new_amount_per_second",
+          "type": "i128"
         },
         {
           "name": "owed_at_change",
@@ -1193,102 +1590,94 @@
         {
           "name": "reserved_at_new_rate",
           "type": "i128"
-        },
-        {
-          "name": "adjustment",
-          "type": "i128"
-        },
-        {
-          "name": "deposit",
-          "type": "i128"
         }
       ],
       "name": "RateChangeAccepted",
+      "owner": "admin",
       "topics": [
         {
           "name": "stream_id",
           "type": "u64"
         }
-      ],
-      "xdr_sample_hex": "000000000000000100000000000000000000000000000000000000000000000000000000000000020000000100000000000000020000000f00000014726174655f6368616e67655f61636365707465640000000500000000000000010000001100000001000000070000000f0000000b61636365707465645f627900000000120000000100000000000000000000000000000000000000000000000000000000000000040000000f0000000a61646a7573746d656e7400000000000a000000000000000000000000000000000000000f000000076465706f736974000000000a000000000000000000000000000003e80000000f0000000e6566666563746976655f66726f6d00000000000500000000000001f40000000f000000156e65775f616d6f756e745f7065725f7365636f6e640000000000000a0000000000000000000000000000000a0000000f0000000e6f7765645f61745f6368616e676500000000000a000000000000000000000000000000fa0000000f0000001472657365727665645f61745f6e65775f726174650000000a000000000000000000000000000002ee"
+      ]
     },
     {
       "data": [
         {
-          "name": "proposed_by",
-          "type": "Address"
+          "name": "amount_per_second",
+          "type": "i128"
         },
         {
           "name": "counterparty",
           "type": "Address"
         },
         {
-          "name": "amount_per_second",
-          "type": "i128"
-        },
-        {
           "name": "expires_at",
           "type": "u64"
+        },
+        {
+          "name": "proposed_by",
+          "type": "Address"
         }
       ],
       "name": "RateChangeProposed",
+      "owner": "admin",
       "topics": [
         {
           "name": "stream_id",
           "type": "u64"
         }
-      ],
-      "xdr_sample_hex": "000000000000000100000000000000000000000000000000000000000000000000000000000000020000000100000000000000020000000f00000014726174655f6368616e67655f70726f706f7365640000000500000000000000010000001100000001000000040000000f00000011616d6f756e745f7065725f7365636f6e640000000000000a0000000000000000000000000000000a0000000f0000000c636f756e7465727061727479000000120000000100000000000000000000000000000000000000000000000000000000000000040000000f0000000a657870697265735f617400000000000500000000000027100000000f0000000b70726f706f7365645f62790000000012000000010000000000000000000000000000000000000000000000000000000000000003"
+      ]
     },
     {
       "data": [
         {
-          "name": "sender",
-          "type": "Address"
-        },
-        {
           "name": "refund",
           "type": "i128"
+        },
+        {
+          "name": "sender",
+          "type": "Address"
         }
       ],
       "name": "ScheduledIntentCancelled",
+      "owner": "admin",
       "topics": [
         {
           "name": "intent_id",
           "type": "u64"
         }
-      ],
-      "xdr_sample_hex": "000000000000000100000000000000000000000000000000000000000000000000000000000000020000000100000000000000020000000f0000001a7363686564756c65645f696e74656e745f63616e63656c6c656400000000000500000000000000010000001100000001000000020000000f00000006726566756e6400000000000a00000000000000000000000000000fc80000000f0000000673656e646572000000000012000000010000000000000000000000000000000000000000000000000000000000000003"
+      ]
     },
     {
       "data": [
-        {
-          "name": "sender",
-          "type": "Address"
-        },
         {
           "name": "refund",
           "type": "i128"
+        },
+        {
+          "name": "sender",
+          "type": "Address"
         }
       ],
       "name": "ScheduledIntentExpired",
+      "owner": "admin",
       "topics": [
         {
           "name": "intent_id",
           "type": "u64"
         }
-      ],
-      "xdr_sample_hex": "000000000000000100000000000000000000000000000000000000000000000000000000000000020000000100000000000000020000000f000000187363686564756c65645f696e74656e745f657870697265640000000500000000000000010000001100000001000000020000000f00000006726566756e6400000000000a00000000000000000000000000000fc80000000f0000000673656e646572000000000012000000010000000000000000000000000000000000000000000000000000000000000003"
+      ]
     },
     {
       "data": [
         {
-          "name": "keeper",
-          "type": "Address"
+          "name": "fee_paid",
+          "type": "i128"
         },
         {
-          "name": "stream_id",
-          "type": "u64"
+          "name": "keeper",
+          "type": "Address"
         },
         {
           "name": "occurrence_index",
@@ -1299,25 +1688,21 @@
           "type": "u32"
         },
         {
-          "name": "fee_paid",
-          "type": "i128"
+          "name": "stream_id",
+          "type": "u64"
         }
       ],
       "name": "ScheduledStreamExecuted",
+      "owner": "admin",
       "topics": [
         {
           "name": "intent_id",
           "type": "u64"
         }
-      ],
-      "xdr_sample_hex": "000000000000000100000000000000000000000000000000000000000000000000000000000000020000000100000000000000020000000f000000197363686564756c65645f73747265616d5f65786563757465640000000000000500000000000000010000001100000001000000050000000f000000086665655f706169640000000a0000000000000000000000000000000a0000000f000000066b65657065720000000000120000000100000000000000000000000000000000000000000000000000000000000000060000000f000000106f6363757272656e63655f696e64657800000003000000000000000f000000156f6363757272656e6365735f72656d61696e696e6700000000000003000000040000000f0000000973747265616d5f696400000000000005000000000000000a"
+      ]
     },
     {
       "data": [
-        {
-          "name": "sender_from",
-          "type": "Address"
-        },
         {
           "name": "new_sender",
           "type": "Address"
@@ -1325,22 +1710,26 @@
         {
           "name": "nonce",
           "type": "u64"
+        },
+        {
+          "name": "sender_from",
+          "type": "Address"
         }
       ],
       "name": "SenderTransferExpired",
+      "owner": "admin",
       "topics": [
         {
           "name": "stream_id",
           "type": "u64"
         }
-      ],
-      "xdr_sample_hex": "000000000000000100000000000000000000000000000000000000000000000000000000000000020000000100000000000000020000000f0000001773656e6465725f7472616e736665725f65787069726564000000000500000000000000010000001100000001000000030000000f0000000a6e65775f73656e6465720000000000120000000100000000000000000000000000000000000000000000000000000000000000040000000f000000056e6f6e63650000000000000500000000000000010000000f0000000b73656e6465725f66726f6d0000000012000000010000000000000000000000000000000000000000000000000000000000000003"
+      ]
     },
     {
       "data": [
         {
-          "name": "sender_from",
-          "type": "Address"
+          "name": "expires_at",
+          "type": "u64"
         },
         {
           "name": "new_sender",
@@ -1351,8 +1740,8 @@
           "type": "u64"
         },
         {
-          "name": "expires_at",
-          "type": "u64"
+          "name": "sender_from",
+          "type": "Address"
         },
         {
           "name": "transfer_refund_rights",
@@ -1360,24 +1749,16 @@
         }
       ],
       "name": "SenderTransferProposed",
+      "owner": "admin",
       "topics": [
         {
           "name": "stream_id",
           "type": "u64"
         }
-      ],
-      "xdr_sample_hex": "000000000000000100000000000000000000000000000000000000000000000000000000000000020000000100000000000000020000000f0000001873656e6465725f7472616e736665725f70726f706f7365640000000500000000000000010000001100000001000000050000000f0000000a657870697265735f617400000000000500000000000027100000000f0000000a6e65775f73656e6465720000000000120000000100000000000000000000000000000000000000000000000000000000000000040000000f000000056e6f6e63650000000000000500000000000000010000000f0000000b73656e6465725f66726f6d00000000120000000100000000000000000000000000000000000000000000000000000000000000030000000f000000167472616e736665725f726566756e645f72696768747300000000000000000000"
+      ]
     },
     {
       "data": [
-        {
-          "name": "sender_from",
-          "type": "Address"
-        },
-        {
-          "name": "sender_to",
-          "type": "Address"
-        },
         {
           "name": "nonce",
           "type": "u64"
@@ -1385,16 +1766,72 @@
         {
           "name": "refund_rights_transferred",
           "type": "bool"
+        },
+        {
+          "name": "sender_from",
+          "type": "Address"
+        },
+        {
+          "name": "sender_to",
+          "type": "Address"
         }
       ],
       "name": "SenderTransferred",
+      "owner": "admin",
       "topics": [
         {
           "name": "stream_id",
           "type": "u64"
         }
+      ]
+    },
+    {
+      "data": [
+        {
+          "name": "claimable",
+          "type": "i128"
+        },
+        {
+          "name": "first_child_id",
+          "type": "u64"
+        },
+        {
+          "name": "first_end_time",
+          "type": "u64"
+        },
+        {
+          "name": "first_remaining",
+          "type": "i128"
+        },
+        {
+          "name": "second_child_id",
+          "type": "u64"
+        },
+        {
+          "name": "second_end_time",
+          "type": "u64"
+        },
+        {
+          "name": "second_remaining",
+          "type": "i128"
+        },
+        {
+          "name": "split_at",
+          "type": "u64"
+        },
+        {
+          "name": "withdrawn",
+          "type": "i128"
+        }
       ],
-      "xdr_sample_hex": "000000000000000100000000000000000000000000000000000000000000000000000000000000020000000100000000000000020000000f0000001273656e6465725f7472616e7366657272656400000000000500000000000000010000001100000001000000040000000f000000056e6f6e63650000000000000500000000000000010000000f00000019726566756e645f7269676874735f7472616e7366657272656400000000000000000000000000000f0000000b73656e6465725f66726f6d00000000120000000100000000000000000000000000000000000000000000000000000000000000030000000f0000000973656e6465725f746f00000000000012000000010000000000000000000000000000000000000000000000000000000000000004"
+      "name": "SplitStream",
+      "owner": "admin",
+      "topics": [
+        {
+          "name": "parent_id",
+          "type": "u64"
+        }
+      ]
     },
     {
       "data": [
@@ -1404,6 +1841,7 @@
         }
       ],
       "name": "SponsorActiveSet",
+      "owner": "admin",
       "topics": [
         {
           "name": "sponsor",
@@ -1413,18 +1851,17 @@
           "name": "kind",
           "type": "Symbol"
         }
-      ],
-      "xdr_sample_hex": "000000000000000100000000000000000000000000000000000000000000000000000000000000020000000100000000000000030000000f0000001273706f6e736f725f6163746976655f7365740000000000120000000100000000000000000000000000000000000000000000000000000000000000030000000f0000000661637469766500000000001100000001000000010000000f0000000661637469766500000000000000000001"
+      ]
     },
     {
       "data": [
         {
-          "name": "beneficiary",
-          "type": "Address"
-        },
-        {
           "name": "amount",
           "type": "i128"
+        },
+        {
+          "name": "beneficiary",
+          "type": "Address"
         },
         {
           "name": "nonce",
@@ -1432,6 +1869,7 @@
         }
       ],
       "name": "SponsorClaim",
+      "owner": "admin",
       "topics": [
         {
           "name": "sponsor",
@@ -1445,22 +1883,21 @@
           "name": "stream_id",
           "type": "u64"
         }
-      ],
-      "xdr_sample_hex": "000000000000000100000000000000000000000000000000000000000000000000000000000000020000000100000000000000040000000f0000000d73706f6e736f725f636c61696d000000000000120000000100000000000000000000000000000000000000000000000000000000000000030000000f00000005636c61696d0000000000000500000000000000010000001100000001000000030000000f00000006616d6f756e7400000000000a000000000000000000000000000001f40000000f0000000b62656e656669636961727900000000120000000100000000000000000000000000000000000000000000000000000000000000040000000f000000056e6f6e6365000000000000050000000000000001"
+      ]
     },
     {
       "data": [
         {
-          "name": "token",
-          "type": "Address"
+          "name": "per_beneficiary_limit",
+          "type": "i128"
         },
         {
           "name": "per_period_limit",
           "type": "i128"
         },
         {
-          "name": "per_beneficiary_limit",
-          "type": "i128"
+          "name": "token",
+          "type": "Address"
         },
         {
           "name": "window_seconds",
@@ -1468,6 +1905,7 @@
         }
       ],
       "name": "SponsorRegistered",
+      "owner": "admin",
       "topics": [
         {
           "name": "sponsor",
@@ -1477,15 +1915,473 @@
           "name": "kind",
           "type": "Symbol"
         }
-      ],
-      "xdr_sample_hex": "000000000000000100000000000000000000000000000000000000000000000000000000000000020000000100000000000000030000000f0000001273706f6e736f725f726567697374657265640000000000120000000100000000000000000000000000000000000000000000000000000000000000030000000f0000000a7265676973746572656400000000001100000001000000040000000f000000157065725f62656e65666963696172795f6c696d69740000000000000a000000000000000000000000000003e80000000f000000107065725f706572696f645f6c696d69740000000a000000000000000000000000000027100000000f00000005746f6b656e000000000000120000000100000000000000000000000000000000000000000000000000000000000000050000000f0000000e77696e646f775f7365636f6e64730000000000050000000000015180"
+      ]
     },
     {
       "data": [
         {
-          "name": "start_id",
+          "name": "cancelable",
+          "type": "bool"
+        },
+        {
+          "name": "deposit",
+          "type": "i128"
+        },
+        {
+          "name": "end_time",
           "type": "u64"
         },
+        {
+          "name": "execute_after",
+          "type": "u64"
+        },
+        {
+          "name": "expires_at",
+          "type": "u64"
+        },
+        {
+          "name": "fee_budget",
+          "type": "i128"
+        },
+        {
+          "name": "interval",
+          "type": "u64"
+        },
+        {
+          "name": "occurrences",
+          "type": "u32"
+        },
+        {
+          "name": "recipient",
+          "type": "Address"
+        },
+        {
+          "name": "sender",
+          "type": "Address"
+        },
+        {
+          "name": "start_time",
+          "type": "u64"
+        },
+        {
+          "name": "token",
+          "type": "Address"
+        }
+      ],
+      "name": "StreamScheduled",
+      "owner": "admin",
+      "topics": [
+        {
+          "name": "intent_id",
+          "type": "u64"
+        }
+      ]
+    },
+    {
+      "data": [
+        {
+          "name": "amount",
+          "type": "i128"
+        },
+        {
+          "name": "fee",
+          "type": "i128"
+        },
+        {
+          "name": "lender",
+          "type": "Address"
+        },
+        {
+          "name": "recipient",
+          "type": "Address"
+        },
+        {
+          "name": "repayment_bps",
+          "type": "u32"
+        }
+      ],
+      "name": "AdvanceDrawn",
+      "owner": "core",
+      "topics": [
+        {
+          "name": "stream_id",
+          "type": "u64"
+        }
+      ]
+    },
+    {
+      "data": [
+        {
+          "name": "amount",
+          "type": "i128"
+        },
+        {
+          "name": "lender",
+          "type": "Address"
+        },
+        {
+          "name": "recipient",
+          "type": "Address"
+        },
+        {
+          "name": "remaining_unpaid",
+          "type": "i128"
+        }
+      ],
+      "name": "AdvanceLiquidated",
+      "owner": "core",
+      "topics": [
+        {
+          "name": "stream_id",
+          "type": "u64"
+        }
+      ]
+    },
+    {
+      "data": [
+        {
+          "name": "amount",
+          "type": "i128"
+        },
+        {
+          "name": "lender",
+          "type": "Address"
+        },
+        {
+          "name": "recipient",
+          "type": "Address"
+        },
+        {
+          "name": "remaining_owed",
+          "type": "i128"
+        }
+      ],
+      "name": "AdvanceRepaid",
+      "owner": "core",
+      "topics": [
+        {
+          "name": "stream_id",
+          "type": "u64"
+        }
+      ]
+    },
+    {
+      "data": [
+        {
+          "name": "changed_by",
+          "type": "Address"
+        }
+      ],
+      "name": "ContractFrozenStateChanged",
+      "owner": "core",
+      "topics": [
+        {
+          "name": "frozen",
+          "type": "bool"
+        }
+      ]
+    },
+    {
+      "data": [
+        {
+          "name": "executed_by",
+          "type": "Address"
+        }
+      ],
+      "name": "ContractUpgraded",
+      "owner": "core",
+      "topics": [
+        {
+          "name": "new_wasm_hash",
+          "type": "BytesN<32>"
+        }
+      ]
+    },
+    {
+      "data": [
+        {
+          "name": "amount",
+          "type": "i128"
+        },
+        {
+          "name": "fee_bps",
+          "type": "u32"
+        },
+        {
+          "name": "payer",
+          "type": "Address"
+        },
+        {
+          "name": "token",
+          "type": "Address"
+        }
+      ],
+      "name": "FeeCharged",
+      "owner": "core",
+      "topics": [
+        {
+          "name": "stream_id",
+          "type": "u64"
+        }
+      ]
+    },
+    {
+      "data": [
+        {
+          "name": "amount",
+          "type": "i128"
+        },
+        {
+          "name": "governor",
+          "type": "Address"
+        },
+        {
+          "name": "recipient",
+          "type": "Address"
+        },
+        {
+          "name": "withdrawn_total",
+          "type": "i128"
+        }
+      ],
+      "name": "FeeWithdrawn",
+      "owner": "core",
+      "topics": [
+        {
+          "name": "token",
+          "type": "Address"
+        }
+      ]
+    },
+    {
+      "data": [
+        {
+          "name": "callback_contract",
+          "type": "Address"
+        },
+        {
+          "name": "error_code",
+          "type": "u32"
+        },
+        {
+          "name": "event_class",
+          "type": "Symbol"
+        }
+      ],
+      "name": "HookFailed",
+      "owner": "core",
+      "topics": [
+        {
+          "name": "stream_id",
+          "type": "u64"
+        }
+      ]
+    },
+    {
+      "data": [
+        {
+          "name": "callback_contract",
+          "type": "Address"
+        },
+        {
+          "name": "event_class",
+          "type": "Symbol"
+        }
+      ],
+      "name": "HookInvoked",
+      "owner": "core",
+      "topics": [
+        {
+          "name": "stream_id",
+          "type": "u64"
+        }
+      ]
+    },
+    {
+      "data": [
+        {
+          "name": "callback_contract",
+          "type": "Address"
+        },
+        {
+          "name": "event_class",
+          "type": "Symbol"
+        },
+        {
+          "name": "selector",
+          "type": "Symbol"
+        }
+      ],
+      "name": "HookRegistered",
+      "owner": "core",
+      "topics": [
+        {
+          "name": "stream_id",
+          "type": "u64"
+        }
+      ]
+    },
+    {
+      "data": [
+        {
+          "name": "nonce",
+          "type": "u64"
+        },
+        {
+          "name": "pages",
+          "type": "u32"
+        },
+        {
+          "name": "records",
+          "type": "u64"
+        },
+        {
+          "name": "root",
+          "type": "BytesN<32>"
+        },
+        {
+          "name": "total_value",
+          "type": "i128"
+        }
+      ],
+      "name": "MigrationExported",
+      "owner": "core",
+      "topics": [
+        {
+          "name": "source",
+          "type": "Address"
+        }
+      ]
+    },
+    {
+      "data": [
+        {
+          "name": "nonce",
+          "type": "u64"
+        },
+        {
+          "name": "root",
+          "type": "BytesN<32>"
+        }
+      ],
+      "name": "MigrationFinalized",
+      "owner": "core",
+      "topics": [
+        {
+          "name": "source",
+          "type": "Address"
+        }
+      ]
+    },
+    {
+      "data": [
+        {
+          "name": "nonce",
+          "type": "u64"
+        },
+        {
+          "name": "pages",
+          "type": "u32"
+        },
+        {
+          "name": "records",
+          "type": "u64"
+        },
+        {
+          "name": "root",
+          "type": "BytesN<32>"
+        },
+        {
+          "name": "total_value",
+          "type": "i128"
+        }
+      ],
+      "name": "MigrationImported",
+      "owner": "core",
+      "topics": [
+        {
+          "name": "source",
+          "type": "Address"
+        }
+      ]
+    },
+    {
+      "data": [
+        {
+          "name": "max_stale_seconds",
+          "type": "u64"
+        },
+        {
+          "name": "threshold",
+          "type": "u32"
+        }
+      ],
+      "name": "OracleConfigUpdated",
+      "owner": "core",
+      "topics": []
+    },
+    {
+      "data": [
+        {
+          "name": "ledger_time",
+          "type": "u64"
+        }
+      ],
+      "name": "OracleStaleFallback",
+      "owner": "core",
+      "topics": [
+        {
+          "name": "stream_id",
+          "type": "u64"
+        }
+      ]
+    },
+    {
+      "data": [
+        {
+          "name": "ledger_time",
+          "type": "u64"
+        },
+        {
+          "name": "reported_time",
+          "type": "u64"
+        }
+      ],
+      "name": "OracleTimeReported",
+      "owner": "core",
+      "topics": [
+        {
+          "name": "publisher",
+          "type": "Address"
+        }
+      ]
+    },
+    {
+      "data": [
+        {
+          "name": "completed_streams",
+          "type": "u32"
+        },
+        {
+          "name": "score",
+          "type": "u32"
+        },
+        {
+          "name": "stream_id",
+          "type": "u64"
+        }
+      ],
+      "name": "ReputationUpdated",
+      "owner": "core",
+      "topics": [
+        {
+          "name": "subject",
+          "type": "Address"
+        }
+      ]
+    },
+    {
+      "data": [
         {
           "name": "end_id",
           "type": "u64"
@@ -1493,9 +2389,14 @@
         {
           "name": "is_complete",
           "type": "bool"
+        },
+        {
+          "name": "start_id",
+          "type": "u64"
         }
       ],
       "name": "StorageMigrated",
+      "owner": "core",
       "topics": [
         {
           "name": "from_version",
@@ -1505,8 +2406,7 @@
           "name": "to_version",
           "type": "u32"
         }
-      ],
-      "xdr_sample_hex": "000000000000000100000000000000000000000000000000000000000000000000000000000000020000000100000000000000030000000f0000001073746f726167655f6d69677261746564000000030000000100000003000000020000001100000001000000030000000f00000006656e645f6964000000000005000000000000000a0000000f0000000b69735f636f6d706c6574650000000000000000010000000f0000000873746172745f6964000000050000000000000001"
+      ]
     },
     {
       "data": [
@@ -1524,53 +2424,97 @@
         }
       ],
       "name": "StreamCancelled",
+      "owner": "core",
       "topics": [
         {
           "name": "stream_id",
           "type": "u64"
         }
-      ],
-      "xdr_sample_hex": "000000000000000100000000000000000000000000000000000000000000000000000000000000020000000100000000000000020000000f0000001073747265616d5f63616e63656c6c65640000000500000000000000010000001100000001000000030000000f0000000c63616e63656c6c65645f6279000000120000000100000000000000000000000000000000000000000000000000000000000000030000000f00000010726563697069656e745f616d6f756e740000000a0000000000000000000000000000012c0000000f0000000d73656e6465725f616d6f756e740000000000000a000000000000000000000000000002bc"
+      ]
     },
     {
       "data": [
         {
-          "name": "sender",
-          "type": "Address"
-        },
-        {
-          "name": "recipient",
-          "type": "Address"
-        },
-        {
-          "name": "token",
-          "type": "Address"
+          "name": "cancelable",
+          "type": "bool"
         },
         {
           "name": "deposit",
           "type": "i128"
         },
         {
-          "name": "start_time",
-          "type": "u64"
-        },
-        {
           "name": "end_time",
           "type": "u64"
         },
         {
-          "name": "cancelable",
-          "type": "bool"
+          "name": "recipient",
+          "type": "Address"
+        },
+        {
+          "name": "sender",
+          "type": "Address"
+        },
+        {
+          "name": "start_time",
+          "type": "u64"
+        },
+        {
+          "name": "token",
+          "type": "Address"
         }
       ],
       "name": "StreamCreated",
+      "owner": "core",
       "topics": [
         {
           "name": "stream_id",
           "type": "u64"
         }
+      ]
+    },
+    {
+      "data": [
+        {
+          "name": "error_code",
+          "type": "u32"
+        },
+        {
+          "name": "recipient",
+          "type": "Address"
+        }
       ],
-      "xdr_sample_hex": "000000000000000100000000000000000000000000000000000000000000000000000000000000020000000100000000000000020000000f0000000e73747265616d5f6372656174656400000000000500000000000000010000001100000001000000070000000f0000000a63616e63656c61626c65000000000000000000010000000f000000076465706f736974000000000a000000000000000000000000000003e80000000f00000008656e645f74696d650000000500000000000000c80000000f00000009726563697069656e74000000000000120000000100000000000000000000000000000000000000000000000000000000000000040000000f0000000673656e6465720000000000120000000100000000000000000000000000000000000000000000000000000000000000030000000f0000000a73746172745f74696d6500000000000500000000000000640000000f00000005746f6b656e00000000000012000000010000000000000000000000000000000000000000000000000000000000000005"
+      "name": "StreamNftLinkFailed",
+      "owner": "core",
+      "topics": [
+        {
+          "name": "stream_id",
+          "type": "u64"
+        },
+        {
+          "name": "nft_contract",
+          "type": "Address"
+        }
+      ]
+    },
+    {
+      "data": [
+        {
+          "name": "recipient",
+          "type": "Address"
+        }
+      ],
+      "name": "StreamNftMinted",
+      "owner": "core",
+      "topics": [
+        {
+          "name": "stream_id",
+          "type": "u64"
+        },
+        {
+          "name": "nft_contract",
+          "type": "Address"
+        }
+      ]
     },
     {
       "data": [
@@ -1580,32 +2524,32 @@
         }
       ],
       "name": "StreamPaused",
+      "owner": "core",
       "topics": [
         {
           "name": "stream_id",
           "type": "u64"
         }
-      ],
-      "xdr_sample_hex": "000000000000000100000000000000000000000000000000000000000000000000000000000000020000000100000000000000020000000f0000000d73747265616d5f7061757365640000000000000500000000000000010000001100000001000000010000000f000000097061757365645f6174000000000000050000000000000096"
+      ]
     },
     {
       "data": [
         {
-          "name": "token",
-          "type": "Option<Address>"
+          "name": "new_policy",
+          "type": "StreamPolicy"
         },
         {
           "name": "old_policy",
           "type": "Option<StreamPolicy>"
         },
         {
-          "name": "new_policy",
-          "type": "StreamPolicy"
+          "name": "token",
+          "type": "Option<Address>"
         }
       ],
       "name": "StreamPolicySet",
-      "topics": [],
-      "xdr_sample_hex": "000000000000000100000000000000000000000000000000000000000000000000000000000000020000000100000000000000010000000f0000001173747265616d5f706f6c6963795f7365740000000000001100000001000000020000000f0000000a6e65775f706f6c69637900000000001100000001000000050000000f0000000c6d61785f6475726174696f6e0000000500000000000151800000000f000000086d61785f726174650000000a000000000000000000000000000003e80000000f0000000b6d696e5f6465706f736974000000000a000000000000000000000000000000640000000f0000000c6d696e5f6475726174696f6e00000005000000000000003c0000000f000000086d696e5f726174650000000a000000000000000000000000000000010000000f00000005746f6b656e00000000000012000000010000000000000000000000000000000000000000000000000000000000000005"
+      "owner": "core",
+      "topics": []
     },
     {
       "data": [
@@ -1619,37 +2563,37 @@
         }
       ],
       "name": "StreamRecordMigrated",
+      "owner": "core",
       "topics": [
         {
           "name": "stream_id",
           "type": "u64"
         }
-      ],
-      "xdr_sample_hex": "000000000000000100000000000000000000000000000000000000000000000000000000000000020000000100000000000000020000000f0000001673747265616d5f7265636f72645f6d6967726174656400000000000500000000000000010000001100000001000000020000000f0000000c66726f6d5f76657273696f6e00000003000000010000000f0000000a746f5f76657273696f6e00000000000300000002"
+      ]
     },
     {
       "data": [
         {
-          "name": "previous_target",
-          "type": "Address"
+          "name": "at_creation",
+          "type": "bool"
         },
         {
           "name": "new_target",
           "type": "Address"
         },
         {
-          "name": "at_creation",
-          "type": "bool"
+          "name": "previous_target",
+          "type": "Address"
         }
       ],
       "name": "StreamRefundTargetChanged",
+      "owner": "core",
       "topics": [
         {
           "name": "stream_id",
           "type": "u64"
         }
-      ],
-      "xdr_sample_hex": "000000000000000100000000000000000000000000000000000000000000000000000000000000020000000100000000000000020000000f0000001c73747265616d5f726566756e645f7461726765745f6368616e6765640000000500000000000000010000001100000001000000030000000f0000000b61745f6372656174696f6e0000000000000000000000000f0000000a6e65775f7461726765740000000000120000000100000000000000000000000000000000000000000000000000000000000000040000000f0000000f70726576696f75735f7461726765740000000012000000010000000000000000000000000000000000000000000000000000000000000003"
+      ]
     },
     {
       "data": [
@@ -1659,80 +2603,40 @@
         }
       ],
       "name": "StreamResumed",
+      "owner": "core",
       "topics": [
         {
           "name": "stream_id",
           "type": "u64"
         }
-      ],
-      "xdr_sample_hex": "000000000000000100000000000000000000000000000000000000000000000000000000000000020000000100000000000000020000000f0000000e73747265616d5f726573756d656400000000000500000000000000010000001100000001000000010000000f0000000c6e65775f656e645f74696d650000000500000000000000fa"
+      ]
     },
     {
       "data": [
         {
-          "name": "sender",
-          "type": "Address"
-        },
-        {
-          "name": "recipient",
-          "type": "Address"
-        },
-        {
-          "name": "token",
-          "type": "Address"
-        },
-        {
-          "name": "deposit",
-          "type": "i128"
-        },
-        {
-          "name": "start_time",
-          "type": "u64"
-        },
-        {
-          "name": "end_time",
-          "type": "u64"
-        },
-        {
-          "name": "cancelable",
+          "name": "depleted",
           "type": "bool"
         },
         {
-          "name": "interval",
-          "type": "u64"
-        },
-        {
-          "name": "occurrences",
+          "name": "entries_removed",
           "type": "u32"
         },
         {
-          "name": "fee_budget",
-          "type": "i128"
-        },
-        {
-          "name": "execute_after",
-          "type": "u64"
-        },
-        {
-          "name": "expires_at",
-          "type": "u64"
+          "name": "refund_target",
+          "type": "Address"
         }
       ],
-      "name": "StreamScheduled",
+      "name": "StreamSwept",
+      "owner": "core",
       "topics": [
         {
-          "name": "intent_id",
+          "name": "stream_id",
           "type": "u64"
         }
-      ],
-      "xdr_sample_hex": "000000000000000100000000000000000000000000000000000000000000000000000000000000020000000100000000000000020000000f0000001073747265616d5f7363686564756c656400000005000000000000000100000011000000010000000c0000000f0000000a63616e63656c61626c65000000000000000000010000000f000000076465706f736974000000000a000000000000000000000000000003e80000000f00000008656e645f74696d650000000500000000000000c80000000f0000000d657865637574655f61667465720000000000000500000000000000640000000f0000000a657870697265735f61740000000000050000000000004e200000000f0000000a6665655f62756467657400000000000a0000000000000000000000000000000a0000000f00000008696e74657276616c000000050000000000000e100000000f0000000b6f6363757272656e6365730000000003000000050000000f00000009726563697069656e74000000000000120000000100000000000000000000000000000000000000000000000000000000000000040000000f0000000673656e6465720000000000120000000100000000000000000000000000000000000000000000000000000000000000030000000f0000000a73746172745f74696d6500000000000500000000000000640000000f00000005746f6b656e00000000000012000000010000000000000000000000000000000000000000000000000000000000000005"
+      ]
     },
     {
       "data": [
-        {
-          "name": "sender",
-          "type": "Address"
-        },
         {
           "name": "amount",
           "type": "i128"
@@ -1740,16 +2644,20 @@
         {
           "name": "new_deposit",
           "type": "i128"
+        },
+        {
+          "name": "sender",
+          "type": "Address"
         }
       ],
       "name": "StreamToppedUp",
+      "owner": "core",
       "topics": [
         {
           "name": "stream_id",
           "type": "u64"
         }
-      ],
-      "xdr_sample_hex": "000000000000000100000000000000000000000000000000000000000000000000000000000000020000000100000000000000020000000f0000001073747265616d5f746f707065645f75700000000500000000000000010000001100000001000000030000000f00000006616d6f756e7400000000000a000000000000000000000000000001f40000000f0000000b6e65775f6465706f736974000000000a000000000000000000000000000005dc0000000f0000000673656e646572000000000012000000010000000000000000000000000000000000000000000000000000000000000003"
+      ]
     },
     {
       "data": [
@@ -1759,13 +2667,69 @@
         }
       ],
       "name": "StreamsCreated",
+      "owner": "core",
       "topics": [
         {
           "name": "sender",
           "type": "Address"
         }
+      ]
+    },
+    {
+      "data": [
+        {
+          "name": "duration",
+          "type": "u64"
+        },
+        {
+          "name": "token",
+          "type": "Address"
+        },
+        {
+          "name": "version",
+          "type": "u32"
+        }
       ],
-      "xdr_sample_hex": "000000000000000100000000000000000000000000000000000000000000000000000000000000020000000100000000000000020000000f0000000f73747265616d735f6372656174656400000000120000000100000000000000000000000000000000000000000000000000000000000000030000001100000001000000010000000f0000000a73747265616d5f6964730000000000100000000100000002000000050000000000000001000000050000000000000002"
+      "name": "TemplateApproved",
+      "owner": "core",
+      "topics": [
+        {
+          "name": "template_id",
+          "type": "u32"
+        }
+      ]
+    },
+    {
+      "data": [
+        {
+          "name": "deposit",
+          "type": "i128"
+        },
+        {
+          "name": "recipient",
+          "type": "Address"
+        },
+        {
+          "name": "sender",
+          "type": "Address"
+        },
+        {
+          "name": "stream_id",
+          "type": "u64"
+        },
+        {
+          "name": "version",
+          "type": "u32"
+        }
+      ],
+      "name": "TemplateInstantiated",
+      "owner": "core",
+      "topics": [
+        {
+          "name": "template_id",
+          "type": "u32"
+        }
+      ]
     },
     {
       "data": [
@@ -1775,43 +2739,43 @@
         }
       ],
       "name": "UpgradeCancelled",
+      "owner": "core",
       "topics": [
         {
           "name": "new_wasm_hash",
           "type": "BytesN<32>"
         }
-      ],
-      "xdr_sample_hex": "000000000000000100000000000000000000000000000000000000000000000000000000000000020000000100000000000000020000000f00000011757067726164655f63616e63656c6c65640000000000000d0000002001010101010101010101010101010101010101010101010101010101010101010000001100000001000000010000000f0000000c63616e63656c6c65645f627900000012000000010000000000000000000000000000000000000000000000000000000000000001"
+      ]
     },
     {
       "data": [
-        {
-          "name": "unlock_time",
-          "type": "u64"
-        },
         {
           "name": "proposer",
           "type": "Address"
+        },
+        {
+          "name": "unlock_time",
+          "type": "u64"
         }
       ],
       "name": "UpgradeProposed",
+      "owner": "core",
       "topics": [
         {
           "name": "new_wasm_hash",
           "type": "BytesN<32>"
         }
-      ],
-      "xdr_sample_hex": "000000000000000100000000000000000000000000000000000000000000000000000000000000020000000100000000000000020000000f00000010757067726164655f70726f706f7365640000000d0000002001010101010101010101010101010101010101010101010101010101010101010000001100000001000000020000000f0000000870726f706f736572000000120000000100000000000000000000000000000000000000000000000000000000000000010000000f0000000b756e6c6f636b5f74696d65000000000500000000000003e8"
+      ]
     },
     {
       "data": [
         {
-          "name": "recipient",
-          "type": "Address"
-        },
-        {
           "name": "amount",
           "type": "i128"
+        },
+        {
+          "name": "recipient",
+          "type": "Address"
         },
         {
           "name": "withdrawn_total",
@@ -1819,310 +2783,2242 @@
         }
       ],
       "name": "Withdrawn",
+      "owner": "core",
       "topics": [
         {
           "name": "stream_id",
           "type": "u64"
         }
-      ],
-      "xdr_sample_hex": "000000000000000100000000000000000000000000000000000000000000000000000000000000020000000100000000000000020000000f0000000977697468647261776e0000000000000500000000000000010000001100000001000000030000000f00000006616d6f756e7400000000000a000000000000000000000000000001f40000000f00000009726563697069656e74000000000000120000000100000000000000000000000000000000000000000000000000000000000000040000000f0000000f77697468647261776e5f746f74616c000000000a000000000000000000000000000001f4"
+      ]
     }
   ],
-  "fingerprint": "ed17fdaf7a9c793c959c35e0db3be42187629d9909bcb413fcac6901477cd49e",
+  "fingerprint": "1cc06ed780fc953ed0c07ca85551e91d40559535b37de131bec505d4acb2a0cd",
   "storage_keys": [
     {
-      "enum": "DataKey",
-      "name": "ContractFrozen",
-      "shape": "ContractFrozen",
-      "storage_type": "instance",
-      "xdr_sample_hex": "0000001000000001000000010000000f0000000e436f6e747261637446726f7a656e0000"
+      "kind": "enum",
+      "name": "AdminDataKey",
+      "owner": "admin",
+      "variants": [
+        {
+          "index": 0,
+          "name": "CoreContract"
+        },
+        {
+          "index": 1,
+          "name": "Governor"
+        }
+      ]
     },
     {
-      "enum": "DataKey",
-      "name": "FeeBps",
-      "shape": "FeeBps",
-      "storage_type": "instance",
-      "xdr_sample_hex": "0000001000000001000000010000000f000000064665654270730000"
+      "kind": "enum",
+      "name": "GovernanceDataKey",
+      "owner": "admin",
+      "variants": [
+        {
+          "index": 0,
+          "name": "Signers"
+        },
+        {
+          "index": 1,
+          "name": "VetoWindow"
+        },
+        {
+          "index": 2,
+          "name": "ProposalCount"
+        },
+        {
+          "index": 3,
+          "name": "Proposal",
+          "payload": [
+            "u64"
+          ]
+        }
+      ]
     },
     {
-      "enum": "DataKey",
-      "name": "Governor",
-      "shape": "Governor",
-      "storage_type": "instance",
-      "xdr_sample_hex": "0000001000000001000000010000000f00000008476f7665726e6f72"
+      "kind": "enum",
+      "name": "OwnershipDataKey",
+      "owner": "admin",
+      "variants": [
+        {
+          "index": 0,
+          "name": "PendingOwnership",
+          "payload": [
+            "u64"
+          ]
+        },
+        {
+          "index": 1,
+          "name": "PendingSenderTransfer",
+          "payload": [
+            "u64"
+          ]
+        }
+      ]
     },
     {
-      "enum": "DataKey",
-      "name": "Intent",
-      "shape": "Intent(u64)",
-      "storage_type": "persistent",
-      "xdr_sample_hex": "0000001000000001000000020000000f00000006496e74656e740000000000050000000000000001"
+      "kind": "enum",
+      "name": "PolicyDataKey",
+      "owner": "admin",
+      "variants": [
+        {
+          "index": 0,
+          "name": "Admin"
+        },
+        {
+          "index": 1,
+          "name": "PendingAdmin"
+        },
+        {
+          "index": 2,
+          "name": "TimelockDelay"
+        },
+        {
+          "index": 3,
+          "name": "QueuedAsset",
+          "payload": [
+            "Address"
+          ]
+        }
+      ]
     },
     {
-      "enum": "DataKey",
-      "name": "MigrationCursor",
-      "shape": "MigrationCursor",
-      "storage_type": "instance",
-      "xdr_sample_hex": "0000001000000001000000010000000f0000000f4d6967726174696f6e437572736f7200"
+      "kind": "enum",
+      "name": "RateDataKey",
+      "owner": "admin",
+      "variants": [
+        {
+          "index": 0,
+          "name": "PendingRateChange",
+          "payload": [
+            "u64"
+          ]
+        }
+      ]
     },
     {
-      "enum": "DataKey",
-      "name": "NextIntentId",
-      "shape": "NextIntentId",
-      "storage_type": "instance",
-      "xdr_sample_hex": "0000001000000001000000010000000f0000000c4e657874496e74656e744964"
+      "kind": "enum",
+      "name": "ScheduleDataKey",
+      "owner": "admin",
+      "variants": [
+        {
+          "index": 0,
+          "name": "NextIntentId"
+        },
+        {
+          "index": 1,
+          "name": "Intent",
+          "payload": [
+            "u64"
+          ]
+        },
+        {
+          "index": 2,
+          "name": "SenderIntents",
+          "payload": [
+            "Address"
+          ]
+        }
+      ]
     },
     {
-      "enum": "DataKey",
-      "name": "NextStreamId",
-      "shape": "NextStreamId",
-      "storage_type": "instance",
-      "xdr_sample_hex": "0000001000000001000000010000000f0000000c4e65787453747265616d4964"
+      "kind": "enum",
+      "name": "SponsorKey",
+      "owner": "admin",
+      "variants": [
+        {
+          "index": 0,
+          "name": "SponsorConfig",
+          "payload": [
+            "Address"
+          ]
+        },
+        {
+          "index": 1,
+          "name": "OperatorKey",
+          "payload": [
+            "Address"
+          ]
+        },
+        {
+          "index": 2,
+          "name": "SponsorPeriod",
+          "payload": [
+            "Address"
+          ]
+        },
+        {
+          "index": 3,
+          "name": "BeneficiaryKey",
+          "payload": [
+            "Address"
+          ]
+        },
+        {
+          "index": 4,
+          "name": "BeneficiarySpend",
+          "payload": [
+            "Address",
+            "Address"
+          ]
+        },
+        {
+          "index": 5,
+          "name": "ClaimNonce",
+          "payload": [
+            "Address",
+            "Address",
+            "u64"
+          ]
+        }
+      ]
     },
     {
-      "enum": "DataKey",
-      "name": "OracleConfig",
-      "shape": "OracleConfig",
-      "storage_type": "instance",
-      "xdr_sample_hex": "0000001000000001000000010000000f0000000c4f7261636c65436f6e666967"
+      "kind": "enum",
+      "name": "DataKey",
+      "owner": "core",
+      "variants": [
+        {
+          "index": 0,
+          "name": "NextStreamId"
+        },
+        {
+          "index": 1,
+          "name": "Stream",
+          "payload": [
+            "u64"
+          ]
+        },
+        {
+          "index": 2,
+          "name": "RecipientStreams",
+          "payload": [
+            "Address"
+          ]
+        },
+        {
+          "index": 3,
+          "name": "SenderStreams",
+          "payload": [
+            "Address"
+          ]
+        },
+        {
+          "index": 4,
+          "name": "NextIntentId"
+        },
+        {
+          "index": 5,
+          "name": "Intent",
+          "payload": [
+            "u64"
+          ]
+        },
+        {
+          "index": 6,
+          "name": "SenderIntents",
+          "payload": [
+            "Address"
+          ]
+        },
+        {
+          "index": 7,
+          "name": "Governor"
+        },
+        {
+          "index": 8,
+          "name": "AdminContract"
+        },
+        {
+          "index": 9,
+          "name": "PendingGovernor"
+        },
+        {
+          "index": 10,
+          "name": "FeeBps"
+        },
+        {
+          "index": 11,
+          "name": "Treasury",
+          "payload": [
+            "Address"
+          ]
+        },
+        {
+          "index": 12,
+          "name": "StreamFee",
+          "payload": [
+            "u64"
+          ]
+        },
+        {
+          "index": 13,
+          "name": "SchemaVersion"
+        },
+        {
+          "index": 14,
+          "name": "ContractFrozen"
+        },
+        {
+          "index": 15,
+          "name": "PendingUpgrade"
+        },
+        {
+          "index": 16,
+          "name": "MigrationCursor"
+        },
+        {
+          "index": 17,
+          "name": "OracleConfig"
+        },
+        {
+          "index": 18,
+          "name": "OracleReport",
+          "payload": [
+            "Address"
+          ]
+        },
+        {
+          "index": 19,
+          "name": "RateSegments",
+          "payload": [
+            "u64"
+          ]
+        },
+        {
+          "index": 20,
+          "name": "SenderHistory",
+          "payload": [
+            "u64"
+          ]
+        },
+        {
+          "index": 21,
+          "name": "TransferPending",
+          "payload": [
+            "u64"
+          ]
+        },
+        {
+          "index": 22,
+          "name": "RefundTarget",
+          "payload": [
+            "u64"
+          ]
+        },
+        {
+          "index": 23,
+          "name": "StreamPause",
+          "payload": [
+            "u64"
+          ]
+        },
+        {
+          "index": 24,
+          "name": "ReceivablesConfig"
+        },
+        {
+          "index": 25,
+          "name": "Advance",
+          "payload": [
+            "u64"
+          ]
+        },
+        {
+          "index": 26,
+          "name": "NextConditionId"
+        },
+        {
+          "index": 27,
+          "name": "StreamCondition",
+          "payload": [
+            "u64"
+          ]
+        },
+        {
+          "index": 28,
+          "name": "ConditionAttestation",
+          "payload": [
+            "u64",
+            "Address"
+          ]
+        },
+        {
+          "index": 29,
+          "name": "Template",
+          "payload": [
+            "u32",
+            "u32"
+          ]
+        },
+        {
+          "index": 30,
+          "name": "LatestTemplateVersion",
+          "payload": [
+            "u32"
+          ]
+        },
+        {
+          "index": 31,
+          "name": "StreamTemplateLineage",
+          "payload": [
+            "u64"
+          ]
+        },
+        {
+          "index": 32,
+          "name": "StreamHook",
+          "payload": [
+            "u64",
+            "Symbol"
+          ]
+        },
+        {
+          "index": 33,
+          "name": "StreamReentrancyLock",
+          "payload": [
+            "u64"
+          ]
+        },
+        {
+          "index": 34,
+          "name": "StreamLineage",
+          "payload": [
+            "u64"
+          ]
+        },
+        {
+          "index": 35,
+          "name": "StreamNftLink",
+          "payload": [
+            "u64"
+          ]
+        },
+        {
+          "index": 36,
+          "name": "AtomicMintLock"
+        }
+      ]
     },
     {
-      "enum": "DataKey",
-      "name": "OracleReport",
-      "shape": "OracleReport(Address)",
-      "storage_type": "persistent",
-      "xdr_sample_hex": "0000001000000001000000020000000f0000000c4f7261636c655265706f727400000012000000010000000000000000000000000000000000000000000000000000000000000003"
+      "kind": "enum",
+      "name": "DisputeKey",
+      "owner": "core",
+      "variants": [
+        {
+          "index": 0,
+          "name": "Active",
+          "payload": [
+            "u64"
+          ]
+        },
+        {
+          "index": 1,
+          "name": "Count",
+          "payload": [
+            "u64"
+          ]
+        }
+      ]
     },
     {
-      "enum": "DataKey",
-      "name": "PendingGovernor",
-      "shape": "PendingGovernor",
-      "storage_type": "instance",
-      "xdr_sample_hex": "0000001000000001000000010000000f0000000f50656e64696e67476f7665726e6f7200"
+      "kind": "enum",
+      "name": "MigrationDataKey",
+      "owner": "core",
+      "variants": [
+        {
+          "index": 0,
+          "name": "ExportSession"
+        },
+        {
+          "index": 1,
+          "name": "ExportLastKey"
+        },
+        {
+          "index": 2,
+          "name": "ExportPageRoot",
+          "payload": [
+            "u32"
+          ]
+        },
+        {
+          "index": 3,
+          "name": "ImportSession"
+        },
+        {
+          "index": 4,
+          "name": "ImportPageDone",
+          "payload": [
+            "u32"
+          ]
+        },
+        {
+          "index": 5,
+          "name": "ConsumedRoot",
+          "payload": [
+            "BytesN<32>"
+          ]
+        }
+      ]
     },
     {
-      "enum": "DataKey",
-      "name": "PendingOwnership",
-      "shape": "PendingOwnership(u64)",
-      "storage_type": "persistent",
-      "xdr_sample_hex": "0000001000000001000000020000000f0000001050656e64696e674f776e657273686970000000050000000000000001"
+      "kind": "enum",
+      "name": "PolicyDataKey",
+      "owner": "core",
+      "variants": [
+        {
+          "index": 0,
+          "name": "Asset",
+          "payload": [
+            "Address"
+          ]
+        },
+        {
+          "index": 1,
+          "name": "StreamPolicy",
+          "payload": [
+            "Address"
+          ]
+        },
+        {
+          "index": 2,
+          "name": "GlobalStreamPolicy"
+        }
+      ]
     },
     {
-      "enum": "DataKey",
-      "name": "PendingRateChange",
-      "shape": "PendingRateChange(u64)",
-      "storage_type": "persistent",
-      "xdr_sample_hex": "0000001000000001000000020000000f0000001150656e64696e67526174654368616e6765000000000000050000000000000001"
+      "kind": "enum",
+      "name": "ReputationDataKey",
+      "owner": "core",
+      "variants": [
+        {
+          "index": 0,
+          "name": "Record",
+          "payload": [
+            "Address"
+          ]
+        },
+        {
+          "index": 1,
+          "name": "StreamRefills",
+          "payload": [
+            "u64"
+          ]
+        }
+      ]
+    }
+  ],
+  "types": [
+    {
+      "kind": "enum",
+      "name": "GovernanceAction",
+      "owner": "admin",
+      "variants": [
+        {
+          "index": 0,
+          "name": "SetFeeBps",
+          "payload": [
+            "u32"
+          ]
+        },
+        {
+          "index": 1,
+          "name": "SetStreamPolicy",
+          "payload": [
+            "Option<Address>",
+            "StreamPolicy"
+          ]
+        },
+        {
+          "index": 2,
+          "name": "SetFrozen",
+          "payload": [
+            "bool"
+          ]
+        },
+        {
+          "index": 3,
+          "name": "WithdrawTreasury",
+          "payload": [
+            "Address",
+            "Address",
+            "i128"
+          ]
+        },
+        {
+          "index": 4,
+          "name": "NominateGovernor",
+          "payload": [
+            "Address"
+          ]
+        },
+        {
+          "index": 5,
+          "name": "ProposeUpgrade",
+          "payload": [
+            "BytesN<32>",
+            "u64"
+          ]
+        },
+        {
+          "index": 6,
+          "name": "ExecuteUpgrade"
+        },
+        {
+          "index": 7,
+          "name": "MigrateStorage",
+          "payload": [
+            "u64",
+            "u32"
+          ]
+        },
+        {
+          "index": 8,
+          "name": "SetOracleConfig",
+          "payload": [
+            "Vec<Address>",
+            "u32",
+            "u64"
+          ]
+        },
+        {
+          "index": 9,
+          "name": "SetSigners",
+          "payload": [
+            "Vec<Address>"
+          ]
+        },
+        {
+          "index": 10,
+          "name": "SetVetoWindow",
+          "payload": [
+            "u64"
+          ]
+        },
+        {
+          "index": 11,
+          "name": "BeginMigrationExport"
+        },
+        {
+          "index": 12,
+          "name": "BeginMigrationImport",
+          "payload": [
+            "Address"
+          ]
+        }
+      ]
     },
     {
-      "enum": "DataKey",
-      "name": "PendingSenderTransfer",
-      "shape": "PendingSenderTransfer(u64)",
-      "storage_type": "persistent",
-      "xdr_sample_hex": "0000001000000001000000020000000f0000001550656e64696e6753656e6465725472616e73666572000000000000050000000000000001"
-    },
-    {
-      "enum": "DataKey",
-      "name": "PendingUpgrade",
-      "shape": "PendingUpgrade",
-      "storage_type": "instance",
-      "xdr_sample_hex": "0000001000000001000000010000000f0000000e50656e64696e67557067726164650000"
-    },
-    {
-      "enum": "DataKey",
-      "name": "RateSegments",
-      "shape": "RateSegments(u64)",
-      "storage_type": "persistent",
-      "xdr_sample_hex": "0000001000000001000000020000000f0000000c526174655365676d656e7473000000050000000000000001"
-    },
-    {
-      "enum": "DataKey",
-      "name": "RecipientStreams",
-      "shape": "RecipientStreams(Address)",
-      "storage_type": "persistent",
-      "xdr_sample_hex": "0000001000000001000000020000000f00000010526563697069656e7453747265616d7300000012000000010000000000000000000000000000000000000000000000000000000000000004"
-    },
-    {
-      "enum": "DataKey",
-      "name": "RefundTarget",
-      "shape": "RefundTarget(u64)",
-      "storage_type": "persistent",
-      "xdr_sample_hex": "0000001000000001000000020000000f0000000c526566756e64546172676574000000050000000000000001"
-    },
-    {
-      "enum": "DataKey",
-      "name": "SchemaVersion",
-      "shape": "SchemaVersion",
-      "storage_type": "instance",
-      "xdr_sample_hex": "0000001000000001000000010000000f0000000d536368656d6156657273696f6e000000"
-    },
-    {
-      "enum": "DataKey",
-      "name": "SenderHistory",
-      "shape": "SenderHistory(u64)",
-      "storage_type": "persistent",
-      "xdr_sample_hex": "0000001000000001000000020000000f0000000d53656e646572486973746f7279000000000000050000000000000001"
-    },
-    {
-      "enum": "DataKey",
-      "name": "SenderIntents",
-      "shape": "SenderIntents(Address)",
-      "storage_type": "persistent",
-      "xdr_sample_hex": "0000001000000001000000020000000f0000000d53656e646572496e74656e747300000000000012000000010000000000000000000000000000000000000000000000000000000000000003"
-    },
-    {
-      "enum": "DataKey",
-      "name": "SenderStreams",
-      "shape": "SenderStreams(Address)",
-      "storage_type": "persistent",
-      "xdr_sample_hex": "0000001000000001000000020000000f0000000d53656e64657253747265616d7300000000000012000000010000000000000000000000000000000000000000000000000000000000000003"
-    },
-    {
-      "enum": "DataKey",
-      "name": "Stream",
-      "shape": "Stream(u64)",
-      "storage_type": "persistent",
-      "xdr_sample_hex": "0000001000000001000000020000000f0000000653747265616d0000000000050000000000000001"
-    },
-    {
-      "enum": "DataKey",
-      "name": "StreamFee",
-      "shape": "StreamFee(u64)",
-      "storage_type": "persistent",
-      "xdr_sample_hex": "0000001000000001000000020000000f0000000953747265616d466565000000000000050000000000000001"
-    },
-    {
-      "enum": "DataKey",
-      "name": "StreamPause",
-      "shape": "StreamPause(u64)",
-      "storage_type": "persistent",
-      "xdr_sample_hex": "0000001000000001000000020000000f0000000b53747265616d506175736500000000050000000000000001"
-    },
-    {
-      "enum": "DataKey",
-      "name": "Treasury",
-      "shape": "Treasury(Address)",
-      "storage_type": "persistent",
-      "xdr_sample_hex": "0000001000000001000000020000000f00000008547265617375727900000012000000010000000000000000000000000000000000000000000000000000000000000005"
-    },
-    {
-      "enum": "GovernanceDataKey",
+      "fields": [
+        {
+          "name": "action",
+          "type": "GovernanceAction"
+        },
+        {
+          "name": "executable_at",
+          "type": "u64"
+        },
+        {
+          "name": "executed",
+          "type": "bool"
+        },
+        {
+          "name": "id",
+          "type": "u64"
+        },
+        {
+          "name": "proposed_at",
+          "type": "u64"
+        },
+        {
+          "name": "proposed_by",
+          "type": "Address"
+        },
+        {
+          "name": "signers",
+          "type": "Vec<Address>"
+        },
+        {
+          "name": "vetoed",
+          "type": "bool"
+        }
+      ],
+      "kind": "struct",
       "name": "Proposal",
-      "shape": "Proposal(u64)",
-      "storage_type": "persistent",
-      "xdr_sample_hex": "0000001000000001000000020000000f0000000850726f706f73616c000000050000000000000001"
+      "owner": "admin"
     },
     {
-      "enum": "GovernanceDataKey",
-      "name": "ProposalCount",
-      "shape": "ProposalCount",
-      "storage_type": "instance",
-      "xdr_sample_hex": "0000001000000001000000010000000f0000000d50726f706f73616c436f756e74000000"
+      "fields": [
+        {
+          "name": "fee",
+          "type": "i128"
+        },
+        {
+          "name": "lender",
+          "type": "Address"
+        },
+        {
+          "name": "principal",
+          "type": "i128"
+        },
+        {
+          "name": "recipient",
+          "type": "Address"
+        },
+        {
+          "name": "repaid",
+          "type": "i128"
+        },
+        {
+          "name": "repayment_bps",
+          "type": "u32"
+        },
+        {
+          "name": "stream_id",
+          "type": "u64"
+        },
+        {
+          "name": "total_owed",
+          "type": "i128"
+        }
+      ],
+      "kind": "struct",
+      "name": "Advance",
+      "owner": "core"
     },
     {
-      "enum": "GovernanceDataKey",
-      "name": "Signers",
-      "shape": "Signers",
-      "storage_type": "instance",
-      "xdr_sample_hex": "0000001000000001000000010000000f000000075369676e65727300"
+      "fields": [
+        {
+          "name": "amount",
+          "type": "i128"
+        },
+        {
+          "name": "token",
+          "type": "Address"
+        }
+      ],
+      "kind": "struct",
+      "name": "AssetTransfer",
+      "owner": "core"
     },
     {
-      "enum": "GovernanceDataKey",
-      "name": "VetoWindow",
-      "shape": "VetoWindow",
-      "storage_type": "instance",
-      "xdr_sample_hex": "0000001000000001000000010000000f0000000a5665746f57696e646f770000"
+      "fields": [
+        {
+          "name": "cancelable",
+          "type": "bool"
+        },
+        {
+          "name": "deposit",
+          "type": "i128"
+        },
+        {
+          "name": "end_time",
+          "type": "u64"
+        },
+        {
+          "name": "recipient",
+          "type": "Address"
+        },
+        {
+          "name": "sender",
+          "type": "Address"
+        },
+        {
+          "name": "start_time",
+          "type": "u64"
+        },
+        {
+          "name": "token",
+          "type": "Address"
+        }
+      ],
+      "kind": "struct",
+      "name": "BatchEntry",
+      "owner": "core"
     },
     {
-      "enum": "PolicyDataKey",
-      "name": "Admin",
-      "shape": "Admin",
-      "storage_type": "instance",
-      "xdr_sample_hex": "0000001000000001000000010000000f0000000541646d696e000000"
+      "fields": [
+        {
+          "name": "error_code",
+          "type": "u32"
+        },
+        {
+          "name": "stream_id",
+          "type": "u64"
+        }
+      ],
+      "kind": "struct",
+      "name": "ClaimFailure",
+      "owner": "core"
     },
     {
-      "enum": "PolicyDataKey",
-      "name": "Asset",
-      "shape": "Asset(Address)",
-      "storage_type": "persistent",
-      "xdr_sample_hex": "0000001000000001000000020000000f00000005417373657400000000000012000000010000000000000000000000000000000000000000000000000000000000000005"
+      "kind": "enum",
+      "name": "ExportPhase",
+      "owner": "core",
+      "variants": [
+        {
+          "index": 0,
+          "name": "Exporting"
+        },
+        {
+          "index": 1,
+          "name": "Exported"
+        }
+      ]
     },
     {
-      "enum": "PolicyDataKey",
-      "name": "GlobalStreamPolicy",
-      "shape": "GlobalStreamPolicy",
-      "storage_type": "instance",
-      "xdr_sample_hex": "0000001000000001000000010000000f00000012476c6f62616c53747265616d506f6c6963790000"
+      "fields": [
+        {
+          "name": "nonce",
+          "type": "u64"
+        },
+        {
+          "name": "pages",
+          "type": "u32"
+        },
+        {
+          "name": "phase",
+          "type": "ExportPhase"
+        },
+        {
+          "name": "records",
+          "type": "u64"
+        },
+        {
+          "name": "root",
+          "type": "Option<BytesN<32>>"
+        },
+        {
+          "name": "started_at",
+          "type": "u64"
+        },
+        {
+          "name": "started_by",
+          "type": "Address"
+        },
+        {
+          "name": "total_value",
+          "type": "i128"
+        }
+      ],
+      "kind": "struct",
+      "name": "ExportSession",
+      "owner": "core"
     },
     {
-      "enum": "PolicyDataKey",
-      "name": "PendingAdmin",
-      "shape": "PendingAdmin",
-      "storage_type": "instance",
-      "xdr_sample_hex": "0000001000000001000000010000000f0000000c50656e64696e6741646d696e"
+      "kind": "enum",
+      "name": "HookEventClass",
+      "owner": "core",
+      "variants": [
+        {
+          "discriminant": 1,
+          "index": 0,
+          "name": "Withdraw"
+        },
+        {
+          "discriminant": 2,
+          "index": 1,
+          "name": "Cancel"
+        },
+        {
+          "discriminant": 3,
+          "index": 2,
+          "name": "Complete"
+        }
+      ]
     },
     {
-      "enum": "PolicyDataKey",
-      "name": "QueuedAsset",
-      "shape": "QueuedAsset(Address)",
-      "storage_type": "persistent",
-      "xdr_sample_hex": "0000001000000001000000020000000f0000000b51756575656441737365740000000012000000010000000000000000000000000000000000000000000000000000000000000005"
+      "kind": "enum",
+      "name": "HookFailurePolicy",
+      "owner": "core",
+      "variants": [
+        {
+          "discriminant": 0,
+          "index": 0,
+          "name": "EmitAndContinue"
+        },
+        {
+          "discriminant": 1,
+          "index": 1,
+          "name": "Revert"
+        }
+      ]
     },
     {
-      "enum": "PolicyDataKey",
-      "name": "StreamPolicy",
-      "shape": "StreamPolicy(Address)",
-      "storage_type": "persistent",
-      "xdr_sample_hex": "0000001000000001000000020000000f0000000c53747265616d506f6c69637900000012000000010000000000000000000000000000000000000000000000000000000000000005"
+      "kind": "enum",
+      "name": "ImportPhase",
+      "owner": "core",
+      "variants": [
+        {
+          "index": 0,
+          "name": "Importing"
+        },
+        {
+          "index": 1,
+          "name": "Imported"
+        }
+      ]
     },
     {
-      "enum": "PolicyDataKey",
-      "name": "TimelockDelay",
-      "shape": "TimelockDelay",
-      "storage_type": "instance",
-      "xdr_sample_hex": "0000001000000001000000010000000f0000000d54696d656c6f636b44656c6179000000"
+      "fields": [
+        {
+          "name": "nonce",
+          "type": "u64"
+        },
+        {
+          "name": "pages",
+          "type": "u32"
+        },
+        {
+          "name": "pages_done",
+          "type": "u32"
+        },
+        {
+          "name": "phase",
+          "type": "ImportPhase"
+        },
+        {
+          "name": "records",
+          "type": "u64"
+        },
+        {
+          "name": "records_done",
+          "type": "u64"
+        },
+        {
+          "name": "root",
+          "type": "BytesN<32>"
+        },
+        {
+          "name": "source",
+          "type": "Address"
+        },
+        {
+          "name": "started_by",
+          "type": "Address"
+        },
+        {
+          "name": "total_value",
+          "type": "i128"
+        },
+        {
+          "name": "value_done",
+          "type": "i128"
+        }
+      ],
+      "kind": "struct",
+      "name": "ImportSession",
+      "owner": "core"
     },
     {
-      "enum": "SponsorKey",
-      "name": "BeneficiaryKey",
-      "shape": "BeneficiaryKey(Address)",
-      "storage_type": "persistent",
-      "xdr_sample_hex": "0000001000000001000000020000000f0000000e42656e65666963696172794b6579000000000012000000010000000000000000000000000000000000000000000000000000000000000004"
+      "fields": [
+        {
+          "name": "fee_bps",
+          "type": "u32"
+        },
+        {
+          "name": "governor",
+          "type": "Address"
+        },
+        {
+          "name": "next_intent_id",
+          "type": "u64"
+        },
+        {
+          "name": "next_stream_id",
+          "type": "u64"
+        },
+        {
+          "name": "schema_version",
+          "type": "u32"
+        }
+      ],
+      "kind": "struct",
+      "name": "MigrationGlobals",
+      "owner": "core"
     },
     {
-      "enum": "SponsorKey",
-      "name": "BeneficiarySpend",
-      "shape": "BeneficiarySpend(Address, Address)",
-      "storage_type": "persistent",
-      "xdr_sample_hex": "0000001000000001000000030000000f0000001042656e65666963696172795370656e640000001200000001000000000000000000000000000000000000000000000000000000000000000300000012000000010000000000000000000000000000000000000000000000000000000000000004"
+      "fields": [
+        {
+          "name": "siblings",
+          "type": "Vec<BytesN<32>>"
+        }
+      ],
+      "kind": "struct",
+      "name": "MigrationProof",
+      "owner": "core"
     },
     {
-      "enum": "SponsorKey",
-      "name": "ClaimNonce",
-      "shape": "ClaimNonce(Address, Address, u64)",
-      "storage_type": "persistent",
-      "xdr_sample_hex": "0000001000000001000000040000000f0000000a436c61696d4e6f6e636500000000001200000001000000000000000000000000000000000000000000000000000000000000000300000012000000010000000000000000000000000000000000000000000000000000000000000004000000050000000000000001"
+      "kind": "enum",
+      "name": "MigrationRecord",
+      "owner": "core",
+      "variants": [
+        {
+          "index": 0,
+          "name": "Globals",
+          "payload": [
+            "MigrationGlobals"
+          ]
+        },
+        {
+          "index": 1,
+          "name": "Stream",
+          "payload": [
+            "Stream"
+          ]
+        },
+        {
+          "index": 2,
+          "name": "Intent",
+          "payload": [
+            "ScheduledIntent"
+          ]
+        },
+        {
+          "index": 3,
+          "name": "Dispute",
+          "payload": [
+            "Dispute"
+          ]
+        },
+        {
+          "index": 4,
+          "name": "Fee",
+          "payload": [
+            "u64",
+            "StreamFeeRecord"
+          ]
+        },
+        {
+          "index": 5,
+          "name": "Treasury",
+          "payload": [
+            "Address",
+            "Treasury"
+          ]
+        },
+        {
+          "index": 6,
+          "name": "Sponsor",
+          "payload": [
+            "Address",
+            "SponsorConfig"
+          ]
+        },
+        {
+          "index": 7,
+          "name": "Policy",
+          "payload": [
+            "Option<Address>",
+            "StreamPolicy"
+          ]
+        }
+      ]
     },
     {
-      "enum": "SponsorKey",
-      "name": "OperatorKey",
-      "shape": "OperatorKey(Address)",
-      "storage_type": "persistent",
-      "xdr_sample_hex": "0000001000000001000000020000000f0000000b4f70657261746f724b65790000000012000000010000000000000000000000000000000000000000000000000000000000000003"
+      "fields": [
+        {
+          "name": "current_version",
+          "type": "u32"
+        },
+        {
+          "name": "cursor",
+          "type": "u64"
+        },
+        {
+          "name": "is_complete",
+          "type": "bool"
+        },
+        {
+          "name": "target_version",
+          "type": "u32"
+        },
+        {
+          "name": "total_streams",
+          "type": "u64"
+        }
+      ],
+      "kind": "struct",
+      "name": "MigrationStatus",
+      "owner": "core"
     },
     {
-      "enum": "SponsorKey",
+      "fields": [
+        {
+          "name": "limit",
+          "type": "u32"
+        },
+        {
+          "name": "offset",
+          "type": "u32"
+        }
+      ],
+      "kind": "struct",
+      "name": "PageBounds",
+      "owner": "core"
+    },
+    {
+      "fields": [
+        {
+          "name": "new_wasm_hash",
+          "type": "BytesN<32>"
+        },
+        {
+          "name": "unlock_time",
+          "type": "u64"
+        }
+      ],
+      "kind": "struct",
+      "name": "PendingUpgrade",
+      "owner": "core"
+    },
+    {
+      "fields": [
+        {
+          "name": "fee_bps",
+          "type": "u32"
+        },
+        {
+          "name": "max_ltv_bps",
+          "type": "u32"
+        }
+      ],
+      "kind": "struct",
+      "name": "ReceivablesConfig",
+      "owner": "core"
+    },
+    {
+      "fields": [
+        {
+          "name": "amount",
+          "type": "i128"
+        },
+        {
+          "name": "token",
+          "type": "Address"
+        }
+      ],
+      "kind": "struct",
+      "name": "StreamFeeRecord",
+      "owner": "core"
+    },
+    {
+      "fields": [
+        {
+          "name": "callback_contract",
+          "type": "Address"
+        },
+        {
+          "name": "failure_policy",
+          "type": "HookFailurePolicy"
+        },
+        {
+          "name": "registered_by",
+          "type": "Address"
+        },
+        {
+          "name": "selector",
+          "type": "Symbol"
+        }
+      ],
+      "kind": "struct",
+      "name": "StreamHook",
+      "owner": "core"
+    },
+    {
+      "fields": [
+        {
+          "name": "cancelable",
+          "type": "bool"
+        },
+        {
+          "name": "deposit_amount",
+          "type": "i128"
+        },
+        {
+          "name": "end_time",
+          "type": "u64"
+        },
+        {
+          "name": "recipient",
+          "type": "Address"
+        },
+        {
+          "name": "start_time",
+          "type": "u64"
+        },
+        {
+          "name": "token",
+          "type": "Address"
+        }
+      ],
+      "kind": "struct",
+      "name": "StreamInput",
+      "owner": "core"
+    },
+    {
+      "fields": [
+        {
+          "name": "children",
+          "type": "Vec<u64>"
+        },
+        {
+          "name": "parents",
+          "type": "Vec<u64>"
+        }
+      ],
+      "kind": "struct",
+      "name": "StreamLineage",
+      "owner": "core"
+    },
+    {
+      "fields": [
+        {
+          "name": "cancelable",
+          "type": "bool"
+        },
+        {
+          "name": "created_at",
+          "type": "u64"
+        },
+        {
+          "name": "duration",
+          "type": "u64"
+        },
+        {
+          "name": "id",
+          "type": "u32"
+        },
+        {
+          "name": "max_deposit",
+          "type": "i128"
+        },
+        {
+          "name": "min_deposit",
+          "type": "i128"
+        },
+        {
+          "name": "token",
+          "type": "Address"
+        },
+        {
+          "name": "use_oracle",
+          "type": "bool"
+        },
+        {
+          "name": "version",
+          "type": "u32"
+        }
+      ],
+      "kind": "struct",
+      "name": "StreamTemplate",
+      "owner": "core"
+    },
+    {
+      "fields": [
+        {
+          "name": "from_version",
+          "type": "u32"
+        },
+        {
+          "name": "migrated",
+          "type": "bool"
+        },
+        {
+          "name": "stream_id",
+          "type": "u64"
+        },
+        {
+          "name": "to_version",
+          "type": "u32"
+        }
+      ],
+      "kind": "struct",
+      "name": "StreamVersionReport",
+      "owner": "core"
+    },
+    {
+      "fields": [
+        {
+          "name": "template_id",
+          "type": "u32"
+        },
+        {
+          "name": "version",
+          "type": "u32"
+        }
+      ],
+      "kind": "struct",
+      "name": "TemplateLineage",
+      "owner": "core"
+    },
+    {
+      "fields": [
+        {
+          "name": "charged_total",
+          "type": "i128"
+        },
+        {
+          "name": "collectible",
+          "type": "i128"
+        },
+        {
+          "name": "fee_bps",
+          "type": "u32"
+        },
+        {
+          "name": "governor",
+          "type": "Address"
+        },
+        {
+          "name": "max_fee_bps",
+          "type": "u32"
+        },
+        {
+          "name": "pending_governor",
+          "type": "Option<Address>"
+        },
+        {
+          "name": "token",
+          "type": "Address"
+        },
+        {
+          "name": "withdrawn_total",
+          "type": "i128"
+        }
+      ],
+      "kind": "struct",
+      "name": "TreasuryStatus",
+      "owner": "core"
+    },
+    {
+      "fields": [
+        {
+          "name": "stream",
+          "type": "Stream"
+        },
+        {
+          "name": "version",
+          "type": "u32"
+        }
+      ],
+      "kind": "struct",
+      "name": "VersionedStream",
+      "owner": "core"
+    },
+    {
+      "fields": [
+        {
+          "name": "failed_streams",
+          "type": "Vec<ClaimFailure>"
+        },
+        {
+          "name": "next_offset",
+          "type": "Option<u32>"
+        },
+        {
+          "name": "successful_stream_ids",
+          "type": "Vec<u64>"
+        },
+        {
+          "name": "transfers",
+          "type": "Vec<AssetTransfer>"
+        }
+      ],
+      "kind": "struct",
+      "name": "WithdrawAllResult",
+      "owner": "core"
+    },
+    {
+      "kind": "enum",
+      "name": "AdminAction",
+      "owner": "shared",
+      "variants": [
+        {
+          "index": 0,
+          "name": "SetFeeBps",
+          "payload": [
+            "u32"
+          ]
+        },
+        {
+          "index": 1,
+          "name": "SetStreamPolicy",
+          "payload": [
+            "Option<Address>",
+            "StreamPolicy"
+          ]
+        },
+        {
+          "index": 2,
+          "name": "SetFrozen",
+          "payload": [
+            "bool"
+          ]
+        },
+        {
+          "index": 3,
+          "name": "WithdrawTreasury",
+          "payload": [
+            "Address",
+            "Address",
+            "i128"
+          ]
+        },
+        {
+          "index": 4,
+          "name": "NominateGovernor",
+          "payload": [
+            "Address"
+          ]
+        },
+        {
+          "index": 5,
+          "name": "ProposeUpgrade",
+          "payload": [
+            "BytesN<32>",
+            "u64"
+          ]
+        },
+        {
+          "index": 6,
+          "name": "ExecuteUpgrade"
+        },
+        {
+          "index": 7,
+          "name": "MigrateStorage",
+          "payload": [
+            "u64",
+            "u32"
+          ]
+        },
+        {
+          "index": 8,
+          "name": "SetOracleConfig",
+          "payload": [
+            "Vec<Address>",
+            "u32",
+            "u64"
+          ]
+        },
+        {
+          "index": 9,
+          "name": "BeginMigrationExport"
+        },
+        {
+          "index": 10,
+          "name": "BeginMigrationImport",
+          "payload": [
+            "Address"
+          ]
+        },
+        {
+          "index": 11,
+          "name": "AcceptGovernor"
+        },
+        {
+          "index": 12,
+          "name": "CancelUpgrade"
+        }
+      ]
+    },
+    {
+      "fields": [
+        {
+          "name": "ledger_time",
+          "type": "u64"
+        },
+        {
+          "name": "predicate",
+          "type": "ConditionPredicate"
+        },
+        {
+          "name": "publisher",
+          "type": "Address"
+        }
+      ],
+      "kind": "struct",
+      "name": "ConditionAttestation",
+      "owner": "shared"
+    },
+    {
+      "kind": "enum",
+      "name": "ConditionPredicate",
+      "owner": "shared",
+      "variants": [
+        {
+          "index": 0,
+          "name": "PriceBand",
+          "payload": [
+            "i128",
+            "i128"
+          ]
+        },
+        {
+          "index": 1,
+          "name": "Boolean",
+          "payload": [
+            "bool"
+          ]
+        },
+        {
+          "index": 2,
+          "name": "TimeWindow",
+          "payload": [
+            "u64",
+            "u64"
+          ]
+        }
+      ]
+    },
+    {
+      "kind": "enum",
+      "name": "ConditionStatus",
+      "owner": "shared",
+      "variants": [
+        {
+          "discriminant": 0,
+          "index": 0,
+          "name": "Pending"
+        },
+        {
+          "discriminant": 1,
+          "index": 1,
+          "name": "Met"
+        },
+        {
+          "discriminant": 2,
+          "index": 2,
+          "name": "Expired"
+        }
+      ]
+    },
+    {
+      "fields": [
+        {
+          "name": "bond",
+          "type": "i128"
+        },
+        {
+          "name": "expires_at",
+          "type": "u64"
+        },
+        {
+          "name": "raised_by",
+          "type": "Address"
+        },
+        {
+          "name": "started_at",
+          "type": "u64"
+        },
+        {
+          "name": "stream_id",
+          "type": "u64"
+        }
+      ],
+      "kind": "struct",
+      "name": "Dispute",
+      "owner": "shared"
+    },
+    {
+      "fields": [
+        {
+          "name": "done",
+          "type": "bool"
+        },
+        {
+          "name": "fees_in_range",
+          "type": "i128"
+        },
+        {
+          "name": "next_start",
+          "type": "u64"
+        },
+        {
+          "name": "scanned_count",
+          "type": "u32"
+        },
+        {
+          "name": "start_id",
+          "type": "u64"
+        },
+        {
+          "name": "token",
+          "type": "Address"
+        }
+      ],
+      "kind": "struct",
+      "name": "FeeScan",
+      "owner": "shared"
+    },
+    {
+      "kind": "enum",
+      "name": "IntentStatus",
+      "owner": "shared",
+      "variants": [
+        {
+          "index": 0,
+          "name": "Pending"
+        },
+        {
+          "index": 1,
+          "name": "Executed"
+        },
+        {
+          "index": 2,
+          "name": "Cancelled"
+        },
+        {
+          "index": 3,
+          "name": "Expired"
+        }
+      ]
+    },
+    {
+      "fields": [
+        {
+          "name": "segments",
+          "type": "Vec<RateSegment>"
+        },
+        {
+          "name": "stream",
+          "type": "Stream"
+        }
+      ],
+      "kind": "struct",
+      "name": "LineageChild",
+      "owner": "shared"
+    },
+    {
+      "fields": [
+        {
+          "name": "next_stream_id",
+          "type": "u64"
+        },
+        {
+          "name": "resolved_now",
+          "type": "u64"
+        },
+        {
+          "name": "segments",
+          "type": "Vec<RateSegment>"
+        },
+        {
+          "name": "stream",
+          "type": "Stream"
+        }
+      ],
+      "kind": "struct",
+      "name": "LineageInput",
+      "owner": "shared"
+    },
+    {
+      "fields": [
+        {
+          "name": "max_stale_seconds",
+          "type": "u64"
+        },
+        {
+          "name": "publishers",
+          "type": "Vec<Address>"
+        },
+        {
+          "name": "threshold",
+          "type": "u32"
+        }
+      ],
+      "kind": "struct",
+      "name": "OracleConfig",
+      "owner": "shared"
+    },
+    {
+      "fields": [
+        {
+          "name": "ledger_time",
+          "type": "u64"
+        },
+        {
+          "name": "reported_time",
+          "type": "u64"
+        }
+      ],
+      "kind": "struct",
+      "name": "OracleReport",
+      "owner": "shared"
+    },
+    {
+      "kind": "enum",
+      "name": "OwnershipRole",
+      "owner": "shared",
+      "variants": [
+        {
+          "index": 0,
+          "name": "Sender"
+        },
+        {
+          "index": 1,
+          "name": "Recipient"
+        }
+      ]
+    },
+    {
+      "fields": [
+        {
+          "name": "expires_at",
+          "type": "u64"
+        },
+        {
+          "name": "new_owner",
+          "type": "Address"
+        },
+        {
+          "name": "proposed_by",
+          "type": "Address"
+        },
+        {
+          "name": "role",
+          "type": "OwnershipRole"
+        },
+        {
+          "name": "stream_id",
+          "type": "u64"
+        }
+      ],
+      "kind": "struct",
+      "name": "PendingOwnership",
+      "owner": "shared"
+    },
+    {
+      "fields": [
+        {
+          "name": "amount_per_second",
+          "type": "i128"
+        },
+        {
+          "name": "counterparty",
+          "type": "Address"
+        },
+        {
+          "name": "expires_at",
+          "type": "u64"
+        },
+        {
+          "name": "proposed_by",
+          "type": "Address"
+        },
+        {
+          "name": "stream_id",
+          "type": "u64"
+        }
+      ],
+      "kind": "struct",
+      "name": "PendingRateChange",
+      "owner": "shared"
+    },
+    {
+      "fields": [
+        {
+          "name": "expires_at",
+          "type": "u64"
+        },
+        {
+          "name": "new_sender",
+          "type": "Address"
+        },
+        {
+          "name": "nonce",
+          "type": "u64"
+        },
+        {
+          "name": "sender_from",
+          "type": "Address"
+        },
+        {
+          "name": "stream_id",
+          "type": "u64"
+        },
+        {
+          "name": "transfer_refund_rights",
+          "type": "bool"
+        }
+      ],
+      "kind": "struct",
+      "name": "PendingSenderTransfer",
+      "owner": "shared"
+    },
+    {
+      "fields": [
+        {
+          "name": "period_start",
+          "type": "u64"
+        },
+        {
+          "name": "spend",
+          "type": "i128"
+        }
+      ],
+      "kind": "struct",
+      "name": "PeriodSpend",
+      "owner": "shared"
+    },
+    {
+      "fields": [
+        {
+          "name": "allowed",
+          "type": "bool"
+        },
+        {
+          "name": "executable_after",
+          "type": "u64"
+        },
+        {
+          "name": "queued_at",
+          "type": "u64"
+        }
+      ],
+      "kind": "struct",
+      "name": "QueuedAssetChange",
+      "owner": "shared"
+    },
+    {
+      "fields": [
+        {
+          "name": "adjustment",
+          "type": "i128"
+        },
+        {
+          "name": "deposit",
+          "type": "i128"
+        },
+        {
+          "name": "effective_from",
+          "type": "u64"
+        },
+        {
+          "name": "owed",
+          "type": "i128"
+        },
+        {
+          "name": "reserved",
+          "type": "i128"
+        }
+      ],
+      "kind": "struct",
+      "name": "RateChangeResult",
+      "owner": "shared"
+    },
+    {
+      "fields": [
+        {
+          "name": "allocation",
+          "type": "i128"
+        },
+        {
+          "name": "basis_seconds",
+          "type": "u64"
+        },
+        {
+          "name": "end_time",
+          "type": "u64"
+        },
+        {
+          "name": "start_time",
+          "type": "u64"
+        }
+      ],
+      "kind": "struct",
+      "name": "RateSegment",
+      "owner": "shared"
+    },
+    {
+      "fields": [
+        {
+          "name": "completed_streams",
+          "type": "u32"
+        },
+        {
+          "name": "disputes_lost",
+          "type": "u32"
+        },
+        {
+          "name": "disputes_won",
+          "type": "u32"
+        },
+        {
+          "name": "last_activity",
+          "type": "u64"
+        },
+        {
+          "name": "refilled_completions",
+          "type": "u32"
+        },
+        {
+          "name": "settled_total",
+          "type": "i128"
+        }
+      ],
+      "kind": "struct",
+      "name": "ReputationRecord",
+      "owner": "shared"
+    },
+    {
+      "fields": [
+        {
+          "name": "raw_score",
+          "type": "u32"
+        },
+        {
+          "name": "record",
+          "type": "ReputationRecord"
+        },
+        {
+          "name": "score",
+          "type": "u32"
+        }
+      ],
+      "kind": "struct",
+      "name": "ReputationView",
+      "owner": "shared"
+    },
+    {
+      "fields": [
+        {
+          "name": "is_oracle",
+          "type": "bool"
+        },
+        {
+          "name": "timestamp",
+          "type": "u64"
+        }
+      ],
+      "kind": "struct",
+      "name": "ResolvedTime",
+      "owner": "shared"
+    },
+    {
+      "fields": [
+        {
+          "name": "cancelable",
+          "type": "bool"
+        },
+        {
+          "name": "deposit",
+          "type": "i128"
+        },
+        {
+          "name": "end_time",
+          "type": "u64"
+        },
+        {
+          "name": "execute_after",
+          "type": "u64"
+        },
+        {
+          "name": "expires_at",
+          "type": "u64"
+        },
+        {
+          "name": "fee_budget",
+          "type": "i128"
+        },
+        {
+          "name": "id",
+          "type": "u64"
+        },
+        {
+          "name": "interval",
+          "type": "u64"
+        },
+        {
+          "name": "occurrences_remaining",
+          "type": "u32"
+        },
+        {
+          "name": "occurrences_total",
+          "type": "u32"
+        },
+        {
+          "name": "params_hash",
+          "type": "BytesN<32>"
+        },
+        {
+          "name": "recipient",
+          "type": "Address"
+        },
+        {
+          "name": "sender",
+          "type": "Address"
+        },
+        {
+          "name": "start_time",
+          "type": "u64"
+        },
+        {
+          "name": "status",
+          "type": "IntentStatus"
+        },
+        {
+          "name": "token",
+          "type": "Address"
+        }
+      ],
+      "kind": "struct",
+      "name": "ScheduledIntent",
+      "owner": "shared"
+    },
+    {
+      "fields": [
+        {
+          "name": "sender_at_creation",
+          "type": "Address"
+        },
+        {
+          "name": "stream_id",
+          "type": "u64"
+        },
+        {
+          "name": "transfers",
+          "type": "Vec<SenderTransferRecord>"
+        }
+      ],
+      "kind": "struct",
+      "name": "SenderHistory",
+      "owner": "shared"
+    },
+    {
+      "fields": [
+        {
+          "name": "at",
+          "type": "u64"
+        },
+        {
+          "name": "nonce",
+          "type": "u64"
+        },
+        {
+          "name": "refund_rights_transferred",
+          "type": "bool"
+        },
+        {
+          "name": "sender_from",
+          "type": "Address"
+        },
+        {
+          "name": "sender_to",
+          "type": "Address"
+        }
+      ],
+      "kind": "struct",
+      "name": "SenderTransferRecord",
+      "owner": "shared"
+    },
+    {
+      "fields": [
+        {
+          "name": "active",
+          "type": "bool"
+        },
+        {
+          "name": "per_beneficiary_limit",
+          "type": "i128"
+        },
+        {
+          "name": "per_period_limit",
+          "type": "i128"
+        },
+        {
+          "name": "token",
+          "type": "Address"
+        },
+        {
+          "name": "window_seconds",
+          "type": "u64"
+        }
+      ],
+      "kind": "struct",
       "name": "SponsorConfig",
-      "shape": "SponsorConfig(Address)",
-      "storage_type": "persistent",
-      "xdr_sample_hex": "0000001000000001000000020000000f0000000d53706f6e736f72436f6e66696700000000000012000000010000000000000000000000000000000000000000000000000000000000000003"
+      "owner": "shared"
     },
     {
-      "enum": "SponsorKey",
-      "name": "SponsorPeriod",
-      "shape": "SponsorPeriod(Address)",
-      "storage_type": "persistent",
-      "xdr_sample_hex": "0000001000000001000000020000000f0000000d53706f6e736f72506572696f6400000000000012000000010000000000000000000000000000000000000000000000000000000000000003"
+      "fields": [
+        {
+          "name": "cancelable",
+          "type": "bool"
+        },
+        {
+          "name": "deposit",
+          "type": "i128"
+        },
+        {
+          "name": "end_time",
+          "type": "u64"
+        },
+        {
+          "name": "id",
+          "type": "u64"
+        },
+        {
+          "name": "recipient",
+          "type": "Address"
+        },
+        {
+          "name": "sender",
+          "type": "Address"
+        },
+        {
+          "name": "start_time",
+          "type": "u64"
+        },
+        {
+          "name": "status",
+          "type": "StreamStatus"
+        },
+        {
+          "name": "token",
+          "type": "Address"
+        },
+        {
+          "name": "use_oracle",
+          "type": "Option<bool>"
+        },
+        {
+          "name": "withdrawn",
+          "type": "i128"
+        }
+      ],
+      "kind": "struct",
+      "name": "Stream",
+      "owner": "shared"
+    },
+    {
+      "fields": [
+        {
+          "name": "condition_id",
+          "type": "u64"
+        },
+        {
+          "name": "predicate",
+          "type": "ConditionPredicate"
+        },
+        {
+          "name": "publishers",
+          "type": "Vec<Address>"
+        },
+        {
+          "name": "status",
+          "type": "ConditionStatus"
+        },
+        {
+          "name": "stream_id",
+          "type": "u64"
+        },
+        {
+          "name": "threshold",
+          "type": "u32"
+        },
+        {
+          "name": "timeout",
+          "type": "u64"
+        }
+      ],
+      "kind": "struct",
+      "name": "StreamCondition",
+      "owner": "shared"
+    },
+    {
+      "fields": [
+        {
+          "name": "max_duration",
+          "type": "u64"
+        },
+        {
+          "name": "max_rate",
+          "type": "i128"
+        },
+        {
+          "name": "min_deposit",
+          "type": "i128"
+        },
+        {
+          "name": "min_duration",
+          "type": "u64"
+        },
+        {
+          "name": "min_rate",
+          "type": "i128"
+        }
+      ],
+      "kind": "struct",
+      "name": "StreamPolicy",
+      "owner": "shared"
+    },
+    {
+      "kind": "enum",
+      "name": "StreamStatus",
+      "owner": "shared",
+      "variants": [
+        {
+          "index": 0,
+          "name": "Active"
+        },
+        {
+          "index": 1,
+          "name": "Cancelled"
+        },
+        {
+          "index": 2,
+          "name": "Depleted"
+        }
+      ]
+    },
+    {
+      "fields": [
+        {
+          "name": "charged_total",
+          "type": "i128"
+        },
+        {
+          "name": "withdrawn_total",
+          "type": "i128"
+        }
+      ],
+      "kind": "struct",
+      "name": "Treasury",
+      "owner": "shared"
+    },
+    {
+      "fields": [
+        {
+          "name": "amount",
+          "type": "i128"
+        },
+        {
+          "name": "code",
+          "type": "u32"
+        },
+        {
+          "name": "stream_id",
+          "type": "u64"
+        }
+      ],
+      "kind": "struct",
+      "name": "WithdrawEntry",
+      "owner": "shared"
+    },
+    {
+      "fields": [
+        {
+          "name": "amount",
+          "type": "i128"
+        },
+        {
+          "name": "stream_id",
+          "type": "u64"
+        }
+      ],
+      "kind": "struct",
+      "name": "WithdrawOutcome",
+      "owner": "shared"
     }
   ]
 }

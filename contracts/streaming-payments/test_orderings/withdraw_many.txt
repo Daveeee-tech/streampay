@@ -1,9 +1,0 @@
-read instance ContractFrozen
-read persistent Stream(1)
-read persistent StreamPause(1)
-write persistent Stream(1)
-event Withdrawn
-transfer recipient payout
-read persistent Stream(2)
-read persistent Stream(99)
-event BatchWithdrawSummary

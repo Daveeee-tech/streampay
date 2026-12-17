@@ -268,6 +268,13 @@ def check_branch_registry(src: Path) -> list[Finding]:
         return []
     surface_clean = strip_noise(read(surface))
     declared = declared_branches(surface_clean)
+    # Issue #441: the contract is split across two crates, each with its own
+    # `surface.rs` Branch registry, while `StreamError` is shared. A
+    # `Branch::X` reference is valid if EITHER registry declares it (test
+    # files in one crate may reference branches that live in the other).
+    admin_surface = src.parent.parent / "stream-admin" / "src" / "surface.rs"
+    if admin_surface.exists():
+        declared |= declared_branches(strip_noise(read(admin_surface)))
     if not declared:
         return []
     findings = []
@@ -330,7 +337,13 @@ def retired_names(surface_text: str) -> list[tuple[str, int]]:
 
 
 def check_retired_codes(src: Path) -> list[Finding]:
-    errors_path, surface_path = src / "errors.rs", src / "surface.rs"
+    # The error enum moved to the shared stream-types crate in #441; the
+    # registry (and RETIRED_CODES) still lives in the contract's surface.rs.
+    # Resolve errors.rs from the sibling types crate first, falling back to
+    # the legacy in-contract path so the gate keeps working on old layouts.
+    types_errors = src.parent.parent / "stream-types" / "src" / "errors.rs"
+    errors_path = types_errors if types_errors.exists() else src / "errors.rs"
+    surface_path = src / "surface.rs"
     if not (errors_path.exists() and surface_path.exists()):
         return []
     variants = error_variants(strip_noise(read(errors_path)))
@@ -357,7 +370,7 @@ def check_retired_codes(src: Path) -> list[Finding]:
                     "retired_reuse",
                     f"retired code {variants[name]} (`{name}`) is also issued to "
                     f"{', '.join(sorted(others))} - wire-protocol reuse",
-                    f"contracts/streaming-payments/src/errors.rs",
+                    errors_path.as_posix(),
                 )
             )
     return findings

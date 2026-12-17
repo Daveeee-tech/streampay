@@ -3,10 +3,15 @@ import { mkdirSync } from "node:fs";
 import { dirname } from "node:path";
 import { EventEmitter } from "node:events";
 import type { DecodedEvent, Stream } from "./types.js";
+import type { AuditCoverage, AuditCursor, AuditSourceEvent } from "./audit/audit-export.js";
 import { EVENT_KEYS } from "./generated/events.js";
 import { WebhookStore } from "./webhooks/store.js";
+import type { SecretCipher } from "./webhooks/secrets.js";
 import { OutboxStore, newOutboxEventFromDecoded } from "./outbox/store.js";
 import { WasmPluginRegistry } from "./wasm/registry.js";
+import { AnomalyStore } from "./anomaly/store.js";
+import { AnalyticsStore, type AnalyticsOptions } from "./analytics/store.js";
+import { ApiKeyStore } from "./apikeys/store.js";
 import { globalIndexerTracer, traceCorrelationRegistry } from "./telemetry.js";
 
 export interface IngestSummary {
@@ -20,14 +25,29 @@ export interface IngestSummary {
   projectionSkips: number;
 }
 
+export interface StreamStoreOptions {
+  /**
+   * Seals webhook signing secrets at rest. Unset keeps the historical
+   * plaintext columns, so a deployment that has not provisioned
+   * `WEBHOOK_SECRET_ENCRYPTION_KEY` still opens its existing database.
+   */
+  webhookCipher?: SecretCipher | null;
+  /** Materialized analytics tuning; the views exist either way. */
+  analytics?: AnalyticsOptions;
+}
+
 export class StreamStore extends EventEmitter {
   readonly db: Database.Database;
   readonly webhooks: WebhookStore;
   readonly outbox: OutboxStore;
   /** WASM plugin registry (#580): content-addressed plugins + per-tenant approvals. */
   readonly wasm: WasmPluginRegistry;
+  readonly anomaly: AnomalyStore;
+  readonly analytics: AnalyticsStore;
+  /** Scoped API keys, usage metering and audit log (issue #811). */
+  readonly apiKeys: ApiKeyStore;
 
-  constructor(path: string) {
+  constructor(path: string, options: StreamStoreOptions = {}) {
     super();
     if (path !== ":memory:") mkdirSync(dirname(path), { recursive: true });
     this.db = new Database(path);
@@ -61,15 +81,24 @@ export class StreamStore extends EventEmitter {
     try {
       this.db.exec("ALTER TABLE events ADD COLUMN span_id TEXT;");
     } catch {}
+    // Audit export (#803): the emitting contract, so a record can be tied to
+    // the core vs admin contract offline. Rows journalled before this column
+    // keep NULL and the export manifest says so, rather than guessing.
+    try {
+      this.db.exec("ALTER TABLE events ADD COLUMN contract_id TEXT;");
+    } catch {}
     // Refund routing (#204): the address the unstreamed remainder is paid to,
     // when it is not the stream's sender. A database created before this column
     // gets it added on open; `NULL` means "unrouted — the sender is paid".
     try {
       this.db.exec("ALTER TABLE streams ADD COLUMN refund_target TEXT;");
     } catch {}
-    this.webhooks = new WebhookStore(this.db);
+    this.webhooks = new WebhookStore(this.db, { cipher: options.webhookCipher ?? null });
     this.outbox = new OutboxStore(this.db);
     this.wasm = new WasmPluginRegistry(this.db);
+    this.anomaly = new AnomalyStore(this.db);
+    this.analytics = new AnalyticsStore(this.db, this.outbox, options.analytics ?? {});
+    this.apiKeys = new ApiKeyStore(this.db);
     this.allowNullStreamId();
   }
 
@@ -115,8 +144,57 @@ export class StreamStore extends EventEmitter {
     this.db.prepare("INSERT INTO indexer_state(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value").run(key, value);
   }
 
+  /**
+   * Certify governance coverage for a ledger window the ingest pipeline
+   * proved complete while subscribed to the governance event names (#803
+   * review). This is the ONLY way the governance-ingestion start is
+   * recorded: individual event ingest must never certify it, or
+   * backfilling a single old stream event would suppress the
+   * governance-missing warning for a range whose governance events were
+   * never fetched. Likewise a configured start ledger on an empty journal
+   * certifies nothing until a window actually completes.
+   *
+   * Coverage is one contiguous certified segment
+   * `[governance_ingestion_start_ledger, governance_coverage_through_ledger]`.
+   * A window that overlaps or abuts the segment extends it (a verified
+   * backfill that reaches the segment start genuinely moves the start
+   * earlier). A disjoint earlier window does not move the start — the gap
+   * between it and the segment is still uncertified. A disjoint later
+   * window (resume position jumped) replaces the segment, so the manifest
+   * warns for the uncertified gap instead of certifying across it.
+   */
+  noteGovernanceWindowComplete(fromLedger: number, throughLedger: number): void {
+    if (!Number.isInteger(fromLedger) || !Number.isInteger(throughLedger)) return;
+    if (fromLedger < 0 || throughLedger < fromLedger) return;
+    const startRaw = this.getState("governance_ingestion_start_ledger");
+    const throughRaw = this.getState("governance_coverage_through_ledger");
+    const start = startRaw === undefined ? undefined : Number(startRaw);
+    const through = throughRaw === undefined ? undefined : Number(throughRaw);
+    // A start recorded without a certified-through (written by the earlier
+    // per-event recording) certifies nothing; start a fresh segment.
+    if (start === undefined || through === undefined || !Number.isInteger(start) || !Number.isInteger(through)) {
+      this.setState("governance_ingestion_start_ledger", String(fromLedger));
+      this.setState("governance_coverage_through_ledger", String(throughLedger));
+      return;
+    }
+    if (fromLedger <= through + 1 && throughLedger >= start - 1) {
+      // Overlapping/abutting: extend the contiguous segment.
+      if (fromLedger < start) this.setState("governance_ingestion_start_ledger", String(fromLedger));
+      if (throughLedger > through) this.setState("governance_coverage_through_ledger", String(throughLedger));
+      return;
+    }
+    if (fromLedger > through + 1) {
+      // Gap after the certified segment: certify only the new segment.
+      this.setState("governance_ingestion_start_ledger", String(fromLedger));
+      this.setState("governance_coverage_through_ledger", String(throughLedger));
+    }
+    // Disjoint earlier window: leave the segment (and its warning) alone.
+  }
+
   ingest(event: DecodedEvent): void {
-    const outcome = this.db.transaction(() => this.ingestWithinTransaction(event, event.pagingToken, "ingest"))();
+    const outcome = this.db.transaction(() =>
+      this.ingestWithinTransaction(event, event.pagingToken, "ingest"),
+    )();
     // #225: `/events/stream` (SSE) listeners are notified only after the write has
     // committed, so a listener that reads back through the store sees this event,
     // and a throwing listener cannot roll the ingestion transaction back.
@@ -257,7 +335,7 @@ export class StreamStore extends EventEmitter {
       });
 
       const inserted = this.db.prepare(`INSERT OR IGNORE INTO events
-        (id, stream_id, name, ledger, ledger_closed_at, tx_hash, trace_id, span_id, payload) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+        (id, stream_id, name, ledger, ledger_closed_at, tx_hash, trace_id, span_id, contract_id, payload) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
         .run(
           event.id,
           event.streamId,
@@ -267,6 +345,7 @@ export class StreamStore extends EventEmitter {
           event.txHash ?? null,
           event.traceId ?? null,
           event.spanId ?? null,
+          event.contractId ?? null,
           JSON.stringify(event.data, (_key, value: unknown) => typeof value === "bigint" ? value.toString() : value)
         );
 
@@ -470,6 +549,101 @@ export class StreamStore extends EventEmitter {
     return row.min_ledger === null ? undefined : Number(row.min_ledger);
   }
 
+  /**
+   * One page of the journal for the audit export (#803), in the export's
+   * deterministic order (ledger, event id). `cursor` resumes strictly after
+   * the last record of the previous page, so a very large range exports in
+   * bounded pages without re-reading or skipping rows. Fetches one row past
+   * the page so `hasMore` is exact, never guessed from the page size.
+   */
+  auditEventsPage(
+    fromLedger: number,
+    toLedger: number,
+    limit: number,
+    cursor?: AuditCursor,
+  ): { events: AuditSourceEvent[]; hasMore: boolean } {
+    const rows = this.db
+      .prepare(
+        `SELECT id, name, ledger, ledger_closed_at, tx_hash, contract_id, stream_id, payload FROM events
+         WHERE ledger >= ? AND ledger <= ?
+           AND (? IS NULL OR ledger > ? OR (ledger = ? AND id > ?))
+         ORDER BY ledger ASC, id ASC LIMIT ?`,
+      )
+      .all(
+        fromLedger,
+        toLedger,
+        cursor ? cursor.afterLedger : null,
+        cursor?.afterLedger ?? 0,
+        cursor?.afterLedger ?? 0,
+        cursor?.afterId ?? "",
+        limit + 1,
+      ) as Array<{
+      id: string;
+      name: string;
+      ledger: number;
+      ledger_closed_at: string;
+      tx_hash: string | null;
+      contract_id: string | null;
+      stream_id: string | null;
+      payload: string;
+    }>;
+    const hasMore = rows.length > limit;
+    return {
+      hasMore,
+      events: rows.slice(0, limit).map((row) => {
+        let data: Record<string, unknown> = {};
+        try {
+          const parsed = JSON.parse(row.payload);
+          if (parsed !== null && typeof parsed === "object") data = parsed as Record<string, unknown>;
+        } catch {}
+        return {
+          id: row.id,
+          name: row.name,
+          ledger: Number(row.ledger),
+          ledgerClosedAt: row.ledger_closed_at,
+          txHash: row.tx_hash,
+          contractId: row.contract_id,
+          streamId: row.stream_id,
+          data,
+        };
+      }),
+    };
+  }
+
+  /** Journal rows in a ledger range — the count an export must reconcile to. */
+  auditEventCount(fromLedger: number, toLedger: number): number {
+    const row = this.db
+      .prepare("SELECT COUNT(*) AS n FROM events WHERE ledger >= ? AND ledger <= ?")
+      .get(fromLedger, toLedger) as { n: number };
+    return Number(row.n);
+  }
+
+  /**
+   * What the indexer can certify about its own coverage, for the audit
+   * manifest (#803): the journal floor, the certified complete-history start
+   * the analytics layer records, and the ingester's indexed-through ledger.
+   * Warnings are derived from these in the exporter, not here.
+   */
+  auditCoverage(): Omit<AuditCoverage, "warnings"> {
+    const stateInt = (key: string): number | null => {
+      const raw = this.getState(key);
+      if (raw === undefined) return null;
+      const value = Number(raw);
+      return Number.isInteger(value) && value >= 0 ? value : null;
+    };
+    return {
+      journalFloorLedger: this.journalFloorLedger() ?? null,
+      completeHistoryStartLedger: stateInt("complete_event_history_start_ledger"),
+      indexedThroughLedger: stateInt("lastLedger"),
+      // Only a window-certified segment counts; a lone start value with no
+      // certified-through ledger is not evidence of coverage.
+      governanceIngestionStartLedger:
+        stateInt("governance_coverage_through_ledger") === null
+          ? null
+          : stateInt("governance_ingestion_start_ledger"),
+    };
+  }
+
   getEventsAfter(
     lastEventId: string,
     address?: string,
@@ -534,6 +708,53 @@ export class StreamStore extends EventEmitter {
     }
 
     return results;
+  }
+
+  /**
+   * The event journal inside a ledger range, oldest first, in the shape the
+   * anomaly rules read. Replay and hydration both go through here, so a cited
+   * range is verified against the same rows that produced the alert — including
+   * the `rowid` tiebreak, which makes the order total even when several events
+   * share a ledger.
+   */
+  eventsForAnomaly(
+    fromLedger: number,
+    toLedger: number,
+    limit: number
+  ): { events: Array<{ id: string; name: string; ledger: number; ledgerClosedAt: string; streamId: string | null; data: Record<string, unknown> }>; truncated: boolean } {
+    const rows = this.db
+      .prepare(
+        `SELECT id, name, ledger, ledger_closed_at, stream_id, payload FROM events
+         WHERE ledger >= ? AND ledger <= ? ORDER BY ledger ASC, rowid ASC LIMIT ?`
+      )
+      .all(fromLedger, toLedger, limit) as Array<{
+      id: string;
+      name: string;
+      ledger: number;
+      ledger_closed_at: string;
+      stream_id: string | null;
+      payload: string;
+    }>;
+
+    const truncated = rows.length === limit;
+    return {
+      events: rows.slice(0, truncated ? limit - 1 : limit).map((row) => {
+        let data: Record<string, unknown> = {};
+        try {
+          const parsed = JSON.parse(row.payload);
+          if (parsed !== null && typeof parsed === "object") data = parsed as Record<string, unknown>;
+        } catch {}
+        return {
+          id: row.id,
+          name: row.name,
+          ledger: Number(row.ledger),
+          ledgerClosedAt: row.ledger_closed_at,
+          streamId: row.stream_id,
+          data,
+        };
+      }),
+      truncated,
+    };
   }
 
   private toStream(row: Record<string, unknown>): Stream {

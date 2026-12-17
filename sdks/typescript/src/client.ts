@@ -11,14 +11,22 @@ import {
   Keypair,
   Networks,
   type FeeBumpTransaction,
-  type Transaction,
+  Transaction,
   TransactionBuilder,
   rpc,
   xdr,
 } from "@stellar/stellar-sdk";
+import {
+  createUnsignedEnvelope,
+  importSignedEnvelope,
+  verifySignedEnvelope,
+  type AirGapSignedEnvelope,
+  type AirGapUnsignedEnvelope,
+  type SignedEnvelopeExpectation,
+} from "./airgap.js";
 import { MAX_PAGE_SIZE, type Stream } from "./generated.js";
-import { StreamPayMethods } from "./methods.js";
-import { StreamPayError } from "./errors.js";
+import { StreamAdminMethods, StreamPayMethods } from "./methods.js";
+import { StreamPayError, SYNTHETIC_ERROR_TAXONOMY } from "./errors.js";
 import {
   isTransientError,
   pause,
@@ -57,6 +65,11 @@ export function signerFromKeypair(keypair: Keypair): Signer {
 export interface StreamPayClientOptions {
   rpcUrl?: string;
   contractId: string;
+  /**
+   * The admin contract (`StreamAdmin`) id. Required only for the admin
+   * methods on {@link StreamPayClient.admin}; core methods do not need it.
+   */
+  adminContractId?: string;
   networkPassphrase?: string;
   signer?: Signer;
   /** Injected for tests; defaults to `new rpc.Server(rpcUrl)`. */
@@ -82,8 +95,29 @@ const DUMMY_SOURCE = new Account(
   "0"
 );
 
+export interface BuildUnsignedOptions {
+  method: string;
+  args: xdr.ScVal[];
+  sourceAccount: string;
+  /** Expiry window for transport to an offline signer; defaults to one hour. */
+  timeoutSeconds?: number;
+}
+
+export interface ImportSignedOptions {
+  unsignedEnvelope: AirGapUnsignedEnvelope | string;
+  signedTransactionXdr: string;
+  /** Optional out-of-band pin for the original source, method, or content hash. */
+  expected?: SignedEnvelopeExpectation;
+}
+
+export interface SubmitSignedOptions {
+  /** Recheck the original context before using the idempotent submission pipeline. */
+  expected?: SignedEnvelopeExpectation;
+}
+
 export class StreamPayClient extends StreamPayMethods {
   readonly contractId: string;
+  readonly adminContractId: string | undefined;
   readonly networkPassphrase: string;
   private readonly server: rpc.Server;
   private readonly signer?: Signer;
@@ -92,11 +126,14 @@ export class StreamPayClient extends StreamPayMethods {
   private readonly eventFeedUrl: string | undefined;
   private readonly retry: ResolvedRetryPolicy;
   private readonly clock: Clock;
+  private readonly adminMethods: StreamAdminMethods;
 
   constructor(options: StreamPayClientOptions) {
     super();
     if (!options.contractId) throw new Error("contractId is required");
     this.contractId = options.contractId;
+    this.adminContractId = options.adminContractId;
+    this.adminMethods = new StreamAdminClientMethods(this);
     this.networkPassphrase = options.networkPassphrase ?? Networks.TESTNET;
     this.server = options.server ?? new rpc.Server(options.rpcUrl ?? "https://soroban-testnet.stellar.org");
     if (options.signer !== undefined) this.signer = options.signer;
@@ -105,6 +142,18 @@ export class StreamPayClient extends StreamPayMethods {
     this.eventFeedUrl = options.eventFeedUrl;
     this.retry = resolveRetryPolicy(options.retry);
     this.clock = options.clock ?? systemClock;
+  }
+
+  /**
+   * Typed admin-contract methods, bound to `adminContractId`.
+   *
+   * Throws unless the client was constructed with `adminContractId`: an
+   * admin call against the core contract id would silently target the wrong
+   * contract.
+   */
+  get admin(): StreamAdminMethods {
+    this.requireAdminContractId();
+    return this.adminMethods;
   }
 
   /** Streams typed feed events for a stream, resuming after `fromCursor`. */
@@ -156,6 +205,71 @@ export class StreamPayClient extends StreamPayMethods {
     return streams;
   }
 
+  /** Builds a hash-bound, signed-by-nobody envelope for offline signing. */
+  async buildUnsigned(options: BuildUnsignedOptions): Promise<AirGapUnsignedEnvelope> {
+    const timeoutSeconds = options.timeoutSeconds ?? 3_600;
+    if (!Number.isSafeInteger(timeoutSeconds) || timeoutSeconds < 1 || timeoutSeconds > 2_592_000) {
+      throw new RangeError("timeoutSeconds must be an integer between 1 and 2592000");
+    }
+    const { transaction, simulated } = await this.prepare(
+      options.method,
+      options.args,
+      options.sourceAccount,
+      true,
+      timeoutSeconds,
+      true
+    );
+    const ready = rpc.assembleTransaction(transaction, simulated).build();
+    return createUnsignedEnvelope({
+      contractId: this.contractId,
+      networkPassphrase: this.networkPassphrase,
+      sourceAccount: options.sourceAccount,
+      method: options.method,
+      transactionXdr: ready.toXDR(),
+    });
+  }
+
+  /** Verifies externally signed bytes against the exact prepared transaction. */
+  async importSigned(options: ImportSignedOptions): Promise<AirGapSignedEnvelope> {
+    return importSignedEnvelope(
+      options.unsignedEnvelope,
+      options.signedTransactionXdr,
+      {
+        ...options.expected,
+        contractId: this.contractId,
+        networkPassphrase: this.networkPassphrase,
+      }
+    );
+  }
+
+  /** Submits an imported envelope using the normal idempotent retry pipeline. */
+  async submitSigned<T>(
+    envelope: AirGapSignedEnvelope,
+    decode: (value: xdr.ScVal) => T,
+    options: SubmitSignedOptions = {}
+  ): Promise<T> {
+    return sdkTelemetry.track(envelope.method, async () => {
+      const verified = await verifySignedEnvelope(envelope, {
+        ...options.expected,
+        contractId: this.contractId,
+        networkPassphrase: this.networkPassphrase,
+      });
+      const signed = TransactionBuilder.fromXDR(
+        verified.signedTransactionXdr,
+        this.networkPassphrase
+      );
+      if (!(signed instanceof Transaction)) {
+        throw new StreamPayError(
+          "imported envelope must contain a standard transaction",
+          "submission",
+          { transactionXdr: verified.signedTransactionXdr }
+        );
+      }
+      const hash = await this.submit(signed);
+      return this.confirmAndDecode(signed, hash, undefined, decode);
+    });
+  }
+
   // ----------------------------------------------------------------- internals
   private requireSigner(): Signer {
     if (this.signer === undefined) {
@@ -179,15 +293,46 @@ export class StreamPayClient extends StreamPayMethods {
     return sdkTelemetry.track(method, () => this.invoke(method, args, mutating, decode));
   }
 
-  private async invoke<T>(
+  /**
+   * The admin half of {@link call}: the same pipeline, but against the admin
+   * contract. Public only so the {@link StreamAdminMethods} delegate bound by
+   * {@link admin} can reach it; prefer `client.admin.<method>()`.
+   */
+  callAdmin<T>(
     method: string,
     args: xdr.ScVal[],
     mutating: boolean,
     decode: (value: xdr.ScVal) => T
   ): Promise<T> {
-    const signer = mutating ? this.requireSigner() : undefined;
-    const source = signer === undefined ? DUMMY_SOURCE.accountId() : signer.publicKey();
+    const adminContractId = this.requireAdminContractId();
+    return sdkTelemetry.track(method, () =>
+      this.invoke(method, args, mutating, decode, adminContractId)
+    );
+  }
 
+  private requireAdminContractId(): string {
+    if (this.adminContractId === undefined) {
+      throw new StreamPayError(
+        "adminContractId is required for admin methods (pass options.adminContractId)",
+        "transport"
+      );
+    }
+    return this.adminContractId;
+  }
+
+  private async prepare(
+    method: string,
+    args: xdr.ScVal[],
+    source: string,
+    mutating: boolean,
+    timeoutSeconds = 60,
+    boundedWindow = false,
+    contractId: string = this.contractId
+  ): Promise<{
+    transaction: Transaction;
+    simulated: rpc.Api.SimulateTransactionSuccessResponse;
+    simulatedValue: xdr.ScVal;
+  }> {
     let account: Account;
     try {
       account = mutating
@@ -196,25 +341,29 @@ export class StreamPayClient extends StreamPayMethods {
           )
         : new Account(source, "0");
     } catch (error) {
-      throw StreamPayError.fromRpc("transport", messageOf(error));
+      throw StreamPayError.fromRpc("transport", messageOf(error), undefined, error);
     }
 
-    const operation = new Contract(this.contractId).call(method, ...args);
-    const tx = new TransactionBuilder(account, {
+    const operation = new Contract(contractId).call(method, ...args);
+    const builder = new TransactionBuilder(account, {
       fee: mutating ? "1000000" : "100",
       networkPassphrase: this.networkPassphrase,
-    })
-      .addOperation(operation)
-      .setTimeout(60)
-      .build();
+    }).addOperation(operation);
+    if (boundedWindow) {
+      const now = Math.floor(this.clock.now() / 1_000);
+      builder.setTimebounds(now, now + timeoutSeconds);
+    } else {
+      builder.setTimeout(timeoutSeconds);
+    }
+    const transaction = builder.build();
 
     // Nothing has been signed or sent yet, so a transient preflight failure is
     // always safe to repeat.
     const simulation = await withRetry("simulation", this.retry, this.clock, () =>
-      this.server.simulateTransaction(tx)
+      this.server.simulateTransaction(transaction)
     );
     if (rpc.Api.isSimulationError(simulation)) {
-      throw StreamPayError.fromRpc("simulation", simulation.error, tx.toXDR());
+      throw StreamPayError.fromRpc("simulation", simulation.error, transaction.toXDR());
     }
 
     const simulated = simulation as rpc.Api.SimulateTransactionSuccessResponse;
@@ -223,12 +372,27 @@ export class StreamPayClient extends StreamPayMethods {
       throw new StreamPayError(
         "simulation returned no value",
         "simulation",
-        { transactionXdr: tx.toXDR() }
+        { transactionXdr: transaction.toXDR() }
       );
     }
-    if (!mutating) return this.safeDecode(decode, simulatedValue, tx.toXDR());
+    return { transaction, simulated, simulatedValue };
+  }
 
-    const ready = rpc.assembleTransaction(tx, simulated).build();
+  private async invoke<T>(
+    method: string,
+    args: xdr.ScVal[],
+    mutating: boolean,
+    decode: (value: xdr.ScVal) => T,
+    contractId: string = this.contractId
+  ): Promise<T> {
+    const signer = mutating ? this.requireSigner() : undefined;
+    const source = signer === undefined ? DUMMY_SOURCE.accountId() : signer.publicKey();
+    const prepared = await this.prepare(method, args, source, mutating, 60, false, contractId);
+    if (!mutating) {
+      return this.safeDecode(decode, prepared.simulatedValue, prepared.transaction.toXDR());
+    }
+
+    const ready = rpc.assembleTransaction(prepared.transaction, prepared.simulated).build();
     const signedXdr = await signer!.signTransaction(ready.toXDR(), {
       networkPassphrase: this.networkPassphrase,
     });
@@ -236,11 +400,21 @@ export class StreamPayClient extends StreamPayMethods {
       signedXdr.signedTxXdr,
       this.networkPassphrase
     );
-
-    // From here on the envelope is fixed: retries resend these exact bytes,
-    // and the transaction hash is the idempotency key.
     const hash = await this.submit(signed);
+    return this.confirmAndDecode(
+      signed,
+      hash,
+      prepared.simulatedValue,
+      decode
+    );
+  }
 
+  private async confirmAndDecode<T>(
+    signed: Transaction | FeeBumpTransaction,
+    hash: string,
+    simulatedValue: xdr.ScVal | undefined,
+    decode: (value: xdr.ScVal) => T
+  ): Promise<T> {
     const deadline = this.clock.now() + this.pollTimeoutMs;
     while (this.clock.now() < deadline) {
       await this.clock.sleep(this.pollIntervalMs);
@@ -263,6 +437,13 @@ export class StreamPayClient extends StreamPayMethods {
       if (result.status === rpc.Api.GetTransactionStatus.SUCCESS) {
         const returned = (result as { returnValue?: xdr.ScVal }).returnValue;
         const value = returned ?? simulatedValue;
+        if (value === undefined) {
+          throw new StreamPayError(
+            "included transaction returned no value",
+            "inclusion",
+            { transactionXdr: signed.toXDR(), transactionHash: hash }
+          );
+        }
         return this.safeDecode(decode, value, signed.toXDR());
       }
     }
@@ -271,7 +452,11 @@ export class StreamPayClient extends StreamPayMethods {
     throw new StreamPayError(
       `timed out after ${this.pollTimeoutMs}ms waiting for ${hash}`,
       "inclusion",
-      { transactionXdr: signed.toXDR(), transactionHash: hash }
+      {
+        transactionXdr: signed.toXDR(),
+        transactionHash: hash,
+        taxonomy: SYNTHETIC_ERROR_TAXONOMY["transport.confirmation_timeout"]!,
+      }
     );
   }
 
@@ -349,6 +534,7 @@ export class StreamPayClient extends StreamPayMethods {
     } catch (error) {
       throw new StreamPayError(`decode failed: ${messageOf(error)}`, "decode", {
         transactionXdr,
+        cause: error,
       });
     }
   }
@@ -358,6 +544,22 @@ function toHex(bytes: Uint8Array): string {
   let hex = "";
   for (const byte of bytes) hex += byte.toString(16).padStart(2, "0");
   return hex;
+}
+
+/** Binds {@link StreamAdminMethods} to a client's admin contract. */
+class StreamAdminClientMethods extends StreamAdminMethods {
+  constructor(private readonly client: StreamPayClient) {
+    super();
+  }
+
+  protected call<T>(
+    method: string,
+    args: xdr.ScVal[],
+    mutating: boolean,
+    decode: (value: xdr.ScVal) => T
+  ): Promise<T> {
+    return this.client.callAdmin(method, args, mutating, decode);
+  }
 }
 
 function messageOf(error: unknown): string {
