@@ -88,6 +88,9 @@ Exit codes: `0` success, `1` breaking changes without a version bump when
 `--check`/`--fail-on-breaking`/`--strict`/`--ci` is given, `2` on error.
 Malformed input fails before any output is written.
 
+The diff covers methods, types, fields, events, constants, and error codes;
+removing an event or changing a constant value is classified breaking.
+
 ## Provenance
 
 `SPEC_FINGERPRINT` (sha256 of the canonical JSON) is embedded in every SDK and

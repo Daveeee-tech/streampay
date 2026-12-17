@@ -208,6 +208,72 @@ def _normalize_errors(spec):
     return result
 
 
+def _normalize_constants(spec):
+    consts = spec.get("constants", None) if isinstance(spec, dict) else None
+    if consts is None:
+        return {}
+    result = {}
+    if isinstance(consts, dict):
+        for k, v in consts.items():
+            if isinstance(v, dict):
+                result[str(k)] = {"value": v.get("value"), "type": v.get("type")}
+            else:
+                result[str(k)] = {"value": v, "type": None}
+    elif isinstance(consts, list):
+        for item in consts:
+            if isinstance(item, dict) and "name" in item:
+                result[str(item["name"])] = {
+                    "value": item.get("value"), "type": item.get("type"),
+                }
+    return result
+
+
+def _event_field_changes(event_name, group, old_fields, new_fields, topic):
+    changes = []
+    old_map = _name_map(old_fields or [])
+    new_map = _name_map(new_fields or [])
+    for fname in sorted(set(old_map) | set(new_map)):
+        if fname in old_map and fname not in new_map:
+            changes.append(Change(
+                kind="event", category="event", area="event",
+                change="removed", name=f"{event_name}.{fname}", path=f"{event_name}.{fname}",
+                breaking=True,
+                rationale=f"{group} field removed from {event_name}",
+            ))
+        elif fname in new_map and fname not in old_map:
+            fld = new_map[fname]
+            is_opt = _is_optional(fld.get("type"))
+            if topic:
+                breaking = True
+                rationale = f"{group} field added to {event_name}"
+            else:
+                breaking = not is_opt
+                rationale = (
+                    f"optional {group} field added to {event_name}"
+                    if is_opt else f"required {group} field added to {event_name}"
+                )
+            changes.append(Change(
+                kind="event", category="event", area="event",
+                change="added", name=f"{event_name}.{fname}", path=f"{event_name}.{fname}",
+                breaking=breaking,
+                rationale=rationale,
+            ))
+        else:
+            of = old_map[fname]
+            nf = new_map[fname]
+            if not _types_equal(of.get("type"), nf.get("type")):
+                changes.append(Change(
+                    kind="event", category="event", area="event",
+                    change="changed", name=f"{event_name}.{fname}", path=f"{event_name}.{fname}",
+                    breaking=True,
+                    rationale=(
+                        f"{group} field {event_name}.{fname} type changed from "
+                        f"{of.get('type')} to {nf.get('type')}"
+                    ),
+                ))
+    return changes
+
+
 def _describe_function_change(old, new):
     old_args = old.get("args", []) or []
     new_args = new.get("args", []) or []
@@ -482,6 +548,75 @@ def diff_specs(old_spec, new_spec):
     changes.extend(diff_type_list("enums", "enum"))
     changes.extend(diff_type_list("unions", "union"))
 
+    # Events
+    old_events = _name_map(old_spec.get("events", []))
+    new_events = _name_map(new_spec.get("events", []))
+    for name in sorted(set(old_events) | set(new_events)):
+        if name in old_events and name not in new_events:
+            changes.append(Change(
+                kind="event", category="event", area="event",
+                change="removed", name=name, path=name,
+                breaking=True,
+                rationale="event removed",
+            ))
+        elif name in new_events and name not in old_events:
+            changes.append(Change(
+                kind="event", category="event", area="event",
+                change="added", name=name, path=name,
+                breaking=False,
+                rationale="event added",
+            ))
+        else:
+            oe = old_events[name]
+            ne = new_events[name]
+            if oe.get("topic") != ne.get("topic"):
+                changes.append(Change(
+                    kind="event", category="event", area="event",
+                    change="changed", name=name, path=name,
+                    breaking=True,
+                    rationale=f"event topic changed from {oe.get('topic')} to {ne.get('topic')}",
+                ))
+            # topic fields (positional -> any change breaking)
+            for fc in _event_field_changes(name, "topic", oe.get("topicFields", []) or [], ne.get("topicFields", []) or [], True):
+                changes.append(fc)
+            # data fields
+            for fc in _event_field_changes(name, "data", oe.get("dataFields", []) or [], ne.get("dataFields", []) or [], False):
+                changes.append(fc)
+
+    # Constants
+    old_consts = _normalize_constants(old_spec)
+    new_consts = _normalize_constants(new_spec)
+    for name in sorted(set(old_consts) | set(new_consts)):
+        if name in old_consts and name not in new_consts:
+            changes.append(Change(
+                kind="constant", category="constant", area="constant",
+                change="removed", name=name, path=name,
+                breaking=True,
+                rationale="constant removed",
+            ))
+        elif name in new_consts and name not in old_consts:
+            changes.append(Change(
+                kind="constant", category="constant", area="constant",
+                change="added", name=name, path=name,
+                breaking=False,
+                rationale="constant added",
+            ))
+        else:
+            oc = old_consts[name]
+            nc = new_consts[name]
+            diffs = []
+            if oc.get("value") != nc.get("value"):
+                diffs.append(f"value changed from {oc.get('value')} to {nc.get('value')}")
+            if oc.get("type") != nc.get("type"):
+                diffs.append(f"type changed from {oc.get('type')} to {nc.get('type')}")
+            if diffs:
+                changes.append(Change(
+                    kind="constant", category="constant", area="constant",
+                    change="changed", name=name, path=name,
+                    breaking=True,
+                    rationale="; ".join(diffs),
+                ))
+
     # Error codes
     old_errs = _normalize_errors(old_spec)
     new_errs = _normalize_errors(new_spec)
@@ -510,7 +645,7 @@ def diff_specs(old_spec, new_spec):
                 ))
 
     # Sort deterministically
-    kind_order = {"method": 0, "type": 1, "field": 2, "error": 3}
+    kind_order = {"method": 0, "type": 1, "field": 2, "event": 3, "constant": 4, "error": 5}
     changes.sort(key=lambda c: (
         kind_order.get(c.get("kind"), 9),
         c.get("change", ""),
@@ -574,11 +709,15 @@ def render_markdown(diff_result):
     methods = [c for c in changes if c.get("kind") == "method"]
     types = [c for c in changes if c.get("kind") == "type"]
     fields = [c for c in changes if c.get("kind") == "field"]
+    events = [c for c in changes if c.get("kind") == "event"]
+    constants = [c for c in changes if c.get("kind") == "constant"]
     errors = [c for c in changes if c.get("kind") == "error"]
 
     section("Methods", methods)
     section("Types", types)
     section("Fields", fields)
+    section("Events", events)
+    section("Constants", constants)
     section("Error codes", errors)
 
     return "\n".join(lines).rstrip() + "\n"
