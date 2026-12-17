@@ -70,6 +70,24 @@ run and fails when the checked-in spec differs. The companion tests
 4. Rebuild the vectors (they embed the spec fingerprint): `make -C sdks vectors`.
 5. Run `make -C sdks check`.
 
+## Spec changelog
+
+Diff two spec versions and render a Markdown changelog:
+
+```bash
+python3 sdks/generator/spec_changelog.py OLD NEW
+python3 sdks/generator/spec_changelog.py --old OLD --new NEW
+python3 sdks/generator/spec_changelog.py --old-ref REF1 --new-ref REF2
+```
+
+`OLD` and `NEW` may be file paths or git refs (the tool resolves
+`sdks/spec/streampay.spec.json` inside a ref). Output goes to stdout; use
+`--output FILE` to write a file. Identical specs yield "no changes".
+
+Exit codes: `0` success, `1` breaking changes without a version bump when
+`--check`/`--fail-on-breaking`/`--strict`/`--ci` is given, `2` on error.
+Malformed input fails before any output is written.
+
 ## Provenance
 
 `SPEC_FINGERPRINT` (sha256 of the canonical JSON) is embedded in every SDK and
