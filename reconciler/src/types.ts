@@ -1,6 +1,8 @@
 //! Shared types for the dual-read reconciliation service.
 
-export type StreamStatus = "Active" | "Cancelled" | "Depleted";
+import type { AuditRecord } from "./audit/canonical.js";
+
+export type StreamStatus = "Active" | "Cancelled" | "Depleted" | "Paused";
 
 export interface StreamState {
   streamId: string;
@@ -33,30 +35,57 @@ export interface SorobanStreamStorage {
   ledger: number;
 }
 
+export type DivergenceClassification =
+  | "rounding_within_epsilon"
+  | "value_mismatch"
+  | "status_mismatch"
+  | "missing_record";
+
 export interface DivergenceRecord {
   streamId: string;
   checkType: "stream_balance" | "stream_status" | "missing_record";
   severity: "warning" | "critical";
+  classification: DivergenceClassification;
   indexedValue: Record<string, unknown>;
   onChainValue: Record<string, unknown>;
   horizonLagMs?: number;
   sorobanLagMs?: number;
   detectedAt: string;
+  delta?: string;
+  toleranceEpsilon?: string;
+  /** Set when the divergence came from the merkleized audit. */
+  auditKey?: string;
+  auditKind?: "value" | "rounding" | "missing_onchain" | "missing_projected";
 }
 
 export interface ReconciliationResult {
   totalChecked: number;
   inSync: number;
   withinLagWindow: number;
+  roundingWithinTolerance?: number;
+  realDivergences?: number;
   divergences: DivergenceRecord[];
   timestamp: string;
   ledgerGap: number;
+  metrics?: {
+    roundingCount: number;
+    divergenceCount: number;
+  };
 }
 
 export interface AlertingConfig {
-  webhookUrl: string;
+  webhookUrl?: string;
   consistencyWindowMs: number;
   logLevel: "DEBUG" | "INFO" | "WARN" | "ERROR";
+  serviceName: string;
+  environment: string;
+  reconcilerId: string;
+  dedupe?: {
+    confirmPasses?: number;
+    resolvePasses?: number;
+    reminderCadenceMs?: number;
+    now?: () => number;
+  };
 }
 
 export interface WebhookPayload {
@@ -95,3 +124,5 @@ export interface ReconcilerConfig extends ReaderConfig {
   webhookUrl?: string;
   pollIntervalMs: number;
 }
+
+export type { AuditRecord };

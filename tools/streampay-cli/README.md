@@ -209,11 +209,17 @@ Exit codes:
 | Code | Meaning |
 |---:|---|
 | 0 | Success, simulation, preparation, no eligible claims, or a clean SIGINT shutdown of `--watch` |
-| 1 | RPC or on-chain submission failure |
-| 2 | Invalid command or arguments (including a sub-minimum `--interval`), or an invalid profile/config (`error.code` `USAGE` or `CONFIG`) |
-| 3 | Signer or encrypted key failure |
-| 4 | Soroban simulation rejected the operation (e.g. `get_stream` on a missing stream) |
-| 5 | Transaction inclusion timeout |
+| 1 | `network`/`unknown` category: RPC failure, on-chain submission failure, or transaction inclusion (confirmation) timeout |
+| 2 | `validation` category: invalid command or arguments (including a sub-minimum `--interval`), an invalid profile/config (`error.code` `USAGE` or `CONFIG`), or a validation contract error |
+| 3 | `auth` category: signer or encrypted key failure, or an auth contract error |
+| 4 | `insufficient_funds` category contract error |
+| 5 | `state_conflict` category: Soroban simulation rejected the operation (e.g. `get_stream` on a missing stream) or a state-conflict contract error |
+| 6 | `rate_limit` category |
+
+Exit codes derive from the error category alone (see
+[`docs/ERROR_TAXONOMY.md`](../../docs/ERROR_TAXONOMY.md)); `--json` error
+objects carry `category`/`retryable`/`hint`/`machineCode` alongside the
+stable `error.code`/`message`.
 
 The schema and exit codes are part of the CLI's v1 scripting API. Breaking
 changes require a schema/major-version change.
@@ -240,3 +246,6 @@ every emitted line against `json-schema-v1.json`.
 ## PR description
 
 Closes #112
+## Interactive dashboard (`tui`)
+
+`streampay tui --contract <C...> --recipient <G...>` opens a keyboard-driven dashboard with Streams, Accrual, Forecast and Events panels. Keys: `tab`/arrows or `1`-`4` switch panels, `j`/`k` select, `w` withdraw, `c` cancel, `r` refresh, `q` quit. `w` and `c` only stage an action; nothing is submitted until you press `y` at the confirmation prompt. Failed refreshes show a reconnecting state and back off exponentially (capped at 30s). Without a TTY, or with `--json`, it prints JSON Lines (one `change` line per stream, then a `summary`) and exits. Keys are never logged.

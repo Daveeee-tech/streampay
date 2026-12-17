@@ -8,7 +8,7 @@ that reads it is [`scripts/sbom_vex.py`](../../scripts/sbom_vex.py), wired into
 
 ## Why not an ignore list
 
-`deny.toml` already ignores two RUSTSEC advisories, with a comment each. Comments
+`deny.toml` already ignores three RUSTSEC advisories, with a comment each. Comments
 are for humans, so nothing checks that the reasoning still holds, that anyone
 owns the decision, or that it is revisited. Every ignore therefore has a VEX
 entry **with the same id**, an owner, a review date and an expiry. That is

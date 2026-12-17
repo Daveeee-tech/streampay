@@ -1,6 +1,6 @@
 # Asset Policy Governance
 
-This document describes the governance model, failure modes, consequences, and mitigations for StreamPay's asset policy allowlist module (`src/policy.rs`).
+This document describes the governance model, failure modes, consequences, and mitigations for StreamPay's asset policy allowlist module. Since the contract split (#441, `docs/SPLIT_DESIGN.md`) the `policy_*` entrypoints live on the **admin** contract (`contracts/stream-admin/src/policy.rs`); the core contract keeps the read-side checks (`policy_is_asset_allowed`, `get_stream_policy`).
 
 ---
 
@@ -43,7 +43,7 @@ The module operates under three core governance pillars:
 | **Stale timelock (delay set to 0 or very low)** | Changes executable immediately, timelock provides no protection | Timelock duration is transparently readable on-chain via `policy_timelock_delay()`. Client frontends, wallets, and auditing sentinels should inspect this delay and warn users before depositing if the delay is below safe operational thresholds. |
 | **Handoff proposed but never accepted** | Current admin retains control; cancel with `policy_cancel_handoff` | Current admin retains full operational authority while handoff is pending and can cancel the proposal at any time with `policy_cancel_handoff()`. No deadlocks occur. |
 | **Typo in proposed asset address** | An unintended asset is queued for mutation | Current admin can overwrite the proposal by calling `policy_propose_asset` with the corrected parameters before the timelock expires, or propose a re-allow once identified. |
-| **Front-running uninitialized policy** | Attacker calls `policy_init` before legitimate admin | Deployers should bundle `policy_init` in the deployment transaction sequence or contract initialization script. If uninitialized, the contract operates in open mode. |
+| **Front-running uninitialized policy** | Attacker calls `policy_init` before legitimate admin | `policy_init(caller, admin)` is governor-gated on-chain: only the governor can initialise, and the appointed admin must also authorize — there is no first-caller window. The deploy script also initialises policy during deployment. If uninitialized, the contract operates in open mode. |
 | **Admin attempts double initialization** | Transaction panics and reverts | Contract strictly enforces one-time initialization; double-initialization panics with `"policy already initialized"`. |
 | **Non-proposed party attempts to accept handoff** | Transaction panics with auth failure | `policy_accept_handoff` requires `proposed_admin.require_auth()`; only the explicitly nominated address can authorize acceptance. |
 | **Storage TTL expiration of policy entries** | Policy entry archived if untouched for extended periods | Every policy read/mutation extends entry TTLs with `TTL_THRESHOLD_LEDGERS` (200,000 ledgers) and `TTL_EXTEND_LEDGERS` (500,000 ledgers). In addition, the off-chain `infra/ttl-sentinel` monitors live ledger cliff thresholds across all classes. |
@@ -78,5 +78,5 @@ Stored in `StreamPolicy`:
    - Under the **anti-brick invariant**, policy changes **never** obstruct or modify stream cancellations. Senders and recipients can always settle and withdraw accrued or unaccrued funds regardless of policy state.
 
 ### Governance Timelock Integration Hook
-Currently, `set_stream_policy` is gated by the treasury governor (`treasury::require_governor`). When governance timelocks are fully deployed across administrative operations, `set_stream_policy` will hook into the timelocked proposal and execution queue (analogous to `propose_upgrade` and `execute_upgrade`), ensuring community review periods before parameter changes take effect.
+`set_stream_policy` is governance-gated: it executes only as a timelocked governance proposal (`GovernanceAction::SetStreamPolicy`) on the admin contract, ensuring a community review period before parameter changes take effect.
 

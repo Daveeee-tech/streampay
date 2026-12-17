@@ -40,10 +40,23 @@ export const en = {
   "chrome.apiDocs": "API Docs ↗",
   "chrome.simulatorLink": "Accrual Simulator →",
 
+  "toast.region": "Notifications",
+  "toast.type.success": "Success",
+  "toast.type.error": "Error",
+  "toast.type.info": "Information",
+  "toast.dismiss":
+    "Dismiss {type, select, success {success} error {error} other {information}} notification",
+
   "settings.navigation": "Settings",
   "settings.title": "Settings",
-  "settings.description": "Manage notifications, webhooks, and browser telemetry preferences.",
+  "settings.description": "Manage notifications, webhooks, browser telemetry, and appearance.",
   "settings.notifications": "Notifications",
+  "settings.theme.title": "Appearance",
+  "settings.theme.description": "Choose a light or dark theme, or follow your device setting.",
+  "settings.theme.light": "Light",
+  "settings.theme.dark": "Dark",
+  "settings.theme.system": "System",
+  "settings.theme.current": "Current theme: {theme}.",
   "settings.webhooks": "Webhooks",
   "settings.telemetry": "Telemetry",
   "telemetry.title": "Telemetry and tracing",
@@ -85,13 +98,71 @@ export const en = {
   "home.created": "Stream #{id} created.",
   "home.batchCreated":
     "{count, plural, one {# stream} other {# streams}} created: {ids}.",
+  "home.noFundsClaimAll":
+    "No funds available to claim across {count, plural, one {# stream} other {# streams}}.",
+  "home.noClaimableStreams": "No claimable streams found.",
+  "home.claimAllSuccess":
+    "Successfully claimed {amounts} across {count, plural, one {# stream} other {# streams}}.",
+  "home.claimAllSkipped":
+    "{count, plural, one {# stream was} other {# streams were}} skipped or non-claimable.",
+  "home.claimAllMore":
+    "More streams remain (continuation offset {offset, number}). Select “Claim all” again to process the next page.",
   "home.withdrew": "Withdrew {amount} from stream #{id}.",
   "home.claimed": "Claimed {amount} from stream #{id}.",
   "home.toppedUp": "Topped up stream #{id} by {amount}.",
   "home.cancelled": "Stream #{id} cancelled.",
+  "home.statusChanged":
+    "Stream #{id} is now {status, select, active {active} cancelled {cancelled} depleted {depleted} completed {completed} paused {paused} other {{status}}}.",
+  "home.streamEvent":
+    "Stream #{id}: {event, select, stream_created {created} withdrawn {funds withdrawn} stream_cancelled {cancelled} stream_topped_up {topped up} stream_paused {paused} stream_resumed {resumed} other {updated}}.",
+  "stream.sponsorshipEnabled": "Sponsored claims are enabled.",
+  "stream.nothingAccrued": "Nothing has accrued yet.",
+  "stream.sponsoredClaimed":
+    "Claimed {amount} — gas paid by the sponsor. Transaction {txHash}.",
+  "stream.amountExceedsAvailable":
+    "The amount exceeds the accrued balance ({amount}). Try “Withdraw max”.",
+
+  "address.accrualUpdated":
+    "Accrual updated. {count, plural, one {# active stream is} other {# active streams are}} ticking.",
+  "address.addressCopied": "Address copied to clipboard.",
+  "address.copyFailed": "Could not copy the address. Select it and copy manually.",
+
+  "txBuilder.contractRequired": "Contract ID is required.",
+  "txBuilder.contractInvalid": "Contract ID must be a valid C... Stellar contract address.",
+  "txBuilder.sourceRequired": "Source account is required.",
+  "txBuilder.sourceInvalid": "Source account must be a valid G... Stellar account.",
+  "txBuilder.functionRequired": "Select a contract entrypoint.",
+  "txBuilder.walletRequired": "Connect a wallet before submitting a transaction.",
+  "txBuilder.sourceMismatch":
+    "The source account must match the connected wallet. Change the source or use the connected wallet address.",
+  "txBuilder.simulated": "{functionName} was simulated against Testnet.",
+  "txBuilder.restoreRequired":
+    "Simulation requires a restore preamble before this call can be submitted. Restore the archived entries first.",
+  "txBuilder.simulationFailed": "Simulation failed; the transaction was not signed or submitted.",
+  "txBuilder.executed": "{functionName} was submitted to Testnet. Transaction {hash}.",
+  "txBuilder.executionFailed":
+    "The transaction was included but failed on-chain. See the result XDR below.",
+
+  "passkey.registered": "Passkey registered. P-256 key x={key}… registered on-chain.",
+  "passkey.notRegistered": "No passkey registered for this address. Register first.",
+  "passkey.claimed": "Assertion verified on-chain. Your stream claim has been processed.",
+
   "home.walletMissing": "Freighter not detected — install the extension and reload.",
   "home.walletNoAddress": "no address returned from Freighter.",
   "home.walletFailed": "Wallet connection failed: {reason}",
+
+  "empty.dashboard.title": "No streams yet",
+  "empty.dashboard.body":
+    "Your payment streams will appear here. Create your first stream above, or browse the discovery directory for inspiration.",
+  "empty.dashboard.action": "Browse the directory",
+  "empty.listings.title": "No listings found",
+  "empty.listings.body":
+    "No public streams match the current filters yet. Listings stay hidden until enough streams share the same asset and bands — tick “Show low-anonymity streams” above to inspect rare ones.",
+  "empty.listings.action": "Create a stream",
+  "empty.analytics.title": "No streams to analyse",
+  "empty.analytics.body":
+    "Enter a Stellar address above, or create your first stream to see accrual history and income forecasts.",
+  "empty.analytics.action": "Create a stream",
 
   "pay.loading.title": "Resolving Payment Link",
   "pay.loading.body": "Verifying cryptographic commitment on Stellar Soroban…",
@@ -175,7 +246,8 @@ export const en = {
   "form.tokenPlaceholder": "C… (Stellar Asset Contract id of the asset)",
   "form.tokenHint":
     "Enter the Stellar Asset Contract (SAC) id for the token you want to stream. It starts with the letter C.",
-  "form.recipientHint": "Enter the Stellar public key (G… address) of the stream recipient.",
+  "form.recipientHint":
+    "Enter the Stellar address of the stream recipient: a public key (G…) or a contract (C…) such as a multisig.",
   "form.nativeContractNote": "Native XLM streams through its Stellar Asset Contract: {contractId}",
   "form.asset": "Asset",
   "form.assetNative": "Native XLM",
@@ -215,7 +287,15 @@ export const en = {
     "This token has at most {decimals, number} decimal places — the amount you typed would have to be rounded.",
   "form.amountInvalid": "That is not a readable amount.",
   "form.recipientRequired": "Enter a recipient address.",
-  "form.recipientInvalid": "Enter a valid Stellar address (G… with a valid checksum).",
+  "form.recipientInvalid": "Enter a valid Stellar address (G… or C… with a valid checksum).",
+  "form.multisigSender":
+    "You are sending from a {threshold}-of-{signers} multisig: creating, topping up and cancelling this stream each need {threshold} signer approvals.",
+  "form.multisigRecipient":
+    "The recipient is a {threshold}-of-{signers} multisig: each withdrawal needs {threshold} signer approvals.",
+  "form.multisigCancel":
+    "{count, plural, one {Any single signer can cancel its streams.} other {Any # signers can cancel its streams.}}",
+  "form.contractRecipient":
+    "The recipient is a contract. Make sure it can authorize withdrawals (for example a multisig or smart wallet).",
   "form.tokenRequired": "Enter a token contract id.",
   "form.tokenInvalid": "Enter a valid token contract id (C… with a valid checksum).",
   "form.durationInvalid": "Enter a duration in days greater than zero (up to 36,500 days).",
@@ -271,6 +351,24 @@ export const en = {
   "share.copied": "Payment link copied to clipboard.",
   "share.copiedButton": "Copied!",
   "share.copyFailed": "Could not copy the link. Select it and copy manually.",
+
+  "timeline.title": "Stream timeline",
+  "timeline.ledgerTime": "Ledger time {time}",
+  "timeline.snapshotTime": "Snapshot read at {time} (local time, not ledger time)",
+  "timeline.freshnessUnknown": "Indexer freshness unknown: could not verify how far behind the chain tip this history is.",
+  "timeline.truncated": "History could not be loaded in full; showing the events loaded so far. Newer events may be missing.",
+  "timeline.stale": "Indexer is behind: showing history up to ledger {ledger}. Newer events may be missing.",
+  "timeline.unavailable": "Indexer history is unavailable. Showing a direct contract-read snapshot instead — no history is shown.",
+  "timeline.fallbackSnapshot": "Contract snapshot (indexer unavailable)",
+  "timeline.empty": "No events yet for this stream.",
+  "timeline.totals": "Withdrawn {withdrawn} · Claimable {claimable} · Refundable {refundable}",
+  "timeline.snapshotTotals": "Deposit {deposit} · Withdrawn {withdrawn} · Claimable and refundable unknown without indexer history",
+  "timeline.segment": "Accrued {amount} over {seconds, number}s of active streaming",
+  "timeline.tx": "Transaction",
+  "timeline.page": "Page {page, number} of {pages, number}",
+  "timeline.previous": "Previous",
+  "timeline.next": "Next",
+  "timeline.kind": "{kind, select, created {Stream created} topped_up {Top-up} withdrawn {Withdrawal} paused {Paused} resumed {Resumed} rate_change_proposed {Rate change proposed} rate_change_accepted {Rate change accepted} transfer {Transfer} dispute {Dispute} cancelled {Stream cancelled} depleted {Stream depleted} swept {Stream swept} snapshot {Contract snapshot} other {Event}}",
 } as const;
 
 export type MessageKey = keyof typeof en;

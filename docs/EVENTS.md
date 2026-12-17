@@ -21,14 +21,18 @@ Every event the contract emits, with its on-chain topic layout and decoded data 
 | `dispute_resolved` | `DisputeResolved` | `stream_id: u64` | `sender: Address`, `accept: bool`, `bond: i128` | `sha256:dd2cc4e7266…` |
 | `fee_charged` | `FeeCharged` | `stream_id: u64` | `token: Address`, `payer: Address`, `amount: i128`, `fee_bps: u32` | `sha256:420b24e1ebc…` |
 | `fee_withdrawn` | `FeeWithdrawn` | `token: Address` | `governor: Address`, `recipient: Address`, `amount: i128`, `withdrawn_total: i128` | `sha256:9ff2fcadb55…` |
-| `governance_action_executed` | `GovernanceActionExecuted` | `proposal_id: u64` | `action: GovernanceAction`, `signers: Vec<Address>`, `executed_by: Address` | `sha256:de687ceefc1…` |
-| `governance_action_proposed` | `GovernanceActionProposed` | `proposal_id: u64` | `proposed_by: Address`, `executable_at: u64`, `action: GovernanceAction` | `sha256:1930191a03f…` |
+| `governance_action_executed` | `GovernanceActionExecuted` | `proposal_id: u64` | `action: GovernanceAction`, `signers: Vec<Address>`, `executed_by: Address` | `sha256:7dc58607047…` |
+| `governance_action_proposed` | `GovernanceActionProposed` | `proposal_id: u64` | `proposed_by: Address`, `executable_at: u64`, `action: GovernanceAction` | `sha256:219775906a7…` |
 | `governance_action_signed` | `GovernanceActionSigned` | `proposal_id: u64` | `signer: Address`, `signature_count: u32` | `sha256:05a46601921…` |
 | `governance_action_vetoed` | `GovernanceActionVetoed` | `proposal_id: u64` | `vetoed_by: Address` | `sha256:fe6590a4870…` |
 | `governance_signers_set` | `GovernanceSignersSet` | `set_by: Address` | `signers: Vec<Address>`, `veto_window: u64` | `sha256:c80b3f90f26…` |
 | `hook_failed` | `HookFailed` | `stream_id: u64` | `event_class: Symbol`, `callback_contract: Address`, `error_code: u32` | `sha256:7fba9960155…` |
 | `hook_invoked` | `HookInvoked` | `stream_id: u64` | `event_class: Symbol`, `callback_contract: Address` | `sha256:11cae2306cf…` |
 | `hook_registered` | `HookRegistered` | `stream_id: u64` | `event_class: Symbol`, `callback_contract: Address`, `selector: Symbol` | `sha256:be27fe4f353…` |
+| `merge_stream` | `MergeStream` | `child_id: u64` | `first_parent_id: u64`, `second_parent_id: u64`, `merged_at: u64`, `remaining: i128`, `end_time: u64`, `claimable: i128`, `withdrawn: i128` | `sha256:70a8dd6e5d4…` |
+| `migration_exported` | `MigrationExported` | `source: Address` | `nonce: u64`, `root: BytesN<32>`, `records: u64`, `total_value: i128`, `pages: u32` | `sha256:d282ba568f8…` |
+| `migration_finalized` | `MigrationFinalized` | `source: Address` | `nonce: u64`, `root: BytesN<32>` | `sha256:cf155a3ee32…` |
+| `migration_imported` | `MigrationImported` | `source: Address` | `nonce: u64`, `root: BytesN<32>`, `records: u64`, `total_value: i128`, `pages: u32` | `sha256:90bd4976d70…` |
 | `operator_key_rotated` | `OperatorKeyRotated` | `sponsor: Address`, `kind: Symbol` | `new_operator_key: BytesN<32>` | `sha256:e173c61697b…` |
 | `oracle_config_updated` | `OracleConfigUpdated` | — | `threshold: u32`, `max_stale_seconds: u64` | `sha256:91f894797f4…` |
 | `oracle_stale_fallback` | `OracleStaleFallback` | `stream_id: u64` | `ledger_time: u64` | `sha256:d1baed22ab3…` |
@@ -43,24 +47,29 @@ Every event the contract emits, with its on-chain topic layout and decoded data 
 | `policy_initialized` | `PolicyInitialized` | — | `admin: Address` | `sha256:332dec01d9e…` |
 | `rate_change_accepted` | `RateChangeAccepted` | `stream_id: u64` | `accepted_by: Address`, `new_amount_per_second: i128`, `effective_from: u64`, `owed_at_change: i128`, `reserved_at_new_rate: i128`, `adjustment: i128`, `deposit: i128` | `sha256:66b7fcbf7e9…` |
 | `rate_change_proposed` | `RateChangeProposed` | `stream_id: u64` | `proposed_by: Address`, `counterparty: Address`, `amount_per_second: i128`, `expires_at: u64` | `sha256:9e2dec2cd99…` |
+| `reputation_updated` | `ReputationUpdated` | `subject: Address` | `stream_id: u64`, `score: u32`, `completed_streams: u32` | `sha256:e55d499b26e…` |
 | `scheduled_intent_cancelled` | `ScheduledIntentCancelled` | `intent_id: u64` | `sender: Address`, `refund: i128` | `sha256:fe727619a69…` |
 | `scheduled_intent_expired` | `ScheduledIntentExpired` | `intent_id: u64` | `sender: Address`, `refund: i128` | `sha256:708a995061a…` |
 | `scheduled_stream_executed` | `ScheduledStreamExecuted` | `intent_id: u64` | `keeper: Address`, `stream_id: u64`, `occurrence_index: u32`, `occurrences_remaining: u32`, `fee_paid: i128` | `sha256:318937479fd…` |
 | `sender_transfer_expired` | `SenderTransferExpired` | `stream_id: u64` | `sender_from: Address`, `new_sender: Address`, `nonce: u64` | `sha256:52f1ec50016…` |
 | `sender_transfer_proposed` | `SenderTransferProposed` | `stream_id: u64` | `sender_from: Address`, `new_sender: Address`, `nonce: u64`, `expires_at: u64`, `transfer_refund_rights: bool` | `sha256:7012eae001b…` |
 | `sender_transferred` | `SenderTransferred` | `stream_id: u64` | `sender_from: Address`, `sender_to: Address`, `nonce: u64`, `refund_rights_transferred: bool` | `sha256:db820aba879…` |
+| `split_stream` | `SplitStream` | `parent_id: u64` | `first_child_id: u64`, `second_child_id: u64`, `split_at: u64`, `first_remaining: i128`, `second_remaining: i128`, `first_end_time: u64`, `second_end_time: u64`, `claimable: i128`, `withdrawn: i128` | `sha256:38f05ba0dac…` |
 | `sponsor_active_set` | `SponsorActiveSet` | `sponsor: Address`, `kind: Symbol` | `active: bool` | `sha256:7bbd39680d3…` |
 | `sponsor_claim` | `SponsorClaim` | `sponsor: Address`, `kind: Symbol`, `stream_id: u64` | `beneficiary: Address`, `amount: i128`, `nonce: u64` | `sha256:0fcc98031e4…` |
 | `sponsor_registered` | `SponsorRegistered` | `sponsor: Address`, `kind: Symbol` | `token: Address`, `per_period_limit: i128`, `per_beneficiary_limit: i128`, `window_seconds: u64` | `sha256:d725d4b0dec…` |
 | `storage_migrated` | `StorageMigrated` | `from_version: u32`, `to_version: u32` | `start_id: u64`, `end_id: u64`, `is_complete: bool` | `sha256:3e0dc77f4cd…` |
 | `stream_cancelled` | `StreamCancelled` | `stream_id: u64` | `cancelled_by: Address`, `recipient_amount: i128`, `sender_amount: i128` | `sha256:2b3062308e3…` |
 | `stream_created` | `StreamCreated` | `stream_id: u64` | `sender: Address`, `recipient: Address`, `token: Address`, `deposit: i128`, `start_time: u64`, `end_time: u64`, `cancelable: bool` | `sha256:8e7e6d5ab57…` |
+| `stream_nft_link_failed` | `StreamNftLinkFailed` | `stream_id: u64`, `nft_contract: Address` | `recipient: Address`, `error_code: u32` | `sha256:dbb893a694f…` |
+| `stream_nft_minted` | `StreamNftMinted` | `stream_id: u64`, `nft_contract: Address` | `recipient: Address` | `sha256:cf23b906912…` |
 | `stream_paused` | `StreamPaused` | `stream_id: u64` | `paused_at: u64` | `sha256:0d457030c16…` |
 | `stream_policy_set` | `StreamPolicySet` | — | `token: Option<Address>`, `old_policy: Option<StreamPolicy>`, `new_policy: StreamPolicy` | `sha256:b351d5e8904…` |
 | `stream_record_migrated` | `StreamRecordMigrated` | `stream_id: u64` | `from_version: u32`, `to_version: u32` | `sha256:e1a41c8e220…` |
 | `stream_refund_target_changed` | `StreamRefundTargetChanged` | `stream_id: u64` | `previous_target: Address`, `new_target: Address`, `at_creation: bool` | `sha256:20f8ba96f8e…` |
 | `stream_resumed` | `StreamResumed` | `stream_id: u64` | `new_end_time: u64` | `sha256:76526b2a695…` |
 | `stream_scheduled` | `StreamScheduled` | `intent_id: u64` | `sender: Address`, `recipient: Address`, `token: Address`, `deposit: i128`, `start_time: u64`, `end_time: u64`, `cancelable: bool`, `interval: u64`, `occurrences: u32`, `fee_budget: i128`, `execute_after: u64`, `expires_at: u64` | `sha256:fcfb97a34e2…` |
+| `stream_swept` | `StreamSwept` | `stream_id: u64` | `refund_target: Address`, `depleted: bool`, `entries_removed: u32` | `sha256:245343ff47c…` |
 | `stream_topped_up` | `StreamToppedUp` | `stream_id: u64` | `sender: Address`, `amount: i128`, `new_deposit: i128` | `sha256:84629390198…` |
 | `streams_created` | `StreamsCreated` | `sender: Address` | `stream_ids: Vec<u64>` | `sha256:affd0ccd120…` |
 | `template_approved` | `TemplateApproved` | `template_id: u32` | `version: u32`, `token: Address`, `duration: u64` | `sha256:2556ce26fef…` |
@@ -70,7 +79,7 @@ Every event the contract emits, with its on-chain topic layout and decoded data 
 | `withdrawn` | `Withdrawn` | `stream_id: u64` | `recipient: Address`, `amount: i128`, `withdrawn_total: i128` | `sha256:f236ec39ef8…` |
 
 ## Referenced contract types
-- `GovernanceAction` (payload_enum): one of `SetFeeBps(u32)`, `SetStreamPolicy(Option<Address>, StreamPolicy)`, `SetFrozen(bool)`, `WithdrawTreasury(Address, Address, i128)`, `NominateGovernor(Address)`, `ProposeUpgrade(BytesN<32>, u64)`, `ExecuteUpgrade`, `MigrateStorage(u64, u32)`, `SetOracleConfig(Vec<Address>, u32, u64)`, `SetSigners(Vec<Address>)`, `SetVetoWindow(u64)` (fingerprint `sha256:0f26e7841b3…`)
+- `GovernanceAction` (payload_enum): one of `SetFeeBps(u32)`, `SetStreamPolicy(Option<Address>, StreamPolicy)`, `SetFrozen(bool)`, `WithdrawTreasury(Address, Address, i128)`, `NominateGovernor(Address)`, `ProposeUpgrade(BytesN<32>, u64)`, `ExecuteUpgrade`, `MigrateStorage(u64, u32)`, `SetOracleConfig(Vec<Address>, u32, u64)`, `SetSigners(Vec<Address>)`, `SetVetoWindow(u64)`, `BeginMigrationExport`, `BeginMigrationImport(Address)` (fingerprint `sha256:0163f5d690f…`)
 - `OwnershipRole` (enum): one of `Recipient`, `Sender` (fingerprint `sha256:9a35d395186…`)
 - `StreamPolicy` (struct): `min_rate: i128`, `max_rate: i128`, `min_duration: u64`, `max_duration: u64`, `min_deposit: i128` (fingerprint `sha256:c3619acbaa1…`)
 - `WithdrawOutcome` (struct): `stream_id: u64`, `amount: i128` (fingerprint `sha256:234c2963a10…`)

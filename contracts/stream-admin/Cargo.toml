@@ -1,0 +1,30 @@
+[package]
+name = "stream-admin"
+version = "0.1.0"
+edition = "2021"
+description = "StreamPay admin contract: governance timelock, policy timelock, treasury admin, and the movable feature surfaces (sponsor, schedule, dispute, oracle-admin) that live outside the hot stream lifecycle. See docs/SPLIT_DESIGN.md."
+license = "Apache-2.0"
+
+[lib]
+# `cdylib` for the Wasm build; `rlib` so downstream Rust consumers (tests)
+# can link it natively.
+crate-type = ["cdylib", "rlib"]
+
+[features]
+testutils = ["soroban-sdk/testutils"]
+
+[dependencies]
+soroban-sdk.workspace = true
+# Shared contract types (error codes, stream records, admin actions).
+streampay-types = { version = "0.1.0", path = "../stream-types" }
+
+[dev-dependencies]
+soroban-sdk = { workspace = true, features = ["testutils"] }
+# The core contract, for the admin test harness (registers the real core
+# contract and drives it through its test client). Same pattern as the
+# payout-router's dev-dep.
+streampay-contract = { version = "0.1.0", path = "../streaming-payments", features = ["testutils"] }
+proptest = "1.6"
+# Out-of-band ed25519 signer for the sponsored-claim tests: the contract
+# verifies real signatures, so tests must produce real ones.
+ed25519-dalek = "3.0.0"

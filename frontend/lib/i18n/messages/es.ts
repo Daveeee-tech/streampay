@@ -38,10 +38,23 @@ export const es: Record<MessageKey, string> = {
   "chrome.apiDocs": "Documentación de API ↗",
   "chrome.simulatorLink": "Simulador de acumulación →",
 
+  "toast.region": "Notificaciones",
+  "toast.type.success": "Éxito",
+  "toast.type.error": "Error",
+  "toast.type.info": "Información",
+  "toast.dismiss":
+    "Cerrar notificación de {type, select, success {éxito} error {error} other {información}}",
+
   "settings.navigation": "Ajustes",
   "settings.title": "Ajustes",
-  "settings.description": "Gestiona notificaciones, webhooks y preferencias de telemetría del navegador.",
+  "settings.description": "Gestiona notificaciones, webhooks, preferencias de telemetría y apariencia del navegador.",
   "settings.notifications": "Notificaciones",
+  "settings.theme.title": "Apariencia",
+  "settings.theme.description": "Elige un tema claro u oscuro, o sigue la configuración de tu dispositivo.",
+  "settings.theme.light": "Claro",
+  "settings.theme.dark": "Oscuro",
+  "settings.theme.system": "Sistema",
+  "settings.theme.current": "Tema actual: {theme}.",
   "settings.webhooks": "Webhooks",
   "settings.telemetry": "Telemetría",
   "telemetry.title": "Telemetría y trazado",
@@ -83,13 +96,71 @@ export const es: Record<MessageKey, string> = {
   "home.created": "Stream #{id} creado.",
   "home.batchCreated":
     "{count, plural, one {# stream creado} other {# streams creados}}: {ids}.",
+  "home.noFundsClaimAll":
+    "No hay fondos disponibles para reclamar en {count, plural, one {# stream} other {# streams}}.",
+  "home.noClaimableStreams": "No se encontraron streams reclamables.",
+  "home.claimAllSuccess":
+    "Se reclamaron {amounts} de {count, plural, one {# stream} other {# streams}} correctamente.",
+  "home.claimAllSkipped":
+    "{count, plural, one {# stream fue} other {# streams fueron}} omitido o no era reclamable.",
+  "home.claimAllMore":
+    "Quedan más streams (desplazamiento de continuación {offset, number}). Selecciona «Reclamar todo» de nuevo para procesar la siguiente página.",
   "home.withdrew": "Se retiraron {amount} del stream #{id}.",
   "home.claimed": "Se reclamaron {amount} del stream #{id}.",
   "home.toppedUp": "Stream #{id} recargado con {amount}.",
   "home.cancelled": "Stream #{id} cancelado.",
+  "home.statusChanged":
+    "El stream #{id} ahora está {status, select, active {activo} cancelled {cancelado} depleted {agotado} completed {completado} paused {pausado} other {{status}}}.",
+  "home.streamEvent":
+    "Stream #{id}: {event, select, stream_created {creado} withdrawn {fondos retirados} stream_cancelled {cancelado} stream_topped_up {recargado} stream_paused {pausado} stream_resumed {reanudado} other {actualizado}}.",
+  "stream.sponsorshipEnabled": "Las reclamaciones patrocinadas están activadas.",
+  "stream.nothingAccrued": "Todavía no se ha acumulado nada.",
+  "stream.sponsoredClaimed":
+    "Se reclamaron {amount}; el patrocinador pagó la comisión. Transacción {txHash}.",
+  "stream.amountExceedsAvailable":
+    "El importe supera el saldo acumulado ({amount}). Prueba «Retirar máximo».",
+
+  "address.accrualUpdated":
+    "Acumulación actualizada. {count, plural, one {# stream activo continúa} other {# streams activos continúan}}.",
+  "address.addressCopied": "Dirección copiada al portapapeles.",
+  "address.copyFailed": "No se pudo copiar la dirección. Selecciónala y cópiala manualmente.",
+
+  "txBuilder.contractRequired": "La ID del contrato es obligatoria.",
+  "txBuilder.contractInvalid": "La ID del contrato debe ser una dirección de contrato Stellar válida que empiece por C...",
+  "txBuilder.sourceRequired": "La cuenta de origen es obligatoria.",
+  "txBuilder.sourceInvalid": "La cuenta de origen debe ser una cuenta Stellar válida que empiece por G...",
+  "txBuilder.functionRequired": "Selecciona un punto de entrada del contrato.",
+  "txBuilder.walletRequired": "Conecta una wallet antes de enviar una transacción.",
+  "txBuilder.sourceMismatch":
+    "La cuenta de origen debe coincidir con la wallet conectada. Cambia la cuenta de origen o usa la dirección de la wallet conectada.",
+  "txBuilder.simulated": "{functionName} se simuló en Testnet.",
+  "txBuilder.restoreRequired":
+    "La simulación requiere un preámbulo de restauración antes de enviar esta llamada. Restaura primero las entradas archivadas.",
+  "txBuilder.simulationFailed": "La simulación falló; la transacción no se firmó ni se envió.",
+  "txBuilder.executed": "{functionName} se envió a Testnet. Transacción {hash}.",
+  "txBuilder.executionFailed":
+    "La transacción se incluyó, pero falló en la cadena. Consulta el XDR del resultado a continuación.",
+
+  "passkey.registered": "Passkey registrada. Clave P-256 x={key}… registrada en la cadena.",
+  "passkey.notRegistered": "No hay una passkey registrada para esta dirección. Regístrala primero.",
+  "passkey.claimed": "Aserción verificada en la cadena. Tu retiro del stream se ha procesado.",
+
   "home.walletMissing": "Freighter no detectado: instala la extensión y vuelve a cargar.",
   "home.walletNoAddress": "Freighter no devolvió ninguna dirección.",
   "home.walletFailed": "Error al conectar la billetera: {reason}",
+
+  "empty.dashboard.title": "Aún no hay streams",
+  "empty.dashboard.body":
+    "Tus streams de pago aparecerán aquí. Crea tu primer stream arriba o explora el directorio.",
+  "empty.dashboard.action": "Explorar el directorio",
+  "empty.listings.title": "No se encontraron listados",
+  "empty.listings.body":
+    "Aún no hay streams públicos que coincidan con los filtros actuales. Los listados permanecen ocultos hasta que suficientes streams compartan las mismas bandas; activa arriba «Mostrar streams con baja anonimidad» para ver los raros.",
+  "empty.listings.action": "Crear un stream",
+  "empty.analytics.title": "No hay streams que analizar",
+  "empty.analytics.body":
+    "Introduce una dirección de Stellar arriba o crea tu primer stream para ver el historial de acumulación y las previsiones de ingresos.",
+  "empty.analytics.action": "Crear un stream",
 
   "pay.loading.title": "Resolviendo el enlace de pago",
   "pay.loading.body": "Verificando el compromiso criptográfico en Stellar Soroban…",
@@ -173,7 +244,8 @@ export const es: Record<MessageKey, string> = {
   "form.tokenPlaceholder": "C… (ID del Stellar Asset Contract del activo)",
   "form.tokenHint":
     "Introduce el ID del Stellar Asset Contract (SAC) del token que quieres transmitir. Empieza por la letra C.",
-  "form.recipientHint": "Introduce la clave pública (dirección G…) del beneficiario del stream.",
+  "form.recipientHint":
+    "Introduce la dirección de Stellar del beneficiario del stream: una clave pública (G…) o un contrato (C…), como una multifirma.",
   "form.nativeContractNote": "XLM nativo se transmite a través de su Stellar Asset Contract: {contractId}",
   "form.asset": "Activo",
   "form.assetNative": "XLM nativo",
@@ -215,7 +287,15 @@ export const es: Record<MessageKey, string> = {
 
   "form.recipientRequired": "Introduce una dirección de beneficiario.",
   "form.recipientInvalid":
-    "Introduce una dirección de Stellar válida (G… con una suma de comprobación válida).",
+    "Introduce una dirección de Stellar válida (G… o C… con una suma de comprobación válida).",
+  "form.multisigSender":
+    "Envías desde una multifirma {threshold} de {signers}: crear, recargar y cancelar este stream necesitan {threshold} aprobaciones cada uno.",
+  "form.multisigRecipient":
+    "El beneficiario es una multifirma {threshold} de {signers}: cada retiro necesita {threshold} aprobaciones.",
+  "form.multisigCancel":
+    "{count, plural, one {Cualquier firmante puede cancelar sus streams.} other {Cualesquiera # firmantes pueden cancelar sus streams.}}",
+  "form.contractRecipient":
+    "El beneficiario es un contrato. Asegúrate de que pueda autorizar retiros (por ejemplo, una multifirma o una billetera inteligente).",
   "form.tokenRequired": "Introduce un ID de contrato de token.",
   "form.tokenInvalid":
     "Introduce un ID de contrato de token válido (C… con una suma de comprobación válida).",
@@ -276,4 +356,22 @@ export const es: Record<MessageKey, string> = {
   "share.copiedButton": "¡Copiado!",
   "share.copyFailed":
     "No se pudo copiar el enlace. Selecciónalo y cópialo manualmente.",
+
+  "timeline.title": "Historial del stream",
+  "timeline.ledgerTime": "Hora del ledger {time}",
+  "timeline.snapshotTime": "Instantánea leída a las {time} (hora local, no hora del ledger)",
+  "timeline.freshnessUnknown": "Actualidad del indexador desconocida: no se pudo verificar cuánto va atrasado este historial respecto a la punta de la cadena.",
+  "timeline.truncated": "El historial no se pudo cargar por completo; se muestran los eventos cargados hasta ahora. Pueden faltar eventos recientes.",
+  "timeline.stale": "El indexador va atrasado: historial hasta el ledger {ledger}. Pueden faltar eventos recientes.",
+  "timeline.unavailable": "El historial del indexador no está disponible. Se muestra una instantánea directa del contrato, sin historial.",
+  "timeline.fallbackSnapshot": "Instantánea del contrato (indexador no disponible)",
+  "timeline.empty": "Aún no hay eventos para este stream.",
+  "timeline.totals": "Retirado {withdrawn} · Reclamable {claimable} · Reembolsable {refundable}",
+  "timeline.snapshotTotals": "Depósito {deposit} · Retirado {withdrawn} · Reclamable y reembolsable desconocidos sin historial del indexador",
+  "timeline.segment": "Acumulado {amount} en {seconds, number}s de streaming activo",
+  "timeline.tx": "Transacción",
+  "timeline.page": "Página {page, number} de {pages, number}",
+  "timeline.previous": "Anterior",
+  "timeline.next": "Siguiente",
+  "timeline.kind": "{kind, select, created {Stream creado} topped_up {Recarga} withdrawn {Retiro} paused {Pausado} resumed {Reanudado} rate_change_proposed {Cambio de tasa propuesto} rate_change_accepted {Cambio de tasa aceptado} transfer {Transferencia} dispute {Disputa} cancelled {Stream cancelado} depleted {Stream agotado} swept {Stream barrido} snapshot {Instantánea del contrato} other {Evento}}",
 };

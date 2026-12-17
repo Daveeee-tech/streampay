@@ -93,13 +93,13 @@
     },
     {
       "event_key": "governance_action_executed",
-      "fingerprint": "sha256:de687ceefc10aefae7e339b119adb836dd36507d01aaaf97c1b85fc222d8cc02",
+      "fingerprint": "sha256:7dc586070477ca5929f0ca735bf1c5348a89f2dbfa8452d85fe86f4e9a28357f",
       "schema": "events/governance_action_executed.json",
       "struct": "GovernanceActionExecuted"
     },
     {
       "event_key": "governance_action_proposed",
-      "fingerprint": "sha256:1930191a03f61d83e3fe628ce152834f7b639b71af8e817838fc0c57794ba850",
+      "fingerprint": "sha256:219775906a7cdfc9d4977befbd6b7c96b9071a50567ad54e9684af992cfed051",
       "schema": "events/governance_action_proposed.json",
       "struct": "GovernanceActionProposed"
     },
@@ -138,6 +138,30 @@
       "fingerprint": "sha256:be27fe4f3537259a7dbc0b805c963dd2393d49967ca47f74de98d438b47fb9c0",
       "schema": "events/hook_registered.json",
       "struct": "HookRegistered"
+    },
+    {
+      "event_key": "merge_stream",
+      "fingerprint": "sha256:70a8dd6e5d4ae8d5fe0b3359d32845f91dcc91471c59dbb79ab5a1c0ce46599f",
+      "schema": "events/merge_stream.json",
+      "struct": "MergeStream"
+    },
+    {
+      "event_key": "migration_exported",
+      "fingerprint": "sha256:d282ba568f81760464decabe6043cdbb58fb583c960da7510b311075cdfeb525",
+      "schema": "events/migration_exported.json",
+      "struct": "MigrationExported"
+    },
+    {
+      "event_key": "migration_finalized",
+      "fingerprint": "sha256:cf155a3ee32b7c146e46fe2089edd692230cb95f0c2558c11565bfaccfd8951c",
+      "schema": "events/migration_finalized.json",
+      "struct": "MigrationFinalized"
+    },
+    {
+      "event_key": "migration_imported",
+      "fingerprint": "sha256:90bd4976d70d74bf95adc5c47f11e45b8d408cf2443eee6d2b15d6ed81315d6e",
+      "schema": "events/migration_imported.json",
+      "struct": "MigrationImported"
     },
     {
       "event_key": "operator_key_rotated",
@@ -224,6 +248,12 @@
       "struct": "RateChangeProposed"
     },
     {
+      "event_key": "reputation_updated",
+      "fingerprint": "sha256:e55d499b26e37e7b62ea675a51df0106b6d74b5b5d2232943c41cda5f6707a33",
+      "schema": "events/reputation_updated.json",
+      "struct": "ReputationUpdated"
+    },
+    {
       "event_key": "scheduled_intent_cancelled",
       "fingerprint": "sha256:fe727619a69c546daa9f512a6cbe4162453a8404bd8dba614384557f162e5f0e",
       "schema": "events/scheduled_intent_cancelled.json",
@@ -258,6 +288,12 @@
       "fingerprint": "sha256:db820aba8791ee0f230ae1ae551812251458457ad061bd13b996b21a2c18cf0d",
       "schema": "events/sender_transferred.json",
       "struct": "SenderTransferred"
+    },
+    {
+      "event_key": "split_stream",
+      "fingerprint": "sha256:38f05ba0dac924929ccf0fc69bdf97ea3ed9d8833f57f21a0154af857f46b674",
+      "schema": "events/split_stream.json",
+      "struct": "SplitStream"
     },
     {
       "event_key": "sponsor_active_set",
@@ -296,6 +332,18 @@
       "struct": "StreamCreated"
     },
     {
+      "event_key": "stream_nft_link_failed",
+      "fingerprint": "sha256:dbb893a694fa54f3dadae0830e0f48a75efc9a2f8f565bf4523de059f960cb4b",
+      "schema": "events/stream_nft_link_failed.json",
+      "struct": "StreamNftLinkFailed"
+    },
+    {
+      "event_key": "stream_nft_minted",
+      "fingerprint": "sha256:cf23b906912d12a5f81a2fac0fb51f247cce566a4e972b06e3344af38d4c6a7f",
+      "schema": "events/stream_nft_minted.json",
+      "struct": "StreamNftMinted"
+    },
+    {
       "event_key": "stream_paused",
       "fingerprint": "sha256:0d457030c164b4e062b06573927350f9782f0cb22409977ae4d6f01e17fb557e",
       "schema": "events/stream_paused.json",
@@ -330,6 +378,12 @@
       "fingerprint": "sha256:fcfb97a34e2115fabfcea45aa6a1a8e807ab85dd467186eb5e25e494fe490487",
       "schema": "events/stream_scheduled.json",
       "struct": "StreamScheduled"
+    },
+    {
+      "event_key": "stream_swept",
+      "fingerprint": "sha256:245343ff47cced9cf5751fb6977185d758cce635735e9f112dff7a82fa94e35d",
+      "schema": "events/stream_swept.json",
+      "struct": "StreamSwept"
     },
     {
       "event_key": "stream_topped_up",

@@ -62,6 +62,7 @@ pub fn convert_stream_status(status: StreamStatus) -> ModelStreamStatus {
 
 const INITIAL_USER_BALANCE: i128 = 10_000_000_000_000; // 1,000,000 tokens
 
+#[allow(dead_code)] // governor/governor_name are read only by the admin arms, now no-ops (#441)
 pub struct DifferentialHarness {
     pub env: Env,
     pub contract_id: Address,
@@ -265,139 +266,26 @@ impl DifferentialHarness {
                 );
             }
 
-            Action::SetFeeBps {
-                caller_is_gov,
-                new_fee_bps,
-            } => {
-                let caller = if *caller_is_gov {
-                    &self.governor
-                } else {
-                    &self.users[0]
-                };
-                let caller_name = if *caller_is_gov {
-                    self.governor_name
-                } else {
-                    self.user_names[0]
-                };
-
-                let c_res = self
-                    .client
-                    .mock_all_auths()
-                    .try_set_fee_bps(caller, new_fee_bps);
-                let m_res = self.model.set_fee_bps(caller_name, *new_fee_bps);
-
-                let c_mapped = match c_res {
-                    Ok(Ok(())) => Ok(()),
-                    Err(Ok(err)) => Err(convert_stream_error(err)),
-                    _ => Err(ModelError::MathOverflow),
-                };
-                assert_eq!(
-                    c_mapped, m_res,
-                    "DIVERGENCE at step {step}: set_fee_bps mismatch. Contract: {c_mapped:?}, Model: {m_res:?}"
-                );
+            Action::SetFeeBps { .. } => {
+                // Admin action moved to the stream-admin contract (issue #441);
+                // exercised by the admin crate's tests, not the core differential
+                // harness. Skipped here so the core model and contract stay in sync.
             }
-
-            Action::NominateGovernor {
-                caller_is_gov,
-                nominee_idx,
-            } => {
-                let caller = if *caller_is_gov {
-                    &self.governor
-                } else {
-                    &self.users[0]
-                };
-                let caller_name = if *caller_is_gov {
-                    self.governor_name
-                } else {
-                    self.user_names[0]
-                };
-                let n_idx = (*nominee_idx as usize) % 4;
-                let nominee = &self.users[n_idx];
-                let nominee_name = self.user_names[n_idx];
-
-                let c_res = self
-                    .client
-                    .mock_all_auths()
-                    .try_nominate_governor(caller, nominee);
-                let m_res = self.model.nominate_governor(caller_name, nominee_name);
-
-                let c_mapped = match c_res {
-                    Ok(Ok(())) => Ok(()),
-                    Err(Ok(err)) => Err(convert_stream_error(err)),
-                    _ => Err(ModelError::MathOverflow),
-                };
-                assert_eq!(
-                    c_mapped, m_res,
-                    "DIVERGENCE at step {step}: nominate_governor mismatch. Contract: {c_mapped:?}, Model: {m_res:?}"
-                );
+            Action::NominateGovernor { .. } => {
+                // Admin action moved to the stream-admin contract (issue #441);
+                // exercised by the admin crate's tests, not the core differential
+                // harness. Skipped here so the core model and contract stay in sync.
             }
-
-            Action::AcceptGovernor { caller_idx } => {
-                let c_idx = (*caller_idx as usize) % 4;
-                let caller = &self.users[c_idx];
-                let caller_name = self.user_names[c_idx];
-
-                let c_res = self.client.mock_all_auths().try_accept_governor(caller);
-                let m_res = self.model.accept_governor(caller_name);
-
-                let c_mapped = match c_res {
-                    Ok(Ok(())) => Ok(()),
-                    Err(Ok(err)) => Err(convert_stream_error(err)),
-                    _ => Err(ModelError::MathOverflow),
-                };
-                assert_eq!(
-                    c_mapped, m_res,
-                    "DIVERGENCE at step {step}: accept_governor mismatch. Contract: {c_mapped:?}, Model: {m_res:?}"
-                );
-                if c_mapped.is_ok() {
-                    self.governor = caller.clone();
-                    self.governor_name = caller_name;
-                }
+            Action::AcceptGovernor { .. } => {
+                // Admin action moved to the stream-admin contract (issue #441);
+                // exercised by the admin crate's tests, not the core differential
+                // harness. Skipped here so the core model and contract stay in sync.
             }
-
-            Action::WithdrawTreasury {
-                caller_is_gov,
-                recipient_idx,
-                amount,
-            } => {
-                let caller = if *caller_is_gov {
-                    &self.governor
-                } else {
-                    &self.users[0]
-                };
-                let caller_name = if *caller_is_gov {
-                    self.governor_name
-                } else {
-                    self.user_names[0]
-                };
-                let r_idx = (*recipient_idx as usize) % 4;
-                let recipient = &self.users[r_idx];
-                let recipient_name = self.user_names[r_idx];
-
-                let c_res = self.client.mock_all_auths().try_withdraw_treasury(
-                    caller,
-                    &self.token,
-                    recipient,
-                    amount,
-                );
-                let m_res = self.model.withdraw_treasury(
-                    caller_name,
-                    self.token_name,
-                    recipient_name,
-                    *amount,
-                );
-
-                let c_mapped = match c_res {
-                    Ok(Ok(())) => Ok(()),
-                    Err(Ok(err)) => Err(convert_stream_error(err)),
-                    _ => Err(ModelError::MathOverflow),
-                };
-                assert_eq!(
-                    c_mapped, m_res,
-                    "DIVERGENCE at step {step}: withdraw_treasury mismatch. Contract: {c_mapped:?}, Model: {m_res:?}"
-                );
+            Action::WithdrawTreasury { .. } => {
+                // Admin action moved to the stream-admin contract (issue #441);
+                // exercised by the admin crate's tests, not the core differential
+                // harness. Skipped here so the core model and contract stay in sync.
             }
-
             Action::AdvanceTime { seconds } => {
                 let new_now = self
                     .env

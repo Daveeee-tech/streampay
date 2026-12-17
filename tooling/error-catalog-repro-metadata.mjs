@@ -5,7 +5,7 @@
  * on its own. Each entry names the exact precondition, client toast behaviour,
  * focused regression test (or the matrix proof), and remediation document.
  */
-export function makeReproMetadata(MATRIX_TEST) {
+export function makeReproMetadata(REACHABILITY_PROOF) {
   return {
   50: {
     remediation: "Resume the sponsor budget with `set_sponsor_active(sponsor, true)` before relaying, and submit the signed claim before its `deadline`.",
@@ -18,14 +18,14 @@ export function makeReproMetadata(MATRIX_TEST) {
     remediation: "Enroll the beneficiary's ed25519 consent key with `enroll_beneficiary` before the relay; `sponsored_withdraw` verifies the signed claim against that enrolled key.",
     toastClass: 'error',
     retryable: true,
-    test: MATRIX_TEST,
+    test: REACHABILITY_PROOF,
     doc: 'docs/ARCHITECTURE.md#13-gas-sponsorship-relayed-claims-without-a-mempool-relayer',
   },
   52: {
     remediation: "Sign and relay the claim before its `deadline`; if the deadline passed, generate a new signed claim with a later deadline.",
     toastClass: 'error',
     retryable: true,
-    test: MATRIX_TEST,
+    test: REACHABILITY_PROOF,
     doc: 'docs/ARCHITECTURE.md#13-gas-sponsorship-relayed-claims-without-a-mempool-relayer',
   },
   53: {
@@ -53,21 +53,21 @@ export function makeReproMetadata(MATRIX_TEST) {
     remediation: "Set `threshold` to at least 1 and no greater than the number of configured oracle publishers, then re-run `set_oracle_config`.",
     toastClass: 'error',
     retryable: true,
-    test: MATRIX_TEST,
+    test: REACHABILITY_PROOF,
     doc: 'docs/ARCHITECTURE.md#16-oracle-reference-clock--staleness-bounds',
   },
   57: {
     remediation: "Call `set_oracle_config` with a non-empty publisher set before submitting a report or reading an oracle-priced stream.",
     toastClass: 'error',
     retryable: false,
-    test: MATRIX_TEST,
+    test: REACHABILITY_PROOF,
     doc: 'docs/ARCHITECTURE.md#16-oracle-reference-clock--staleness-bounds',
   },
   58: {
     remediation: "Submit a report timestamp within the configured `max_stale_seconds` of ledger time; a future timestamp beyond that bound is rejected too.",
     toastClass: 'error',
     retryable: true,
-    test: MATRIX_TEST,
+    test: REACHABILITY_PROOF,
     doc: 'docs/ARCHITECTURE.md#16-oracle-reference-clock--staleness-bounds',
   },
   59: {
@@ -109,7 +109,7 @@ export function makeReproMetadata(MATRIX_TEST) {
     remediation: "Call `governance_bootstrap` with a signer set and veto window before using governance-gated actions; use the documented legacy governor path only where it remains open.",
     toastClass: 'warning',
     retryable: true,
-    test: MATRIX_TEST,
+    test: REACHABILITY_PROOF,
     doc: 'docs/POLICY_GOVERNANCE.md#1-governance-model',
   },
   65: {
@@ -334,21 +334,21 @@ export function makeReproMetadata(MATRIX_TEST) {
     toastClass: 'error',
     retryable: true,
     test: 'contracts/streaming-payments/src/test.rs::withdraw_many_bounds_the_batch_and_rejects_duplicates_upfront',
-    doc: 'docs/CLAIM_ALL.md#1-overview--entrypoint-specification',
+    doc: 'docs/CLAIM_ALL.md#1-overview--replacement-flow',
   },
   97: {
     remediation: "Split the batch so it contains at most `MAX_WITHDRAW_BATCH` stream ids.",
     toastClass: 'error',
     retryable: true,
     test: 'contracts/streaming-payments/src/test.rs::withdraw_many_bounds_the_batch_and_rejects_duplicates_upfront',
-    doc: 'docs/CLAIM_ALL.md#1-overview--entrypoint-specification',
+    doc: 'docs/CLAIM_ALL.md#1-overview--replacement-flow',
   },
   98: {
     remediation: "Deduplicate stream ids before calling `withdraw_many`; each id may appear only once in the batch.",
     toastClass: 'error',
     retryable: true,
     test: 'contracts/streaming-payments/src/test.rs::withdraw_many_bounds_the_batch_and_rejects_duplicates_upfront',
-    doc: 'docs/CLAIM_ALL.md#1-overview--entrypoint-specification',
+    doc: 'docs/CLAIM_ALL.md#1-overview--replacement-flow',
   },
   99: {
     remediation: "Call `pause_stream` only while the stream is active and unpaused, and `resume_stream` only while it is paused; re-read the stream status before retrying.",

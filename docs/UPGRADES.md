@@ -2,6 +2,23 @@
 
 This document defines the architectural specification, operational procedures, rollback strategies, binary verification matrix, and failure-mode analysis for upgrading the StreamPay smart contract on Stellar (Soroban).
 
+> **Split contracts (#441).** StreamPay is now two deployed contracts —
+> core (`streaming-payments`) and admin (`stream-admin`) — plus the shared
+> `stream-types` crate; see `docs/SPLIT_DESIGN.md`. Governance entrypoints
+> (`propose_upgrade`, `execute_upgrade`, `set_frozen`, `governance_*`) live
+> on the **admin** contract and dispatch to core; `migrate_storage`,
+> `pending_upgrade`, `schema_version`, and `migration_progress` remain on
+> **core**. Where this guide says `<CONTRACT_ID>`, use the admin id for
+> governance calls and the core id for storage-migration calls. Upgrading
+> a pre-split instance additionally requires deploying the admin contract,
+> the one-time `set_admin_contract` wiring (pairing verified on-chain),
+> importing pending scheduled intents (`import_legacy_intent`), and
+> re-bootstrapping governance/policy/sponsor state — the full sequence is
+> in `docs/SPLIT_DESIGN.md`. The admin contract has no self-upgrade
+> entrypoint in this release; replacing it means a governance-gated core
+> upgrade or a fresh pair plus emergency migration. No live/mainnet
+> instance is documented; pre-v1 deployments are testnet-only.
+
 ---
 
 ## 1. Architectural Decision Record (ADR)

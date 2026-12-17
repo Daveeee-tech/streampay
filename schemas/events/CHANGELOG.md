@@ -6,6 +6,75 @@ be mentioned here — by event struct name and field name — before the PR can
 merge. Breaking changes are rejected outright; they need a governed
 v1 → v2 migration (see [README.md](README.md#versioning-v1--v2-coexistence)).
 
+## v1.0.11 — 2026-11-28 (governed emergency state migration, #569)
+
+Three additive events; no existing event changed shape (entry count 68 → 71).
+All three carry the positional topic `source:Address` — the source instance
+whose export they describe.
+
+- `MigrationExported`: added event (data `nonce`, `root`, `records`, `total_value`, `pages`) — emitted by `migration_finalize_export` when an emergency state-migration export is finalized on the source instance, publishing the Merkle `root` over every exported record on-chain. The source is frozen from the moment the export began.
+- `MigrationImported`: added event (data `nonce`, `root`, `records`, `total_value`, `pages`) — emitted by `migration_finalize_import` when a migration import completes on the target instance: every page verified against the source's published `root`, with the imported totals matching the exported totals (conservation).
+- `MigrationFinalized`: added event (data `nonce`, `root`) — emitted by `migration_finalize_import` immediately after `MigrationImported`, as the closing marker that the migration into this instance is complete and irreversible against the source's `root`. See [docs/emergency-migration.md](../../docs/emergency-migration.md).
+
+## v1.0.10 — 2026-11-26 (stream reputation, #574)
+
+One additive event; no existing event changed shape (entry count 67 → 68).
+
+- `ReputationUpdated`: added event (topic `subject:Address`, data `stream_id`, `score`, `completed_streams`) — emitted when an address's non-transferable stream-credit reputation record changes after a dispute resolution that credits/debits the parties. Completions emit no event: they are derived at read time from the settlement state itself (see reputation.rs).
+
+## v1.0.9 — 2026-11-27 (atomic stream creation + NFT mint, #575)
+
+Two additive events; no existing event changed shape (entry count 65 → 67).
+
+- `StreamNftMinted`: added event (topics `stream_id:u64`, `nft_contract:Address`, data `recipient`) — emitted by `create_stream_with_nft` when a stream and its linked stream NFT are created atomically in one transaction. Keyed by both the stream id and the NFT contract, so the bidirectional link (stream -> NFT here, NFT -> stream in the companion's bound stream id) is auditable from the event trail alone.
+- `StreamNftLinkFailed`: added event (topics `stream_id:u64`, `nft_contract:Address`, data `recipient`, `error_code`) — emitted in the failure path of `create_stream_with_nft` immediately before the call aborts with the mapped `StreamError`. Because the abort rolls the transaction back, this event is visible in simulation/trace output rather than the committed ledger log: its role is diagnostics, while the no-orphan invariant itself is enforced by the rollback.
+
+## v1.0.8 — 2026-11-26 (stream split/merge lineage, #197)
+
+Two additive events; no existing event changed shape (entry count 63 → 65).
+- `SplitStream`: added event (topic `parent_id:u64`, data `first_child_id`, `second_child_id`, `split_at`, `first_remaining`, `second_remaining`, `first_end_time`, `second_end_time`, `claimable`, `withdrawn`) — emitted by `split_stream` when the recipient splits an active stream into two children. No tokens move: the parent becomes `Cancelled` with no payout, its history (`claimable`, `withdrawn`) moves to `first_child_id`, and its unaccrued remainder is divided between the children from `split_at` on.
+- `MergeStream`: added event (topic `child_id:u64`, data `first_parent_id`, `second_parent_id`, `merged_at`, `remaining`, `end_time`, `claimable`, `withdrawn`) — emitted by `merge_streams` when sender and recipient merge two compatible active streams. No tokens move: both parents become `Cancelled` with no payout and their histories and summed remainders stream on `child_id` until `end_time`, the earlier parent end.
+
+## v1.0.7 — 2026-11-26 (dust economics and the stale-stream sweeper, #78)
+
+One additive event; no existing event changed shape (entry count 62 → 63).
+
+- `StreamSwept`: added event (topic `stream_id:u64`, data `refund_target`, `depleted`, `entries_removed`) — emitted by the permissionless `sweep_stream` when it deletes a finished (`Depleted` or `Cancelled`), unencumbered stream's storage at least `SWEEP_GRACE_SECONDS` after its `end_time`. No tokens move: `refund_target` names the party the stream's remainder already went to, `depleted` is false for a cancelled stream, and `entries_removed` counts the per-stream persistent entries deleted. See [docs/DUST_ECONOMICS.md](../../docs/DUST_ECONOMICS.md).
+
+## v1.0.6 — 2026-11-24 (`main` repair #697: session-key, commit-reveal and insurance surfaces withdrawn)
+
+Eight registry entries disappear (entry count 70 → 62): `AgentAuthorized` and
+`AgentRevoked` (added in v1.0.5 by #660), plus `PolicyViolation`, `PowerAccrued`,
+`PremiumAccrued`, `SenderPolicyRevoked`, `SenderPolicySet` and `VoteCast` (added
+by #626, whose registry regeneration landed without a changelog entry — recorded
+here so the count is auditable).
+
+A third surface is withdrawn without any registry change: #677's commit-reveal
+claims emitted `ClaimCommitted`, `ClaimRevealed` and `ClaimExpired`, but `main`'s
+registry never carried those entries, so deleting `commit_claim`, `reveal_claim`,
+`expire_reveal` and `get_claim_commitment` removes shapes that were never
+published.
+
+All three withdrawals share one reason: the tree they produced measured 140,693
+bytes of contract code, past Soroban's 131,072-byte limit, so no build of `main`
+containing them could be deployed and nothing shipped ever emitted these events.
+#626 additionally drained the insurance pool on an unauthenticated path. Each
+removal carries a grant in [removals.json](removals.json); `v0.2.0`/`v0.3.0` hold
+none of these shapes, so no v1 → v2 coexistence is needed. Re-landing any of
+these designs needs its own contract — see
+[docs/WASM_SIZE.md](../../docs/WASM_SIZE.md).
+
+## v1.0.5 — 2026-11-21 (session-key delegation, #660)
+
+> Superseded by v1.0.6: these two events were withdrawn with the delegated-agent
+> entrypoints that emitted them.
+
+Two additive events; no existing event changed shape (entry count 62 → 64).
+Both carry the positional topics `stream_id:u64` and `agent:Address`:
+
+- `AgentAuthorized`: added event (data `max_per_period`, `max_per_stream`, `period_duration`, `expires_at`) — emitted by `authorize_agent` when a recipient delegates withdrawal rights to a session key under explicit caps and an expiry.
+- `AgentRevoked`: added event (data `revoked_by`) — emitted by `revoke_agent` when the recipient withdraws that delegation.
+
 ## v1.0.4 — 2026-11-20 (receivables advances, release conditions, stream templates and callback hooks, #620)
 
 Eleven additive events; no existing event changed shape (entry count 51 → 62).

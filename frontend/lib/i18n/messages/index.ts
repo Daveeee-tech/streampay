@@ -3,10 +3,10 @@
  * parameters its call sites must supply.
  */
 
-import type { Locale } from "../locales";
-import { en, type MessageKey } from "./en";
-import { de } from "./de";
-import { es } from "./es";
+import type { Locale } from "../locales.ts";
+import { en, type MessageKey } from "./en.ts";
+import { de } from "./de.ts";
+import { es } from "./es.ts";
 
 export { en, de, es };
 export type { MessageKey };
@@ -41,15 +41,28 @@ export interface MessageParams {
   "chrome.contractAria": { contractId: string };
   "chrome.walletOnNetwork": { network: string };
   "chrome.appSignsFor": { network: string };
+  "toast.dismiss": { type: string };
   "home.connectedAs": { address: string };
   "home.discovered": { count: number };
   "home.streamLoaded": { id: StreamId };
   "home.created": { id: StreamId };
   "home.batchCreated": { count: number; ids: string };
+  "home.noFundsClaimAll": { count: number };
+  "home.claimAllSuccess": { amounts: string; count: number };
+  "home.claimAllSkipped": { count: number };
+  "home.claimAllMore": { offset: number };
   "home.withdrew": { amount: string; id: StreamId };
   "home.claimed": { amount: string; id: StreamId };
   "home.toppedUp": { amount: string; id: StreamId };
   "home.cancelled": { id: StreamId };
+  "home.statusChanged": { id: StreamId; status: string };
+  "home.streamEvent": { id: StreamId; event: string };
+  "stream.sponsoredClaimed": { amount: string; txHash: string };
+  "stream.amountExceedsAvailable": { amount: string };
+  "address.accrualUpdated": { count: number };
+  "txBuilder.simulated": { functionName: string };
+  "txBuilder.executed": { functionName: string; hash: string };
+  "passkey.registered": { key: string };
   "home.walletFailed": { reason: string };
   "pay.invoice.title": { id: StreamId };
   "pay.invoice.progress": { percent: string };
@@ -63,6 +76,9 @@ export interface MessageParams {
   "form.nativeContractNote": { contractId: string };
   "form.amountsNote": { decimals: number; code: string };
   "form.policyDepositLow": { min: string };
+  "form.multisigSender": { threshold: number; signers: number };
+  "form.multisigRecipient": { threshold: number; signers: number };
+  "form.multisigCancel": { count: number };
   "form.policyDurationLow": { actual: number; min: number };
   "form.policyDurationHigh": { actual: number; max: number };
   "form.policyRateLow": { rate: string; min: string };
@@ -73,6 +89,15 @@ export interface MessageParams {
   "form.batchRowIssue": { row: number; detail: string };
   "notFound.stream.malformedBody": { id: string };
   "notFound.address.malformedBody": { address: string };
+  "settings.theme.current": { theme: string };
+  "timeline.ledgerTime": { time: string };
+  "timeline.snapshotTime": { time: string };
+  "timeline.stale": { ledger: number };
+  "timeline.totals": { withdrawn: string; claimable: string; refundable: string };
+  "timeline.snapshotTotals": { deposit: string; withdrawn: string };
+  "timeline.segment": { amount: string; seconds: number };
+  "timeline.page": { page: number; pages: number };
+  "timeline.kind": { kind: string };
 }
 
 export type ParamsOf<K extends MessageKey> = K extends keyof MessageParams
@@ -101,15 +126,28 @@ export const MESSAGE_SAMPLES: { [K in keyof MessageParams]: MessageParams[K] } =
   "chrome.contractAria": { contractId: "CAAP5FRQ…AB4D" },
   "chrome.walletOnNetwork": { network: "Public Network (mainnet)" },
   "chrome.appSignsFor": { network: "Testnet" },
+  "toast.dismiss": { type: "success" },
   "home.connectedAs": { address: "GABC1234" },
   "home.discovered": { count: 3 },
   "home.streamLoaded": { id: 42 },
   "home.created": { id: 42 },
   "home.batchCreated": { count: 2, ids: "#41, #42" },
+  "home.noFundsClaimAll": { count: 2 },
+  "home.claimAllSuccess": { amounts: "1,5 XLM", count: 2 },
+  "home.claimAllSkipped": { count: 1 },
+  "home.claimAllMore": { offset: 20 },
   "home.withdrew": { amount: "1,5", id: 42 },
   "home.claimed": { amount: "1,5", id: 42 },
   "home.toppedUp": { amount: "1,5", id: 42 },
   "home.cancelled": { id: 42 },
+  "home.statusChanged": { id: 42, status: "cancelled" },
+  "home.streamEvent": { id: 42, event: "withdrawn" },
+  "stream.sponsoredClaimed": { amount: "1,5", txHash: "abc123" },
+  "stream.amountExceedsAvailable": { amount: "1,5 XLM" },
+  "address.accrualUpdated": { count: 2 },
+  "txBuilder.simulated": { functionName: "create_stream" },
+  "txBuilder.executed": { functionName: "create_stream", hash: "abc123" },
+  "passkey.registered": { key: "a1b2c3d4" },
   "home.walletFailed": { reason: "user rejected" },
   "pay.invoice.title": { id: 42 },
   "pay.invoice.progress": { percent: "35%" },
@@ -123,6 +161,9 @@ export const MESSAGE_SAMPLES: { [K in keyof MessageParams]: MessageParams[K] } =
   "form.nativeContractNote": { contractId: "CAAP…AB4D" },
   "form.amountsNote": { decimals: 7, code: "XLM" },
   "form.policyDepositLow": { min: "1000" },
+  "form.multisigSender": { threshold: 2, signers: 3 },
+  "form.multisigRecipient": { threshold: 2, signers: 3 },
+  "form.multisigCancel": { count: 1 },
   "form.policyDurationLow": { actual: 60, min: 300 },
   "form.policyDurationHigh": { actual: 60, max: 300 },
   "form.policyRateLow": { rate: "1", min: "10" },
@@ -133,6 +174,15 @@ export const MESSAGE_SAMPLES: { [K in keyof MessageParams]: MessageParams[K] } =
   "form.batchRowIssue": { row: 2, detail: "Enter a valid Stellar address." },
   "notFound.stream.malformedBody": { id: "abc" },
   "notFound.address.malformedBody": { address: "GABC" },
+  "settings.theme.current": { theme: "Dark" },
+  "timeline.ledgerTime": { time: "2026-01-01T00:00:00Z" },
+  "timeline.snapshotTime": { time: "2026-01-01T00:00:00Z" },
+  "timeline.stale": { ledger: 123456 },
+  "timeline.totals": { withdrawn: "1,5", claimable: "0,5", refundable: "2,0" },
+  "timeline.snapshotTotals": { deposit: "3,0", withdrawn: "1,5" },
+  "timeline.segment": { amount: "0,5", seconds: 3600 },
+  "timeline.page": { page: 1, pages: 3 },
+  "timeline.kind": { kind: "withdrawn" },
 };
 
 /** Every key, in catalog order. Used by the snapshot suite and the CI check. */

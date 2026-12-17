@@ -2,6 +2,10 @@
   "name": "streampay",
   "version": "0.1.0",
   "private": true,
+  "workspaces": [
+    "sdks/typescript",
+    "sdks/react"
+  ],
   "description": "Workspace-level scripts exposing every workflow step for contributors.",
   "scripts": {
     "test":        "cargo test -p streampay-contract --locked",
@@ -29,17 +33,25 @@
     "audit":       "cd frontend && npm audit --omit=dev --audit-level=high",
 
     "generated:check": "bash scripts/check_generated.sh all",
+    "generated:sdk": "bash scripts/check_generated.sh sdk",
+    "sdk:generate": "python sdks/generator/generate.py",
+    "sdk:check": "python sdks/generator/generate.py --check",
+    "test:sdk:generator": "python -m unittest discover -s sdks/generator -p \"test_*.py\"",
+    "test:sdk:python": "python -m unittest discover -s sdks/python/tests -p \"test_*.py\"",
     "generated:surface": "bash scripts/check_generated.sh surface",
     "generated:catalog": "bash scripts/check_generated.sh catalog",
     "generated:vectors": "bash scripts/check_generated.sh vectors",
     "generated:events": "bash scripts/check_generated.sh events",
     "generated:openapi": "bash scripts/check_generated.sh openapi",
+    "generated:schema": "bash scripts/check_generated.sh schema",
     "schema:bless": "bash scripts/schema_bless.sh",
     "seed:golden:bless": "bash scripts/seed_golden_bless.sh",
     "events:compat": "node scripts/event_compat_check.mjs --base",
     "events:compat:test": "node --test scripts/event_compat_check.test.mjs",
     "eol:check": "bash scripts/check_line_endings.sh",
-    "codes:check": "bash scripts/check_error_codes.sh",
+    "codes:check": "bash scripts/check_error_codes.sh && python3 scripts/generate_error_taxonomy.py --check",
+    "taxonomy:check": "python3 scripts/generate_error_taxonomy.py --check",
+    "taxonomy:generate": "python3 scripts/generate_error_taxonomy.py",
     "links:check": "node scripts/check_docs_links.mjs",
     "dashboard:check": "node scripts/check_dashboards.mjs --self-test",
     "json:check": "node scripts/check_duplicate_json_keys.mjs --self-test",
@@ -47,9 +59,12 @@
     "errors:check": "bash scripts/check_generated.sh surface",
     "errors:regen": "cargo run -p streampay-contract --example error_surface_doc",
 
-    "matrix": "npm run codes:check && npm run lint && npm run test && npm run build:contract && npm run build:frontend && npm run typecheck && npm run audit && npm run generated:check && npm run eol:check && npm run links:check && npm run dashboard:check && npm run json:check",
+    "matrix": "npm run codes:check && npm run lint && npm run test && npm run build:contract && npm run build:frontend && npm run typecheck && npm run audit && npm run generated:check && npm run ci:sdk && npm run ci:react && npm run theme:check && npm run eol:check && npm run links:check && npm run dashboard:check && npm run json:check",
 
     "ci:contract": "npm run codes:check && npm run lint && npm run test && npm run build:contract && npm run generated:surface",
-    "ci:frontend": "npm run build:frontend && npm run typecheck && npm run audit"
+    "ci:sdk": "npm run test:sdk:generator && npm run sdk:check && npm run test:sdk:python && npm run typecheck --workspace @streampay/sdk && npm test --workspace @streampay/sdk",
+    "ci:react": "npm run build --workspace @streampay/sdk && npm run typecheck --workspace @streampay/react && npm test --workspace @streampay/react && npm run build --workspace @streampay/react && npm run build-storybook --workspace @streampay/react",
+    "ci:frontend": "npm run build:frontend && npm run typecheck && npm run audit && npm run theme:check",
+    "theme:check": "npm --prefix frontend run test:contrast:self-test && npm --prefix frontend run test:contrast && npm --prefix frontend run test:theme-colors:self-test && npm --prefix frontend run test:theme"
   }
 }

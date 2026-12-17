@@ -1,0 +1,24 @@
+[package]
+name = "streampay-payout-router"
+version = "0.1.0"
+edition = "2021"
+description = "StreamPay payout router: recipient-bound alternate payout address (delay + confirm) plugged into the streaming contract's withdraw hook."
+license = "Apache-2.0"
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[features]
+testutils = []
+
+[dependencies]
+soroban-sdk.workspace = true
+
+[dev-dependencies]
+soroban-sdk = { workspace = true, features = ["testutils"] }
+# Integration tests register the REAL streaming contract. Dev-only: the router
+# Wasm never links the streaming crate (see docs/PAYOUT_ROUTING.md).
+streampay-contract = { version = "0.1.0", path = "../streaming-payments", features = ["testutils"] }
+# The batch entrypoint lives on the admin contract (#441 split); the router
+# test drives withdraw_many through it.
+stream-admin = { version = "0.1.0", path = "../stream-admin", features = ["testutils"] }

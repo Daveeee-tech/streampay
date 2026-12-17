@@ -6,10 +6,17 @@
 # What it does:
 #   1. Preflight checks: stellar CLI, cargo, and funded testnet accounts.
 #      Exits non-zero with actionable errors if any prerequisite fails.
-#   2. Builds the contract Wasm via `stellar contract build`.
+#   2. Builds BOTH contract Wasms via `stellar contract build`
+#      (core `streampay_contract.wasm` + `stream_admin.wasm`, issue #441).
 #   3. Verifies those bytes against a signed release attestation and refuses to
-#      deploy if they are not proven (see docs/ATTESTATION.md).
-#   4. Deploys the contract with deployer as treasury governor (or reuses active deployment).
+#      deploy if they are not proven (see docs/ATTESTATION.md). Until a release
+#      publishes the admin artifact, split-branch deploys need
+#      SKIP_WASM_ATTESTATION=1 (same as unreleased core work).
+#   4. Deploys the core contract with deployer as treasury governor (or reuses
+#      active deployment), then deploys the admin contract with
+#      `--core <core-id> --governor <deployer>`, then wires core to admin with
+#      `set_admin_contract` (one-shot, governor-only; skipped on re-runs once
+#      the wiring marker exists).
 #   5. Prepares and verifies funded sender, recipient, and demo issuer identities.
 #   6. Deploys a SAC (Stellar Asset Contract) for custom demo asset and mints tokens to sender.
 #   7. Approves contract allowance and opens a 1-hour cancelable demo stream.
@@ -17,12 +24,14 @@
 #
 # Environment variables (optional overrides for idempotency):
 #   DEPLOYER_KEY: Stellar identity alias for deployer (default: "deployer")
-#   CONTRACT_ID:  Pre-deployed contract ID to reuse
+#   CONTRACT_ID:  Pre-deployed core contract ID to reuse
+#   ADMIN_CONTRACT_ID: Pre-deployed admin contract ID to reuse
 #   TOKEN_ID:     Pre-deployed demo token address to reuse
 #   STREAM_ID:    Pre-created stream ID to reuse
 #
 # Attestation gate:
-#   CONTRACT_WASM:                 deploy this artifact instead of building one
+#   CONTRACT_WASM:                 deploy this core artifact instead of building one
+#   ADMIN_WASM:                    deploy this admin artifact instead of building one
 #   WASM_ATTESTATION_TAG:          verify against this release (default: latest)
 #   WASM_ATTESTATION_FINGERPRINT:  pin the signing key, e.g. sha256:<hex>
 #   VERIFY_REQUIRE_REPRO:          0 to accept an attestation without a passing
@@ -37,10 +46,14 @@ set -euo pipefail
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 NETWORK="testnet"
 WASM="target/wasm32v1-none/release/streampay_contract.wasm"
+ADMIN_WASM="target/wasm32v1-none/release/stream_admin.wasm"
 WASM_ABS=""
+ADMIN_WASM_ABS=""
 ATTESTATION_STATUS="NOT CHECKED"
 DEPLOYER_KEY="${DEPLOYER_KEY:-deployer}"
 CACHE_FILE="$REPO_ROOT/.testnet_contract_id"
+ADMIN_CACHE_FILE="$REPO_ROOT/.testnet_admin_contract_id"
+WIRED_MARKER="$REPO_ROOT/.testnet_admin_wired"
 
 say() { printf '\n\033[1;36m==> %s\033[0m\n' "$*"; }
 info() { printf '    %s\n' "$*"; }
@@ -121,17 +134,27 @@ ensure_identity_and_funding "$DEPLOYER_KEY"
 DEPLOYER_ADDR="$(stellar keys address "$DEPLOYER_KEY" | clean_str | tail -n 1)"
 
 # ------------------------------------------------------------------- 2. build
-say "Building contract Wasm"
+say "Building contract Wasms (core + stream-admin)"
 if [ -n "${CONTRACT_WASM:-}" ]; then
   [ -f "$CONTRACT_WASM" ] || die "CONTRACT_WASM not found: $CONTRACT_WASM"
   WASM_ABS="$CONTRACT_WASM"
-  info "Using the supplied artifact instead of a local build: $WASM_ABS"
+  info "Using the supplied core artifact instead of a local build: $WASM_ABS"
 else
   # soroban-sdk 28 requires the stellar-cli build path for spec-shaking v2
   (cd "$REPO_ROOT/contracts/streaming-payments" && stellar contract build)
   [ -f "$REPO_ROOT/$WASM" ] || die "expected Wasm at $WASM after build"
   WASM_ABS="$REPO_ROOT/$WASM"
-  info "Wasm binary ready at: $WASM"
+  info "Core Wasm binary ready at: $WASM"
+fi
+if [ -n "${ADMIN_WASM:-}" ]; then
+  [ -f "$ADMIN_WASM" ] || die "ADMIN_WASM not found: $ADMIN_WASM"
+  ADMIN_WASM_ABS="$ADMIN_WASM"
+  info "Using the supplied admin artifact instead of a local build: $ADMIN_WASM_ABS"
+else
+  (cd "$REPO_ROOT/contracts/stream-admin" && stellar contract build)
+  [ -f "$REPO_ROOT/$ADMIN_WASM" ] || die "expected Wasm at $ADMIN_WASM after build"
+  ADMIN_WASM_ABS="$REPO_ROOT/$ADMIN_WASM"
+  info "Admin Wasm binary ready at: $ADMIN_WASM"
 fi
 
 # ---------------------------------------------------- 2b. verify before deploy
@@ -139,7 +162,9 @@ fi
 # never after. This runs the same check an independent auditor would: recompute
 # the digest, fetch the signed attestation, verify the Ed25519 signature against
 # the key pinned in this checkout, and confirm the payload names these bytes.
-say "Verifying the Wasm against a signed release attestation"
+# Both artifacts are verified: the core and the admin contract ship together
+# from #441 on, and a release must attest both.
+say "Verifying the Wasms against a signed release attestation"
 if [ "${SKIP_WASM_ATTESTATION:-0}" = "1" ]; then
   warn "SKIP_WASM_ATTESTATION=1 — deploying WITHOUT attestation verification."
   warn "Nothing proves these bytes match a reviewed, signed release."
@@ -160,10 +185,10 @@ else
   fi
 
   if bash "$REPO_ROOT/scripts/verify_wasm.sh" "${verify_args[@]}"; then
-    ATTESTATION_STATUS="VERIFIED"
+    info "Core Wasm attestation: VERIFIED"
   else
     ATTESTATION_STATUS="FAILED"
-    die "attestation verification failed — refusing to deploy.
+    die "attestation verification failed for the core Wasm — refusing to deploy.
 
   This local build is not the artifact any signed attestation describes. That is
   the normal state when you are working on unreleased code, and it is also
@@ -179,6 +204,26 @@ else
 
     • deploy unreleased local work to testnet anyway, knowingly:
         SKIP_WASM_ATTESTATION=1 $0
+
+  See docs/ATTESTATION.md for what the check does and does not prove."
+  fi
+
+  admin_verify_args=("$ADMIN_WASM_ABS" "${verify_args[@]:1}")
+  if bash "$REPO_ROOT/scripts/verify_wasm.sh" "${admin_verify_args[@]}"; then
+    info "Admin Wasm attestation: VERIFIED"
+    ATTESTATION_STATUS="VERIFIED"
+  else
+    ATTESTATION_STATUS="FAILED"
+    die "attestation verification failed for the admin Wasm — refusing to deploy.
+
+  The admin contract ships with the core from #441 on, so it needs a signed
+  release attestation of its own. Until a release publishes
+  'stream_admin.wasm', deploy split-branch work with SKIP_WASM_ATTESTATION=1
+  (knowingly, as for unreleased core work) or deploy the published core
+  artifact and the admin artifact from the same release together:
+
+    gh release download <tag> --pattern 'stream_admin.wasm' --dir /tmp
+    ADMIN_WASM=/tmp/stream_admin.wasm $0
 
   See docs/ATTESTATION.md for what the check does and does not prove."
   fi
@@ -212,6 +257,103 @@ else
   [ -n "$CONTRACT_ID" ] || die "stellar contract deploy returned no contract id"
   echo "$CONTRACT_ID" > "$CACHE_FILE"
   info "Contract deployed successfully: $CONTRACT_ID"
+fi
+
+# ------------------------------------------- 3b. deploy + wire stream-admin
+# The admin contract is constructed with the core id and the governor, then
+# the core is wired to it with set_admin_contract (one-shot, governor-only:
+# a second call fails with GovernanceAlreadyInitialized). The wiring marker
+# records the exact pair that was wired, so re-runs that reuse both cached
+# ids skip the call instead of failing on it; a fresh admin deploy always
+# re-wires (the marker is rewritten below).
+ADMIN_CONTRACT_ID="${ADMIN_CONTRACT_ID:-}"
+if [ -z "$ADMIN_CONTRACT_ID" ] && [ -f "$ADMIN_CACHE_FILE" ]; then
+  ADMIN_CONTRACT_ID="$(cat "$ADMIN_CACHE_FILE" | clean_str | tr -d ' ')"
+fi
+
+is_admin_active() {
+  local cid="$1"
+  [ -n "$cid" ] || return 1
+  # governance_is_initialized is a pure view on the admin contract; any
+  # response (true/false) proves the contract answers.
+  stellar contract invoke \
+    --id "$cid" --source "$DEPLOYER_KEY" --network "$NETWORK" \
+    -- governance_is_initialized >/dev/null 2>&1 && return 0
+  return 1
+}
+
+# Read a pure Address view from the admin contract; prints the bare
+# address (CLI prints JSON, so strip quotes/whitespace) or nothing.
+admin_view() {
+  stellar contract invoke \
+    --id "$ADMIN_CONTRACT_ID" --source "$DEPLOYER_KEY" --network "$NETWORK" \
+    -- "$1" 2>/dev/null | clean_str | tr -d '"[:space:]'
+}
+
+# The core<->admin wiring is one-shot and irreversible, so NEVER wire (or
+# reuse) an admin whose constructor pairing does not match this core and
+# governor — a stale cached admin from another deployment would brick the
+# core's admin path. The contract enforces this in set_admin_contract too;
+# checking here fails before any transaction is sent, with a remedy.
+verify_admin_pairing() {
+  local paired_core paired_governor
+  paired_core="$(admin_view core_contract)"
+  paired_governor="$(admin_view governor)"
+  if [ "$paired_core" != "$CONTRACT_ID" ] || [ "$paired_governor" != "$DEPLOYER_ADDR" ]; then
+    die "admin contract $ADMIN_CONTRACT_ID is paired with core '$paired_core' / governor '$paired_governor', not core '$CONTRACT_ID' / governor '$DEPLOYER_ADDR'.
+  Refusing to reuse or wire a mispaired admin (wiring is one-shot).
+  If the cached admin is stale, remove $ADMIN_CACHE_FILE and $WIRED_MARKER and re-run to deploy a fresh admin."
+  fi
+  info "Admin pairing verified: core=$paired_core governor=$paired_governor"
+}
+
+ADMIN_FRESH=0
+say "Deploying or verifying stream-admin on $NETWORK"
+if [ -n "$ADMIN_CONTRACT_ID" ] && is_admin_active "$ADMIN_CONTRACT_ID"; then
+  verify_admin_pairing
+  info "Admin contract already deployed and active at: $ADMIN_CONTRACT_ID (reusing)"
+else
+  info "Deploying new admin contract to $NETWORK (core: $CONTRACT_ID, governor: $DEPLOYER_ADDR)"
+  ADMIN_CONTRACT_ID="$(stellar contract deploy \
+    --wasm "$ADMIN_WASM_ABS" \
+    --source "$DEPLOYER_KEY" --network "$NETWORK" \
+    -- --core "$CONTRACT_ID" --governor "$DEPLOYER_ADDR" | clean_str | tail -n 1)"
+  [ -n "$ADMIN_CONTRACT_ID" ] || die "stellar contract deploy returned no admin contract id"
+  echo "$ADMIN_CONTRACT_ID" > "$ADMIN_CACHE_FILE"
+  ADMIN_FRESH=1
+  info "Admin contract deployed successfully: $ADMIN_CONTRACT_ID"
+  verify_admin_pairing
+fi
+
+WIRED_PAIR="${CONTRACT_ID}:${ADMIN_CONTRACT_ID}"
+if [ "$ADMIN_FRESH" = "1" ] || [ ! -f "$WIRED_MARKER" ] || [ "$(cat "$WIRED_MARKER" | clean_str | tr -d ' ')" != "$WIRED_PAIR" ]; then
+  say "Wiring core to stream-admin (set_admin_contract)"
+  stellar contract invoke \
+    --id "$CONTRACT_ID" --source "$DEPLOYER_KEY" --network "$NETWORK" \
+    -- set_admin_contract --caller "$DEPLOYER_ADDR" --admin "$ADMIN_CONTRACT_ID" >/dev/null 2>&1 \
+    || die "set_admin_contract failed — the core may already be wired to a different admin (one-shot); check the deployment before continuing"
+  echo "$WIRED_PAIR" > "$WIRED_MARKER"
+  info "Core wired to admin: $ADMIN_CONTRACT_ID"
+else
+  info "Core already wired to admin $ADMIN_CONTRACT_ID (marker present, skipping)"
+fi
+
+# ------------------------------------------------- 3c. initialise policy
+# policy_init is governor-gated on-chain, and the deployer is the governor,
+# so initialise the asset policy here as part of deployment rather than
+# leaving an uninitialised window. The governor appoints itself policy
+# admin (both required authorizations are the deployer); hand off later
+# with policy_propose_handoff if a distinct policy admin is wanted.
+POLICY_ADMIN="$(admin_view policy_admin)"
+if [ -z "$POLICY_ADMIN" ] || [ "$POLICY_ADMIN" = "null" ]; then
+  say "Initialising asset policy (policy_init, governor as policy admin)"
+  stellar contract invoke \
+    --id "$ADMIN_CONTRACT_ID" --source "$DEPLOYER_KEY" --network "$NETWORK" \
+    -- policy_init --caller "$DEPLOYER_ADDR" --admin "$DEPLOYER_ADDR" >/dev/null 2>&1 \
+    || die "policy_init failed — check that the deployer is the admin contract's governor"
+  info "Policy initialised with admin: $DEPLOYER_ADDR"
+else
+  info "Policy already initialised with admin: $POLICY_ADMIN (skipping)"
 fi
 
 # ------------------------------------------------------------ 4. demo actors
@@ -294,6 +436,7 @@ cat <<EOF
 ==================================================================
 
   Contract ID   : $CONTRACT_ID
+  Admin Contract: $ADMIN_CONTRACT_ID
   Stream ID     : $STREAM_ID
   Token Address : $TOKEN
   Available Now : $AVAILABLE units
@@ -308,6 +451,7 @@ cat <<EOF
   Next Steps:
     1. Configure Frontend:
        echo 'NEXT_PUBLIC_STREAMING_CONTRACT_ID=$CONTRACT_ID' >> frontend/.env.local
+       echo 'NEXT_PUBLIC_STREAM_ADMIN_CONTRACT_ID=$ADMIN_CONTRACT_ID' >> frontend/.env.local
        cd frontend && npm install && npm run dev
 
     2. Query Current Accrual:

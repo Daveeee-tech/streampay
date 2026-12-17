@@ -4,17 +4,15 @@ name: Release pipeline rehearsal
 # the testnet and mainnet-canary deploys are mocked (no chain credentials, no
 # secrets). It exercises every gate and every script the governed pipeline uses,
 # so a change to the pipeline is verified before it is used for a real release.
+#
+# On a pull request that touches the pipeline the same rehearsal runs as a
+# path-gated step of the `contract` job in `ci.yml` (.github/ci-gates.json:
+# `rehearsal.yml:rehearsal`, flag `rehearsal`). This dispatchable copy is the
+# standalone run: before a real release, or whenever someone wants the whole
+# promotion path proven on demand rather than only for changed files.
 
 on:
   workflow_dispatch:
-  pull_request:
-    paths:
-      - ".github/workflows/promote.yml"
-      - ".github/workflows/rehearsal.yml"
-      - "scripts/**"
-      - "docs/DEPLOY_PIPELINE.md"
-      - "docs/CANARY_RUNBOOK.md"
-      - "deployments/**"
 
 permissions:
   contents: read
@@ -45,10 +43,7 @@ jobs:
           restore-keys: ${{ runner.os }}-rehearsal-
 
       - name: Install stellar-cli
-        run: |
-          curl -fsSL https://github.com/stellar/stellar-cli/releases/download/v28.1.0/stellar-cli-28.1.0-x86_64-unknown-linux-gnu.tar.gz | tar xz
-          sudo install stellar /usr/local/bin/stellar
-          stellar --version
+        run: bash scripts/install_stellar_cli.sh
 
       - name: Install cargo-fuzz (for the soak gate)
         run: |

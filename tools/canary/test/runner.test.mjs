@@ -5,10 +5,19 @@ import { join, resolve } from "node:path";
 import { spawnSync } from "node:child_process";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
-import { Keypair } from "@stellar/stellar-sdk";
+import { Account, Keypair, Networks, Transaction } from "@stellar/stellar-sdk";
 import { renderAlert } from "../alert.mjs";
 import {
+  buildCancelStreamOperation,
+  buildCreateStreamOperation,
+  buildWithdrawMaxOperation,
+  buildWithdrawOperation,
+} from "../../../frontend/lib/stellar-ops.ts";
+import {
+  buildTransaction,
   createSenderKeypair,
+  DEPOSIT,
+  STREAM_DURATION_SECONDS,
   deriveRecipientKeypair,
   validateTestnetFriendbotUrl,
   validateTestnetRpcUrl,
@@ -131,5 +140,54 @@ test("the canary and the frontend lock the same @stellar/stellar-sdk build", () 
     canaryVersion,
     frontendVersion,
     `tools/canary locks @stellar/stellar-sdk ${canaryVersion} and frontend locks ${frontendVersion}; the canary executes frontend modules against its own copy, so bump both lockfiles together`
+  );
+});
+
+test("frontend-built operations survive the canary transaction builder", () => {
+  // Regression: stellar-ops.ts loads the frontend copy of stellar-sdk while
+  // runner.ts loads the canary copy. Identical versions still produce
+  // distinct XDR classes, so an operation built by the frontend copy used to
+  // fail envelope validation in the canary copy's TransactionBuilder with
+  // "invokeContract.functionName: expected string, Uint8Array, or XdrString"
+  // (canary run #48, create stream step). buildTransaction must normalize
+  // every builder's operation, not just create_stream.
+  const contractId = "CBEPDNVYXQGWB5YUBXKJWYJA7OXTZW5LFLNO5JRRGE6Z6C5OSUZPCCEL";
+  const tokenId = "CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC";
+  const sender = Keypair.random();
+  const recipient = Keypair.random();
+  const operations = {
+    create_stream: buildCreateStreamOperation(
+      contractId,
+      sender.publicKey(),
+      recipient.publicKey(),
+      tokenId,
+      "10000000",
+      1_800_000_000n,
+      1_800_000_300n,
+      true
+    ),
+    withdraw: buildWithdrawOperation(contractId, "1", "100"),
+    withdraw_max: buildWithdrawMaxOperation(contractId, "1"),
+    cancel_stream: buildCancelStreamOperation(contractId, sender.publicKey(), "1"),
+  };
+
+  for (const [functionName, operation] of Object.entries(operations)) {
+    const tx = buildTransaction(new Account(sender.publicKey(), "0"), operation);
+    const parsed = new Transaction(tx.toXDR(), Networks.TESTNET);
+    assert.equal(
+      parsed.operations[0].func.invokeContract.functionName.toString(),
+      functionName
+    );
+  }
+});
+
+test("canary deposit accrues enough to clear the minimum claim floor", () => {
+  // First claim happens at start + 20s and takes half the accrued balance;
+  // the contract rejects mid-stream claims below MIN_CLAIM_AMOUNT
+  // (1_000_000 stroops) with ClaimBelowMinimum (#131).
+  const accruedAtFirstClaim = (DEPOSIT * 20n) / STREAM_DURATION_SECONDS;
+  assert.ok(
+    accruedAtFirstClaim / 2n >= 1_000_000n,
+    `partial claim ${accruedAtFirstClaim / 2n} is below MIN_CLAIM_AMOUNT`
   );
 });

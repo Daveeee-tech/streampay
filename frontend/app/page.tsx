@@ -21,12 +21,19 @@ import { BATCH_CLAIM_ENABLED } from "@/lib/withdrawal";
 import { formatAmount } from "@/lib/format";
 import { loadStreamIds, saveStreamId } from "@/lib/storage";
 import { useStreamEvents, toStreamView } from "@/lib/useStreamEvents";
+import {
+  normalizeStreamStatus,
+  useStreamStatusAnnouncements,
+} from "@/lib/use-stream-status-announcements";
 import { useWallet } from "@/lib/wallet-context";
 import { useLocale } from "@/lib/i18n/provider";
 import StreamForm from "@/components/StreamForm";
 import BatchStreamForm from "@/components/BatchStreamForm";
+import PayrollPlanningPanel from "@/components/PayrollPlanningPanel";
 import StreamList from "@/components/StreamList";
+import TaxLotExport from "@/components/TaxLotExport";
 import WalletButton from "@/components/WalletButton";
+import LandingPage from "@/components/landing/LandingPage";
 import { useToast } from "@/components/toast";
 
 export default function Home() {
@@ -37,6 +44,8 @@ export default function Home() {
   const [lookupId, setLookupId] = useState("");
   const [lookupLoading, setLookupLoading] = useState(false);
   const [claimAllLoading, setClaimAllLoading] = useState(false);
+
+  useStreamStatusAnnouncements(streams);
 
   async function onConnected(addr: string) {
     // Rehydrate the cached list (ids only; state is always read fresh).
@@ -108,32 +117,34 @@ export default function Home() {
       const res = await withdrawAllFromStreams(address, signTransaction);
       if (res.successfulStreamIds.length === 0) {
         if (res.failedStreams.length > 0) {
-          toast.info(
-            `No funds available to claim across ${res.failedStreams.length} stream(s).`
-          );
+          toast.info(t("home.noFundsClaimAll", { count: res.failedStreams.length }));
         } else {
-          toast.info("No claimable streams found.");
+          toast.info(t("home.noClaimableStreams"));
         }
       } else {
         const transferSummaries = await Promise.all(
-          res.transfers.map(async (t) => {
+          res.transfers.map(async (transfer) => {
             try {
-              const meta = await fetchAssetMeta(t.token);
-              return `${formatAmount(t.amount, meta.decimals)} ${meta.code}`;
+              const meta = await fetchAssetMeta(transfer.token);
+              return `${formatAmount(transfer.amount, meta.decimals)} ${meta.code}`;
             } catch {
-              return `${t.amount} units`;
+              return `${transfer.amount} units`;
             }
           })
         );
-        const transferText = transferSummaries.join(", ");
-        let msg = `Successfully claimed ${transferText} across ${res.successfulStreamIds.length} stream(s).`;
+        const messages = [
+          t("home.claimAllSuccess", {
+            amounts: transferSummaries.join(", "),
+            count: res.successfulStreamIds.length,
+          }),
+        ];
         if (res.failedStreams.length > 0) {
-          msg += ` (${res.failedStreams.length} skipped or non-claimable)`;
+          messages.push(t("home.claimAllSkipped", { count: res.failedStreams.length }));
         }
         if (res.nextOffset !== null) {
-          msg += ` Note: More streams remain (continuation offset ${res.nextOffset}). Click "Claim all" again to process the next page.`;
+          messages.push(t("home.claimAllMore", { offset: res.nextOffset }));
         }
-        toast.success(msg);
+        toast.success(messages.join(" "));
         await Promise.all(
           res.successfulStreamIds.map((id) => refresh(id).catch(() => null))
         );
@@ -164,11 +175,23 @@ export default function Home() {
           void refresh(event.streamId);
         }
         if (address) saveStreamId(address, event.streamId);
-        toast.info(`⚡ Live update: Stream #${event.streamId} created.`);
+        toast.info(t("home.created", { id: event.streamId }));
       } else if (event.stream) {
         const view = toStreamView(event.stream);
         setStreams((prev) => prev.map((s) => (s.id === view.id ? view : s)));
-        toast.info(`⚡ Live update: Stream #${event.streamId} (${event.eventType}).`);
+        const status = normalizeStreamStatus(view.status);
+        const statusKey = `stream-status:${view.id}:${status}`;
+        if (event.eventType === "stream_cancelled") {
+          toast.info(t("home.cancelled", { id: view.id }), undefined, statusKey);
+        } else if (event.eventType === "stream_paused" || event.eventType === "stream_resumed") {
+          toast.info(
+            t("home.statusChanged", { id: view.id, status }),
+            undefined,
+            statusKey
+          );
+        } else {
+          toast.info(t("home.streamEvent", { id: view.id, event: event.eventType }));
+        }
       } else {
         void refresh(event.streamId);
       }
@@ -222,51 +245,7 @@ export default function Home() {
   }
 
   if (!address) {
-    return (
-      <main className="wrap">
-        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", flexWrap: "wrap" }}>
-          <div>
-            <div className="kicker mono">{t("home.kicker")}</div>
-            <h1>{t("home.title")}</h1>
-          </div>
-          <div style={{ display: "flex", gap: "16px", alignItems: "center" }}>
-            <Link href="/benchmarks" style={{ color: "var(--accent2)", fontSize: "0.85rem", textDecoration: "none" }}>
-              Benchmarks 📊
-            </Link>
-            <Link href="/docs" style={{ color: "#38bdf8", fontSize: "0.85rem", textDecoration: "none" }}>
-              {t("chrome.apiDocs")}
-            </Link>
-            <Link href="/settings" style={{ color: "var(--accent2)", fontSize: "0.85rem", textDecoration: "none" }}>
-              {t("home.settings")}
-            </Link>
-            <Link href="/listings" style={{ color: "var(--accent2)", fontSize: "14px", textDecoration: "none" }}>
-              {t("home.browse")}
-            </Link>
-          </div>
-        </div>
-        <p className="muted">{t("home.tagline")}</p>
-        <div style={{ display: "flex", gap: "12px", alignItems: "center" }}>
-          <WalletButton />
-          <a
-            href="/simulator"
-            style={{
-              display: "inline-block",
-              marginTop: "14px",
-              padding: "10px 18px",
-              background: "#161f30",
-              border: "1px solid var(--line)",
-              borderRadius: "8px",
-              color: "var(--accent2)",
-              textDecoration: "none",
-              fontWeight: 600,
-              fontSize: "14px",
-            }}
-          >
-            {t("chrome.simulatorLink")}
-          </a>
-        </div>
-      </main>
-    );
+    return <LandingPage />;
   }
 
   return (
@@ -309,7 +288,10 @@ export default function Home() {
         {t("home.connectedLabel")} <code>{address}</code>
       </p>
 
+      <TaxLotExport address={address} />
+
       <StreamForm
+        sender={address}
         onCreate={async (args) => {
           try {
             const id = await createStream(address, args, signTransaction);
@@ -322,6 +304,7 @@ export default function Home() {
       />
 
       <BatchStreamForm
+        makerAddress={address}
         onCreate={async (token, entries, cancelable) => {
           try {
             const ids = await createStreams(address, token, entries, cancelable, signTransaction);
@@ -339,6 +322,8 @@ export default function Home() {
           }
         }}
       />
+
+      <PayrollPlanningPanel address={address} streams={streams} />
 
       <section className="card">
         <h2>{t("home.fetchById")}</h2>
@@ -377,11 +362,11 @@ export default function Home() {
                   display: "inline-flex",
                   alignItems: "center",
                   gap: "6px",
-                  color: "#4ade80",
-                  background: "rgba(74, 222, 128, 0.1)",
+                  color: "var(--status-success)",
+                  background: "var(--status-success-subtle)",
                   padding: "4px 10px",
                   borderRadius: "999px",
-                  border: "1px solid rgba(74, 222, 128, 0.3)",
+                  border: "1px solid var(--status-success-border)",
                   fontWeight: 600,
                 }}
                 title="Connected to indexer live event feed via Server-Sent Events"
@@ -391,8 +376,8 @@ export default function Home() {
                     width: "8px",
                     height: "8px",
                     borderRadius: "50%",
-                    background: "#4ade80",
-                    boxShadow: "0 0 8px #4ade80",
+                    background: "var(--status-success)",
+                    boxShadow: "0 0 8px var(--status-success)",
                   }}
                 />
                 Live (SSE)
@@ -404,11 +389,11 @@ export default function Home() {
                   display: "inline-flex",
                   alignItems: "center",
                   gap: "6px",
-                  color: "#fbbf24",
-                  background: "rgba(251, 191, 36, 0.1)",
+                  color: "var(--status-warning)",
+                  background: "var(--status-warning-subtle)",
                   padding: "4px 10px",
                   borderRadius: "999px",
-                  border: "1px solid rgba(251, 191, 36, 0.3)",
+                  border: "1px solid var(--status-warning-border)",
                   fontSize: "12px",
                 }}
                 title="SSE feed disconnected. Polling fallback active (every 12s)."
@@ -418,7 +403,7 @@ export default function Home() {
                     width: "8px",
                     height: "8px",
                     borderRadius: "50%",
-                    background: "#fbbf24",
+                    background: "var(--status-warning)",
                   }}
                 />
                 Fallback Polling
@@ -443,7 +428,7 @@ export default function Home() {
             {!isLive && !isPollingFallback && sseStatus === "connecting" && (
               <span
                 style={{
-                  color: "#94a3b8",
+                  color: "var(--foreground-muted)",
                   fontSize: "12px",
                   display: "inline-flex",
                   alignItems: "center",
@@ -455,7 +440,7 @@ export default function Home() {
                     width: "8px",
                     height: "8px",
                     borderRadius: "50%",
-                    background: "#94a3b8",
+                    background: "var(--foreground-muted)",
                   }}
                 />
                 Connecting stream feed…
@@ -473,8 +458,8 @@ export default function Home() {
             disabled={claimAllLoading}
             title="Claim all accrued funds across all your streams in one transaction"
             style={{
-              background: "var(--accent, #0ea5e9)",
-              color: "#fff",
+              background: "var(--accent-strong)",
+              color: "var(--foreground-on-accent)",
               fontWeight: 600,
             }}
           >
@@ -561,7 +546,11 @@ export default function Home() {
           onCancel={async (id) => {
             try {
               await cancelStream(address, id, signTransaction);
-              toast.success(t("home.cancelled", { id }));
+              toast.success(
+                t("home.cancelled", { id }),
+                undefined,
+                `stream-status:${id}:cancelled`
+              );
               await refresh(id);
             } catch (e) {
               toast.error(describeError(e));

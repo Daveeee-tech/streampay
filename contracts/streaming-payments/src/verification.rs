@@ -22,8 +22,8 @@
 //! 3. [`proofs`]: Inductive proof verifiers, Kani bounded model checking harnesses,
 //!    and exhaustive state-space model checking exploration.
 
-use crate::errors::StreamError;
 use crate::stream::{self, streamed_at, StreamStatus, MAX_DURATION_SECONDS};
+use streampay_types::StreamError;
 
 /// Formal state specifications and invariant definitions.
 pub mod spec {

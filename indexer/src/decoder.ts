@@ -372,9 +372,18 @@ function validateField(
  * no positional value is relabelled as a stream id. Without it, an unrelated
  * contract that reuses the `stream_created` symbol would be indexed as ours —
  * which is the failure mode the registry exists to prevent.
+ *
+ * From #441 on, StreamPay is two contracts: the core contract and the
+ * stream-admin contract (governance, policy, sponsor, schedule, dispute,
+ * ownership, rate, lineage, conditions, batch withdraw). Both emit registry
+ * events, so `options.contractIds` names every governed contract; a single
+ * `contractId` is still accepted for the pre-split single-contract setups.
+ * An event from any governed contract is decoded with its registry shape;
+ * anything else is foreign traffic.
  */
 export interface DecodeOptions {
   contractId?: string;
+  contractIds?: string[];
 }
 
 export function decodeEvent(event: RpcEvent, options: DecodeOptions = {}): DecodedEvent {
@@ -395,7 +404,8 @@ export function decodeEvent(event: RpcEvent, options: DecodeOptions = {}): Decod
       actual: typeof name,
     });
   }
-  const fromGovernedContract = options.contractId === undefined || event.contractId === options.contractId;
+  const governed = options.contractIds ?? (options.contractId !== undefined ? [options.contractId] : undefined);
+  const fromGovernedContract = governed === undefined || governed.includes(event.contractId);
 
   if (fromGovernedContract && isContractEventName(name)) {
     const shape = EVENT_SHAPES[name];
