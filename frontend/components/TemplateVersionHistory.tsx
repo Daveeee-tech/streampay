@@ -41,6 +41,7 @@ const fields: [keyof TemplateVersionHistoryEntry, string][] = [
   ["useOracle", "Oracle"],
   ["minDeposit", "Minimum deposit"],
   ["maxDeposit", "Maximum deposit"],
+  ["createdAt", "Created at"],
 ];
 
 export default function TemplateVersionHistory({ history }: { history: History }) {
@@ -64,6 +65,7 @@ export default function TemplateVersionHistory({ history }: { history: History }
   const label = (entry: TemplateVersionHistoryEntry, key: keyof TemplateVersionHistoryEntry) => {
     const value = entry[key];
     if (key === "durationSeconds") return duration(String(value));
+    if (key === "createdAt") return createdAt(String(value));
     if (key === "minDeposit" || key === "maxDeposit") {
       const asset = meta[entry.token];
       return asset
