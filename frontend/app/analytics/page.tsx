@@ -200,6 +200,7 @@ export default function AnalyticsPage() {
       {!loading && streams.length === 0 && (
         <div className="card">
           <EmptyState
+            headingLevel={2}
             title={t("empty.analytics.title")}
             body={t("empty.analytics.body")}
             action={{ href: "/", label: t("empty.analytics.action") }}

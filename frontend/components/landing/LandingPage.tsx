@@ -11,6 +11,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
+import { useT } from "@/lib/i18n/provider";
 import WalletButton from "@/components/WalletButton";
 import "./landing.css";
 
@@ -28,6 +29,7 @@ function money(value: number, digits = 2): string {
 
 /** Live accruing-balance demo card (illustrative figures only). */
 function StreamDemoCard() {
+  const t = useT();
   const [claimable, setClaimable] = useState(0);
   const [claimed, setClaimed] = useState(0);
   const [paused, setPaused] = useState(false);
@@ -52,32 +54,31 @@ function StreamDemoCard() {
   }, [paused]);
 
   return (
-    <div className="landing-demo card" aria-label="Demo payment stream">
+    <div className="landing-demo card" aria-label={t("landing.demoAria")}>
       <div className="landing-demo-head">
         <div>
-          <div className="landing-demo-name">Adaeze — Product Designer</div>
-          <div className="muted">Monthly salary stream · USDC</div>
+          <div className="landing-demo-name">{t("landing.demoName")}</div>
+          <div className="muted">{t("landing.demoSub")}</div>
         </div>
         <span
           className={paused ? "landing-badge landing-badge-paused" : "landing-badge"}
         >
-          {paused ? "Paused" : "Streaming"}
+          {paused ? t("landing.paused") : t("landing.streaming")}
         </span>
       </div>
-      <div className="landing-demo-label">Claimable right now</div>
+      <div className="landing-demo-label">{t("landing.demoClaimable")}</div>
       <div className="landing-demo-amount" aria-live="off">
         ${money(claimable, 4)}
       </div>
       <div className="muted">
-        + ${DEMO_RATE.toFixed(6)} / second · ${money(DEMO_MONTHLY, 0)} / month
-      </div>
+        + ${DEMO_RATE.toFixed(6)} {t("landing.perSecondSuffix")}{money(DEMO_MONTHLY, 0)} {t("landing.perMonth")}</div>
       <dl className="landing-demo-stats">
         <div>
-          <dt>Escrow funded</dt>
+          <dt>{t("landing.escrowFunded")}</dt>
           <dd>${money(DEMO_MONTHLY)}</dd>
         </div>
         <div>
-          <dt>Claimed so far</dt>
+          <dt>{t("landing.claimedSoFar")}</dt>
           <dd>${money(claimed)}</dd>
         </div>
       </dl>
@@ -89,26 +90,25 @@ function StreamDemoCard() {
             setClaimable(0);
           }}
         >
-          Claim balance
-        </button>
+          {t("landing.claimBalance")}</button>
         <button
           type="button"
           className="landing-btn-secondary"
           aria-pressed={paused}
           onClick={() => setPaused((prev) => !prev)}
         >
-          {paused ? "Resume stream" : "Pause stream"}
+          {paused ? t("landing.resumeStream") : t("landing.pauseStream")}
         </button>
       </div>
       <p className="muted">
-        Demo stream — figures are illustrative. Watch it accrue, then claim.
-      </p>
+        {t("landing.demoNote")}</p>
     </div>
   );
 }
 
 /** Salary-per-second simulator (illustrative arithmetic). */
 function Simulator() {
+  const t = useT();
   const [monthly, setMonthly] = useState(DEMO_MONTHLY);
   const [accrued, setAccrued] = useState(0);
   const rate = monthly / SECONDS_PER_MONTH;
@@ -123,10 +123,9 @@ function Simulator() {
 
   return (
     <div className="card">
-      <label htmlFor="landing-sim-amount">Monthly amount</label>
+      <label htmlFor="landing-sim-amount">{t("landing.monthlyAmount")}</label>
       <p className="muted" id="landing-sim-help">
-        Illustrative USDC amount, streamed evenly over a 30-day month.
-      </p>
+        {t("landing.monthlyHelp")}</p>
       <input
         id="landing-sim-amount"
         type="range"
@@ -138,32 +137,29 @@ function Simulator() {
         onChange={(e) => setMonthly(Number(e.target.value))}
       />
       <div className="landing-sim-monthly">
-        ${money(monthly, 0)} <span className="muted">/ month</span>
+        ${money(monthly, 0)} <span className="muted">{t("landing.perMonth")}</span>
       </div>
       <dl className="landing-sim-grid">
         <div>
-          <dt>Per second</dt>
+          <dt>{t("landing.perSecond")}</dt>
           <dd>${rate.toFixed(6)}</dd>
         </div>
         <div>
-          <dt>Per hour</dt>
+          <dt>{t("landing.perHour")}</dt>
           <dd>${money(rate * 3600)}</dd>
         </div>
         <div>
-          <dt>Per day</dt>
+          <dt>{t("landing.perDay")}</dt>
           <dd>${money(rate * 86400)}</dd>
         </div>
         <div>
-          <dt>Per week</dt>
+          <dt>{t("landing.perWeek")}</dt>
           <dd>${money(rate * 604800)}</dd>
         </div>
       </dl>
       <p>
-        Accrued since you opened this page:{" "}
-        <strong>${money(accrued, 4)}</strong> — at this rate, that balance
-        would already be claimable. No waiting for the end of the month, no
-        asking payroll for an advance.
-      </p>
+        {t("landing.accruedSince")}{" "}
+        <strong>${money(accrued, 4)}</strong> {t("landing.accruedNote")}</p>
     </div>
   );
 }
@@ -171,55 +167,40 @@ function Simulator() {
 const USE_CASES = [
   {
     id: "payroll",
-    label: "Payroll",
-    heading: "Salary, without the payday cliff",
-    body: "Employees earn continuously and claim when life demands it — school fees mid-month, an emergency on a Tuesday. Employers fund escrow once and skip the monthly payroll scramble.",
-    points: [
-      "Access earned pay any day, not just month-end",
-      "Escrow funded up front builds trust with remote teams",
-      "Cross-border teams paid in USDC on Stellar rails",
-    ],
-    example: "$3,200 / month accrues at $0.001234 per second. After one week, $746.67 is already claimable.",
+    label: "landing.case.payroll.label",
+    heading: "landing.case.payroll.heading",
+    body: "landing.case.payroll.body",
+    points: ["landing.case.payroll.point1", "landing.case.payroll.point2", "landing.case.payroll.point3"] as const,
+    example: "landing.case.payroll.example",
   },
   {
     id: "vesting",
-    label: "Vesting",
-    heading: "Vesting that vests continuously",
-    body: "Token and equity-style grants unlock second by second instead of in monthly or quarterly cliffs, with the full grant visibly escrowed from day one.",
-    points: [
-      "No cliff-edge unlock events to game or dread",
-      "Pause and end terms enforced by the contract",
-      "Recipients claim vested amounts whenever they like",
-    ],
-    example: "A 12-month grant is half claimable at month six — to the second, not to the nearest vesting date.",
+    label: "landing.case.vesting.label",
+    heading: "landing.case.vesting.heading",
+    body: "landing.case.vesting.body",
+    points: ["landing.case.vesting.point1", "landing.case.vesting.point2", "landing.case.vesting.point3"] as const,
+    example: "landing.case.vesting.example",
   },
   {
     id: "subscriptions",
-    label: "Subscriptions",
-    heading: "Subscriptions you can stop mid-second",
-    body: "Pay for services as you use them. A subscription stream accrues only while it runs, so cancelling stops the meter instantly — no unused prepaid month.",
-    points: [
-      "Providers get paid continuously, not in arrears",
-      "Subscribers never prepay for time they don't use",
-      "Top up escrow to keep a subscription running",
-    ],
-    example: "A $30 / month plan accrues about $0.0000116 per second; cancel on day ten and you've paid for ten days.",
+    label: "landing.case.subscriptions.label",
+    heading: "landing.case.subscriptions.heading",
+    body: "landing.case.subscriptions.body",
+    points: ["landing.case.subscriptions.point1", "landing.case.subscriptions.point2", "landing.case.subscriptions.point3"] as const,
+    example: "landing.case.subscriptions.example",
   },
   {
     id: "contractors",
-    label: "Contractors",
-    heading: "Contractor pay with proof of funds",
-    body: "Freelancers see the full contract value locked in escrow before starting, then claim as the work progresses instead of chasing invoices across borders.",
-    points: [
-      "Escrow proves the budget exists before work begins",
-      "Claim partial earnings without renegotiating terms",
-      "Settles on Stellar in seconds, anywhere",
-    ],
-    example: "A $5,000 project stream over 30 days makes roughly $166.67 claimable every day of the engagement.",
+    label: "landing.case.contractors.label",
+    heading: "landing.case.contractors.heading",
+    body: "landing.case.contractors.body",
+    points: ["landing.case.contractors.point1", "landing.case.contractors.point2", "landing.case.contractors.point3"] as const,
+    example: "landing.case.contractors.example",
   },
 ] as const;
 
 function UseCases() {
+  const t = useT();
   const [active, setActive] = useState<(typeof USE_CASES)[number]["id"]>(
     "payroll"
   );
@@ -227,7 +208,7 @@ function UseCases() {
 
   return (
     <div>
-      <div className="landing-tabs" role="tablist" aria-label="Use cases">
+      <div className="landing-tabs" role="tablist" aria-label={t("landing.useCases")}>
         {USE_CASES.map((c) => (
           <button
             key={c.id}
@@ -243,7 +224,7 @@ function UseCases() {
             }
             onClick={() => setActive(c.id)}
           >
-            {c.label}
+            {t(c.label)}
           </button>
         ))}
       </div>
@@ -253,78 +234,55 @@ function UseCases() {
         aria-labelledby={`landing-tab-${current.id}`}
         className="card"
       >
-        <h3>{current.heading}</h3>
-        <p>{current.body}</p>
+        <h3>{t(current.heading)}</h3>
+        <p>{t(current.body)}</p>
         <ul>
           {current.points.map((point) => (
-            <li key={point}>{point}</li>
+            <li key={point}>{t(point)}</li>
           ))}
         </ul>
-        <p className="muted">Illustrative stream: {current.example}</p>
+        <p className="muted">{t("landing.illustrativeStream")}{" "}{t(current.example)}</p>
       </div>
     </div>
   );
 }
 
 const FAQS = [
-  {
-    q: "What is a payment stream?",
-    a: "Instead of one lump sum on payday, the full amount is locked in a contract up front and becomes claimable gradually — a little more every second. The recipient can withdraw the accrued portion at any time; the rest keeps vesting.",
-  },
-  {
-    q: "Who holds the money while it streams?",
-    a: "The stream's escrow contract on Soroban. streampay is non-custodial: the project never pools or controls user funds, and claims settle directly from the contract to the recipient's Stellar wallet.",
-  },
-  {
-    q: "Can an employer pause or cancel a stream?",
-    a: "Streams are created with agreed terms, and the contract enforces them — including pause and end conditions. Whatever has already accrued belongs to the recipient; unvested escrow follows the terms set at creation.",
-  },
-  {
-    q: "Can I cash out to my bank account today?",
-    a: "Not yet — anchor off-ramp is on the roadmap, clearly labelled as such. The design uses Stellar's SEP-24 standard so recipients will be able to withdraw accrued USDC through regulated anchors into local currency such as NGN. Coverage and fees will depend on each anchor and be shown before confirming.",
-  },
-  {
-    q: "What does it cost?",
-    a: "This page doesn't quote fees. Stellar network fees are typically a fraction of a cent, and any future anchor cash-out fees will be displayed up front in the flow — no surprises after the fact.",
-  },
-  {
-    q: "How do I build with or contribute to streampay?",
-    a: "Everything is open source on GitHub — contracts, SDKs, CLI and issues. Start at github.com/Neziahtech/streampay, pick an issue, and open a pull request.",
-  },
+  { q: "landing.faq1.q", a: "landing.faq1.a" },
+  { q: "landing.faq2.q", a: "landing.faq2.a" },
+  { q: "landing.faq3.q", a: "landing.faq3.a" },
+  { q: "landing.faq4.q", a: "landing.faq4.a" },
+  { q: "landing.faq5.q", a: "landing.faq5.a" },
+  { q: "landing.faq6.q", a: "landing.faq6.a" },
 ] as const;
 
 export default function LandingPage() {
+  const t = useT();
   return (
     <main className="wrap landing">
       <header className="landing-nav">
-        <span className="landing-logo">streampay</span>
-        <nav aria-label="Landing page">
-          <a href="#how-it-works">How it works</a>
-          <a href="#off-ramp">Off-ramp</a>
-          <a href="#use-cases">Use cases</a>
-          <a href="#developers">Developers</a>
-          <a href="#faq">FAQ</a>
-          <Link href="/benchmarks">Benchmarks</Link>
-          <Link href="/docs">API Docs</Link>
-          <Link href="/listings">Browse</Link>
+        <span className="landing-logo">{t("landing.brandLower")}</span>
+        <nav aria-label={t("landing.navAria")}>
+          <a href="#how-it-works">{t("landing.howItWorks")}</a>
+          <a href="#off-ramp">{t("landing.offRamp")}</a>
+          <a href="#use-cases">{t("landing.useCases")}</a>
+          <a href="#developers">{t("landing.developers")}</a>
+          <a href="#faq">{t("landing.faq")}</a>
+          <Link href="/benchmarks">{t("landing.benchmarks")}</Link>
+          <Link href="/docs">{t("landing.apiDocs")}</Link>
+          <Link href="/listings">{t("landing.browse")}</Link>
           <a href={GITHUB_URL} target="_blank" rel="noreferrer">
-            GitHub ↗
-          </a>
+            {t("landing.githubLink")}</a>
         </nav>
       </header>
 
       <section className="landing-hero" aria-labelledby="landing-hero-title">
         <div>
-          <div className="kicker mono">● Streaming payments on Stellar &amp; Soroban</div>
+          <div className="kicker mono">{t("landing.heroKicker")}</div>
           <h1 id="landing-hero-title" className="landing-hero-title">
-            Payroll that flows, not waits.
-          </h1>
+            {t("landing.heroTitle")}</h1>
           <p className="landing-lede">
-            streampay pays people continuously — salary, vesting and
-            subscriptions accrue every second into a stream the recipient can
-            claim at any moment. No more waiting for payday to access money
-            already earned.
-          </p>
+            {t("landing.heroBody")}</p>
           <div className="landing-cta-row">
             <WalletButton />
             <a
@@ -333,158 +291,111 @@ export default function LandingPage() {
               target="_blank"
               rel="noreferrer"
             >
-              View on GitHub
-            </a>
+              {t("landing.viewGithub")}</a>
             <a className="landing-btn-link" href="#how-it-works">
-              See how it works
-            </a>
+              {t("landing.seeHow")}</a>
           </div>
           <p className="muted">
-            Non-custodial by design. Employers fund escrow up front;
-            recipients claim directly from the contract.
-          </p>
+            {t("landing.heroTrust")}</p>
         </div>
         <StreamDemoCard />
       </section>
 
       <section id="how-it-works" aria-labelledby="landing-how-title">
         <h2 id="landing-how-title">
-          Fund once. It pays itself out, second by second.
-        </h2>
+          {t("landing.howTitle")}</h2>
         <p>
-          A stream is a Soroban contract holding escrowed funds that vest to
-          the recipient continuously over time. Three steps, no payroll run
-          required.
-        </p>
+          {t("landing.howBody")}</p>
         <div className="landing-grid-3">
           <article className="card">
             <div className="landing-step">01</div>
-            <h3>Employer funds escrow</h3>
+            <h3>{t("landing.step1Title")}</h3>
             <p>
-              The payer deposits the full amount — a month of salary, a
-              vesting grant, a subscription period — into the stream contract
-              up front. The money is visibly locked in before work begins.
-              No IOUs, no “payroll is processing”.
-            </p>
+              {t("landing.step1Body")}</p>
           </article>
           <article className="card">
             <div className="landing-step">02</div>
-            <h3>Balance accrues per second</h3>
+            <h3>{t("landing.step2Title")}</h3>
             <p>
-              The recipient’s claimable balance grows continuously at the
-              stream’s rate. Earned means earned — down to the second.
-              Pause, top up or end a stream under the terms both sides
-              agreed at creation.
-            </p>
+              {t("landing.step2Body")}</p>
           </article>
           <article className="card">
             <div className="landing-step">03</div>
-            <h3>Claim anytime</h3>
+            <h3>{t("landing.step3Title")}</h3>
             <p>
-              The recipient withdraws whatever has accrued, whenever they
-              like — daily, weekly, or the moment rent is due. Claims settle
-              on Stellar in seconds, directly to the recipient’s wallet.
-            </p>
+              {t("landing.step3Body")}</p>
           </article>
         </div>
       </section>
 
       <section aria-labelledby="landing-sim-title">
-        <h2 id="landing-sim-title">What does per-second pay actually look like?</h2>
+        <h2 id="landing-sim-title">{t("landing.simTitle")}</h2>
         <p>
-          Drag the slider. This is the same arithmetic a streampay contract
-          runs — your salary, sliced into seconds.
-        </p>
+          {t("landing.simBody")}</p>
         <Simulator />
       </section>
 
       <section id="off-ramp" aria-labelledby="landing-offramp-title">
-        <div className="kicker mono">Roadmap · In design</div>
-        <h2 id="landing-offramp-title">Earn in USDC. Cash out in naira.</h2>
+        <div className="kicker mono">{t("landing.offrampKicker")}</div>
+        <h2 id="landing-offramp-title">{t("landing.offrampTitle")}</h2>
         <p>
-          A stream that accrues dollars per second is elegant — but rent is
-          paid in local currency. The next chapter for streampay is
-          connecting streams to Stellar’s anchor network, so recipients can
-          cash out accrued balance to a bank account or mobile money without
-          leaving the flow.
-        </p>
+          {t("landing.offrampBody")}</p>
         <div className="landing-grid-3">
           <article className="card">
-            <h3>Anchor-agnostic, standards-first</h3>
+            <h3>{t("landing.offrampCard1Title")}</h3>
             <p>
-              Built on SEP-24 hosted withdrawals and SEP-10 auth, so one
-              integration works with any compliant anchor — no single
-              partner lock-in.
-            </p>
+              {t("landing.offrampCard1Body")}</p>
           </article>
           <article className="card">
-            <h3>Anchors handle KYC and fiat</h3>
+            <h3>{t("landing.offrampCard2Title")}</h3>
             <p>
-              The regulated side — identity checks, bank rails, mobile money
-              — stays with the anchor. streampay never custodies fiat.
-            </p>
+              {t("landing.offrampCard2Body")}</p>
           </article>
           <article className="card">
-            <h3>Auto-off-ramp rules</h3>
+            <h3>{t("landing.offrampCard3Title")}</h3>
             <p>
-              “When my balance hits $100, cash out 70% to NGN, keep 30% in
-              USDC.” Threshold and split rules on a continuous stream.
-            </p>
+              {t("landing.offrampCard3Body")}</p>
           </article>
         </div>
         <ol className="landing-route">
           <li>
-            <strong>Stream accrues</strong> — USDC vesting per second
-            (illustrative +$106.67/day at $3,200/month)
-          </li>
+            <strong>{t("landing.flow1Title")}</strong> {t("landing.flow1Body")}</li>
           <li>
-            <strong>Claim to wallet</strong> — recipient withdraws accrued
-            balance anytime; settles in seconds
-          </li>
+            <strong>{t("landing.flow2Title")}</strong> {t("landing.flow2Body")}</li>
           <li>
-            <strong>Anchor off-ramp · SEP-24</strong> — anchor hosts KYC,
-            pays out fiat (NGN · GHS · KES corridors via anchors)
-          </li>
+            <strong>{t("landing.flow3Title")}</strong> {t("landing.flow3Body")}</li>
           <li>
-            <strong>Bank or mobile money</strong> — local currency, ready to
-            spend; fees shown before confirming
-          </li>
+            <strong>{t("landing.flow4Title")}</strong> {t("landing.flow4Body")}</li>
         </ol>
         <p className="muted">
-          Off-ramp is a design direction, not a live feature. Anchor
-          coverage, currencies and fees will depend on each anchor and will
-          be shown before any cash-out is confirmed.
-        </p>
+          {t("landing.offrampNote")}</p>
       </section>
 
       <section id="use-cases" aria-labelledby="landing-usecases-title">
-        <h2 id="landing-usecases-title">One primitive, many kinds of pay.</h2>
-        <p>Any payment that happens over time can be a stream. Pick a scenario:</p>
+        <h2 id="landing-usecases-title">{t("landing.useCasesTitle")}</h2>
+        <p>{t("landing.useCasesBody")}</p>
         <UseCases />
       </section>
 
       <section id="developers" aria-labelledby="landing-dev-title">
-        <h2 id="landing-dev-title">Build on streams, not batches.</h2>
+        <h2 id="landing-dev-title">{t("landing.devTitle")}</h2>
         <p>
-          streampay is open source: Soroban contracts, SDKs and a CLI,
-          developed in the open on GitHub. Create streams, read claimable
-          balances and settle claims from your own app.
-        </p>
+          {t("landing.devBody")}</p>
         <div className="landing-grid-3">
           <article className="card">
-            <h3>Soroban contracts</h3>
-            <p>Escrow, accrual and claims enforced on-chain — auditable by anyone.</p>
+            <h3>{t("landing.sorobanContracts")}</h3>
+            <p>{t("landing.devCard1Body")}</p>
           </article>
           <article className="card">
-            <h3>SDKs &amp; CLI</h3>
-            <p>Typed clients for creating and managing streams from your stack.</p>
+            <h3>{t("landing.sdksCli")}</h3>
+            <p>{t("landing.devCard2Body")}</p>
           </article>
           <article className="card">
-            <h3>Open contribution</h3>
-            <p>Issues, reviews and roadmap live in the repo — contributors welcome.</p>
+            <h3>{t("landing.openContribution")}</h3>
+            <p>{t("landing.devCard3Body")}</p>
           </article>
         </div>
-        <pre className="landing-code" aria-label="Illustrative SDK example">
+        <pre className="landing-code" aria-label={t("landing.sdkExampleAria")}>
           {`// Illustrative example — see the repo for the real API
 import { StreamPay } from "@streampay/sdk";
 
@@ -503,101 +414,83 @@ const claimable = await stream.claimableBalance();
 await stream.claim(); // recipient withdraws`}
         </pre>
         <p className="muted">
-          Snippet is a design illustration of the developer experience, not a
-          copy-paste integration. Current SDKs and examples are in the{" "}
+          {t("landing.snippetNote")}{" "}
           <a href={GITHUB_URL} target="_blank" rel="noreferrer">
-            GitHub repo
-          </a>
+            {t("landing.githubRepo")}</a>
           .
         </p>
       </section>
 
       <section aria-labelledby="landing-trust-title">
         <h2 id="landing-trust-title">
-          Your money, held by a contract — not a company.
-        </h2>
+          {t("landing.trustTitle")}</h2>
         <p>
-          Streaming only works if both sides can verify the deal. streampay
-          is built so they can.
-        </p>
+          {t("landing.trustBody")}</p>
         <div className="landing-grid-3">
           <article className="card">
-            <h3>Non-custodial</h3>
+            <h3>{t("landing.nonCustodial")}</h3>
             <p>
-              Funds sit in the stream’s escrow contract, not in a streampay
-              account. Recipients claim directly on-chain; there is no
-              pooled balance to freeze or lose.
-            </p>
+              {t("landing.trustCard1Body")}</p>
           </article>
           <article className="card">
-            <h3>Soroban contracts</h3>
+            <h3>{t("landing.sorobanContracts")}</h3>
             <p>
-              Accrual, pause and claim rules are enforced by smart contracts
-              on Stellar’s Soroban platform — the same rules for every
-              stream, visible to everyone.
-            </p>
+              {t("landing.trustCard2Body")}</p>
           </article>
           <article className="card">
-            <h3>Open source</h3>
+            <h3>{t("landing.openSource")}</h3>
             <p>
-              Contracts, SDKs and this roadmap are developed in public. Read
-              the code, follow the reviews, and hold the project to its
-              claims.
-            </p>
+              {t("landing.trustCard3Body")}</p>
           </article>
         </div>
       </section>
 
       <section aria-labelledby="landing-roadmap-title">
-        <h2 id="landing-roadmap-title">What exists, what’s next.</h2>
+        <h2 id="landing-roadmap-title">{t("landing.roadmapTitle")}</h2>
         <p>
-          Honest labels: streaming is the core being built now; cash-out is
-          the direction it grows into.
-        </p>
+          {t("landing.roadmapBody")}</p>
         <div className="landing-grid-3">
           <article className="card">
-            <h3>Now — Core streaming</h3>
+            <h3>{t("landing.roadmapNow")}</h3>
             <ul>
-              <li>Per-second streams with escrow on Soroban</li>
-              <li>Claim, pause and top-up flows</li>
-              <li>SDKs, CLI and contributor tooling</li>
+              <li>{t("landing.roadmapNow1")}</li>
+              <li>{t("landing.roadmapNow2")}</li>
+              <li>{t("landing.roadmapNow3")}</li>
             </ul>
           </article>
           <article className="card">
-            <h3>Next — Anchor off-ramp</h3>
+            <h3>{t("landing.roadmapNext")}</h3>
             <ul>
-              <li>SEP-1 anchor discovery &amp; registry</li>
-              <li>SEP-10 auth + SEP-24 hosted withdrawal</li>
-              <li>Cash-out status tracking in history</li>
+              <li>{t("landing.roadmapNext1")}</li>
+              <li>{t("landing.roadmapNext2")}</li>
+              <li>{t("landing.roadmapNext3")}</li>
             </ul>
           </article>
           <article className="card">
-            <h3>Later — Streaming money, automated</h3>
+            <h3>{t("landing.roadmapLater")}</h3>
             <ul>
-              <li>Auto-off-ramp threshold &amp; split rules</li>
-              <li>Quote comparison across anchors</li>
-              <li>Payroll templates: vesting, milestones, bonuses</li>
+              <li>{t("landing.roadmapLater1")}</li>
+              <li>{t("landing.roadmapLater2")}</li>
+              <li>{t("landing.roadmapLater3")}</li>
             </ul>
           </article>
         </div>
       </section>
 
       <section id="faq" aria-labelledby="landing-faq-title">
-        <h2 id="landing-faq-title">Questions, answered straight.</h2>
+        <h2 id="landing-faq-title">{t("landing.faqTitle")}</h2>
         {FAQS.map((faq) => (
           <details key={faq.q} className="card landing-faq">
-            <summary>{faq.q}</summary>
-            <p>{faq.a}</p>
+            <summary>{t(faq.q)}</summary>
+            <p>{t(faq.a)}</p>
           </details>
         ))}
       </section>
 
       <section className="landing-final" aria-labelledby="landing-final-title">
-        <h2 id="landing-final-title">Money should move at the speed of work.</h2>
+        <h2 id="landing-final-title">{t("landing.finalTitle")}</h2>
         <p>
-          Follow the build, read the contracts, or pick up an issue and help
-          shape streaming payments on Stellar.
-        </p>
+          {t("landing.finalBody")}</p>
         <div className="landing-cta-row">
           <WalletButton />
           <a
@@ -606,34 +499,28 @@ await stream.claim(); // recipient withdraws`}
             target="_blank"
             rel="noreferrer"
           >
-            View on GitHub
-          </a>
+            {t("landing.viewGithub")}</a>
           <a className="landing-btn-link" href="#how-it-works">
-            How it works
-          </a>
+            {t("landing.howItWorks")}</a>
         </div>
       </section>
 
       <footer className="landing-footer">
         <div>
-          <strong>streampay</strong>
-          <p className="muted">Streaming payments on Stellar &amp; Soroban.</p>
+          <strong>{t("landing.brandLower")}</strong>
+          <p className="muted">{t("landing.footerTagline")}</p>
         </div>
-        <nav aria-label="Footer">
-          <a href="#how-it-works">How it works</a>
-          <a href="#off-ramp">Off-ramp</a>
-          <a href="#developers">Developers</a>
-          <Link href="/settings">Settings</Link>
-          <Link href="/simulator">Simulator</Link>
+        <nav aria-label={t("landing.footerAria")}>
+          <a href="#how-it-works">{t("landing.howItWorks")}</a>
+          <a href="#off-ramp">{t("landing.offRamp")}</a>
+          <a href="#developers">{t("landing.developers")}</a>
+          <Link href="/settings">{t("landing.settings")}</Link>
+          <Link href="/simulator">{t("landing.simulator")}</Link>
           <a href={GITHUB_URL} target="_blank" rel="noreferrer">
-            GitHub ↗
-          </a>
+            {t("landing.githubLink")}</a>
         </nav>
         <p className="muted">
-          All amounts, rates and the demo stream are illustrative
-          placeholders — not live network figures. Off-ramp and
-          auto-off-ramp are roadmap items, not live features.
-        </p>
+          {t("landing.footerNote")}</p>
       </footer>
     </main>
   );

@@ -127,6 +127,9 @@ export interface MessageParams {
   "analytics.payrollUnavailable": { error: string };
   "governance.timelockSeconds": { seconds: string };
   "governance.activeCount": { count: number };
+  "payrollPlanning.runwayEnds": { date: string };
+  "governance.timelockExpiresIn": { time: string };
+  "governance.remaining": { time: string };
 }
 
 export type ParamsOf<K extends MessageKey> = K extends keyof MessageParams
@@ -241,6 +244,9 @@ export const MESSAGE_SAMPLES: { [K in keyof MessageParams]: MessageParams[K] } =
   "analytics.payrollUnavailable": { error: "indexer down" },
   "governance.timelockSeconds": { seconds: "86400" },
   "governance.activeCount": { count: 3 },
+  "payrollPlanning.runwayEnds": { date: "2026-01-01T00:00:00Z" },
+  "governance.timelockExpiresIn": { time: "1h 2m" },
+  "governance.remaining": { time: "1h 2m" },
 };
 
 /** Every key, in catalog order. Used by the snapshot suite and the CI check. */
