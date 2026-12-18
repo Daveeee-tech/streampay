@@ -13,6 +13,7 @@ in [RUNBOOK §10](RUNBOOK.md#10-materialized-analytics-alert-triage).
 | `asset_totals` | token | the same portfolio measures and summed nominal scheduled rate, plus remaining escrow |
 | `accrual_buckets` | token, event-time bucket | realized flows, creations, cancellations, withdrawals |
 | `rate_ladder` | token, bucket | signed changes to nominal, fixed-point, and active-span rates |
+| `template_totals` | template_id, template_version, token | instantiations, active/completed/cancelled counts, funded/claimed/settled/refunded totals, median duration-to-cancel |
 
 Address and asset `rate_per_second` is the nominal floor rate of nonterminal
 streams, updated by lifecycle events rather than wall-clock time. It can remain
@@ -125,6 +126,7 @@ later enable analytics on that uncertified history without a fresh reindex.
 | `ANALYTICS_API_TOKEN` | unset | Bearer token required by every `/api/analytics/*` route when set; required in production |
 | `ANALYTICS_MUTATION_RATE_PER_SEC` | `5` | Per-client fixed-window budget for refresh/rebuild requests; excess requests receive `429` |
 | `TRUST_PROXY_HOPS` | `0` | Exact reverse-proxy depth trusted for client-IP attribution; keep `0` when directly exposed |
+| `ANALYTICS_COHORT_MIN_SIZE` | `5` | Minimum instantiations before `GET /api/analytics/templates` discloses counts; smaller cohorts return `suppressed: true` |
 
 Changing bucket width changes the meaning of existing bucket rows. Run a manual
 rebuild after changing it. Keep the throughput budget above sustained ingestion

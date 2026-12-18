@@ -13,14 +13,18 @@ export default function EmptyState({
   title,
   body,
   action,
+  headingLevel = 3,
 }: {
   title: string;
   body: string;
   action: { href: string; label: string };
+  /** Match the surrounding heading order (axe heading-order, #842). */
+  headingLevel?: 2 | 3;
 }) {
+  const Heading = headingLevel === 2 ? "h2" : "h3";
   return (
     <div style={{ textAlign: "center", padding: "28px 16px" }}>
-      <h3 style={{ margin: "0 0 8px" }}>{title}</h3>
+      <Heading style={{ margin: "0 0 8px" }}>{title}</Heading>
       <p className="muted" style={{ margin: "0 0 16px" }}>
         {body}
       </p>

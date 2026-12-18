@@ -136,10 +136,11 @@ export function PolicyBoundsPanel({ snapshot, address, busy, onReview }: PanelPr
 }
 
 interface AssetPanelProps extends PanelProps {
+  assetImpact?: Record<string, number>;
   onInspect(asset: string): void;
 }
 
-export function AssetAllowlistPanel({ snapshot, address, now, busy, onReview, onInspect }: AssetPanelProps) {
+export function AssetAllowlistPanel({ snapshot, assetImpact = {}, address, now, busy, onReview, onInspect }: AssetPanelProps) {
   const [asset, setAsset] = useState("");
   const [error, setError] = useState<string | null>(null);
   const allowed = snapshot.policyAdmin !== null && snapshot.policyAdmin === address;
@@ -159,7 +160,19 @@ export function AssetAllowlistPanel({ snapshot, address, now, busy, onReview, on
   return (
     <section className="card governance-panel" aria-labelledby="allowlist-title">
       <h2 id="allowlist-title">Asset allowlist</h2>
-      <p className="muted">The contract has no allowlist enumeration read. Inspect a token contract to load its current and queued state.</p>
+      <p className="muted">The contract has no allowlist enumeration read. Inspect a token contract to load its current and queued state. Execution is permissionless: any connected wallet can execute a queued change once its timelock countdown reaches zero.</p>
+      <p className="muted" role="note"><strong>Anti-brick invariant:</strong> existing streams remain fully withdrawable and refundable even after an asset is delisted; only new stream creation is restricted.</p>
+      <dl className="governance-facts">
+        <div><dt>Policy admin</dt><dd>{snapshot.policyAdmin ? shortAddress(snapshot.policyAdmin) : "Uninitialized"}</dd></div>
+        <div><dt>Pending policy admin</dt><dd>{snapshot.pendingPolicyAdmin ? shortAddress(snapshot.pendingPolicyAdmin) : "None"}</dd></div>
+        <div><dt>Timelock delay</dt><dd>{snapshot.policyTimelockDelay.toString()}s</dd></div>
+      </dl>
+      {snapshot.pendingPolicyAdmin && (
+        <div className="row" style={{ marginBottom: 12 }}>
+          {allowed && <button type="button" className="btn-secondary" disabled={busy} onClick={() => onReview({ kind: "policyCancelHandoff" })}>Cancel handoff</button>}
+          {pendingNominee && <button type="button" disabled={busy} onClick={() => onReview({ kind: "policyAcceptHandoff" })}>Accept handoff</button>}
+        </div>
+      )}
       <ReadOnlyNotice snapshot={snapshot} address={address} />
       <div className="row governance-inspect">
         <div><label htmlFor="allowlist-asset">Asset contract</label><input id="allowlist-asset" type="text" value={asset} onChange={(event) => setAsset(event.target.value.trim())} placeholder="C…" /></div>
@@ -167,19 +180,25 @@ export function AssetAllowlistPanel({ snapshot, address, now, busy, onReview, on
       </div>
       {error && <p className="err" role="alert">{error}</p>}
       {snapshot.assets.length === 0 ? <p className="muted">No assets inspected yet.</p> : (
-        <div className="table-responsive"><table><thead><tr><th scope="col">Asset</th><th scope="col">Current</th><th scope="col">Queued</th><th scope="col">Actions</th></tr></thead><tbody>
-          {snapshot.assets.map((item) => (
+        <div className="table-responsive"><table><thead><tr><th scope="col">Asset</th><th scope="col">Current</th><th scope="col">Active streams (impact)</th><th scope="col">Queued</th><th scope="col">Actions</th></tr></thead><tbody>
+          {snapshot.assets.map((item) => {
+            const remaining = item.queued ? (item.queued.executableAfter > now ? item.queued.executableAfter - now : 0n) : 0n;
+            const matured = Boolean(item.queued && item.queued.executableAfter <= now);
+            const activeCount = assetImpact[item.asset] ?? 0;
+            return (
             <tr key={item.asset}>
               <td><code>{shortAddress(item.asset)}</code></td>
               <td>{item.allowed ? "Allowed" : "Blocked"}</td>
-              <td>{item.queued ? <>{item.queued.allowed ? "Allow" : "Remove"} · {formatCountdown(item.queued.executableAfter > now ? item.queued.executableAfter - now : 0n)}</> : "None"}</td>
+              <td>{activeCount} active</td>
+              <td>{item.queued ? <>{item.queued.allowed ? "Allow" : "Remove"} · {matured ? "Ready to execute" : formatCountdown(remaining)}</> : "None"}</td>
               <td><div className="governance-actions">
                 {allowed && <><button type="button" className="btn-secondary" disabled={busy} onClick={() => onReview({ kind: "assetPropose", asset: item.asset, allowed: true })}>Queue allow</button><button type="button" className="btn-secondary governance-danger" disabled={busy} onClick={() => onReview({ kind: "assetPropose", asset: item.asset, allowed: false })}>Queue removal</button></>}
-                {allowed && item.queued && item.queued.executableAfter <= now && <button type="button" disabled={busy} onClick={() => onReview({ kind: "assetExecute", asset: item.asset })}>Execute queued</button>}
-                {!allowed && <span className="muted">Read-only</span>}
+                {address && item.queued && <button type="button" disabled={busy || !matured} title={matured ? "Permissionless execution available to any connected wallet" : `Timelock expires in ${formatCountdown(remaining)}`} onClick={() => onReview({ kind: "assetExecute", asset: item.asset })}>Execute queued</button>}
+                {!allowed && !item.queued && <span className="muted">Read-only</span>}
               </div></td>
             </tr>
-          ))}
+            );
+          })}
         </tbody></table></div>
       )}
       {(allowed || pendingNominee) && <details className="governance-advanced" open={pendingNominee}><summary>Policy admin controls</summary>

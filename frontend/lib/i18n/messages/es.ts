@@ -71,6 +71,11 @@ export const es: Record<MessageKey, string> = {
   "telemetry.privacyTitle": "Filtrado y límites",
   "telemetry.privacy": "Los atributos de telemetría omiten los campos llamados amount, balance, deposit o withdrawn. Los campos de dirección se reducen a un prefijo de 8 caracteres; las URL de webhook se reducen a su origen; las direcciones de correo solo exponen el dominio; y los ID de Telegram solo exponen los últimos cuatro caracteres. Los patrones de clave secreta y los tokens bearer se redactan del texto de error. Otros nombres de diagnóstico y detalles de error pueden seguir incluyéndose, así que evita introducir información sensible en ellos.",
   "telemetry.storage": "Esta elección se guarda en localStorage bajo streampay:telemetryConsent. Sin una elección guardada, la telemetría permanece activada, igual que el valor por defecto anterior.",
+  "telemetry.localDataTitle": "Datos locales y retención offchain",
+  "telemetry.localDataDescription": "Borra los IDs de streams almacenados en caché en este navegador. La telemetría del indexador, los registros de webhooks y los artefactos de exportación también están sujetos a las ventanas de retención del operador.",
+  "telemetry.clearCacheButton": "Borrar caché local de streams",
+  "telemetry.clearCacheDone": "Caché local de streams offchain borrada.",
+  "telemetry.onchainNotice": "El estado onchain del ledger Stellar, los eventos de contratos y los streams activos son inmutables y no pueden borrarse.",
 
   "home.kicker": "SOROBAN · STELLAR",
   "home.title": "⚡ StreamPay",
@@ -105,67 +110,14 @@ export const es: Record<MessageKey, string> = {
     "{count, plural, one {# stream fue} other {# streams fueron}} omitido o no era reclamable.",
   "home.claimAllMore":
     "Quedan más streams (desplazamiento de continuación {offset, number}). Selecciona «Reclamar todo» de nuevo para procesar la siguiente página.",
-  "claimAll.button": "⚡ Reclamar todo",
-  "claimAll.buttonTitle":
-    "Reclamar todos los fondos acumulados de tus streams en transacciones de hasta 20 streams",
-  "claimAll.preparing": "Preparando la reclamación…",
-  "claimAll.buttonRunning": "Reclamando {current}/{total}…",
-  "claimAll.buttonAwaitingConfirm": "Confirma abajo",
-  "claimAll.resumeButton": "Reanudar reclamación",
-  "claimAll.cancel": "Cancelar",
-  "claimAll.done": "Listo",
-  "claimAll.title": "Progreso de reclamar todo",
-  "claimAll.preflight.heading": "Antes de reclamar",
-  "claimAll.preflight.summary":
-    "Esta reclamación cubre {streams, plural, one {# stream} other {# streams}} en {transactions, plural, one {# transacción} other {# transacciones}}. Cada transacción necesita su propia firma de billetera.",
-  "claimAll.preflight.estimated": "Importe reclamable estimado",
-  "claimAll.preflight.noEstimate": "No se pudieron estimar los importes reclamables.",
-  "claimAll.preflight.confirmLabel":
-    "Entiendo que esto envía {count, plural, one {# transacción separada} other {# transacciones separadas}} y necesita una firma de billetera para cada una.",
-  "claimAll.preflight.confirmButton": "Empezar a reclamar",
-  "claimAll.progress.transactions":
-    "Transacción {confirmed} de {total} confirmada.",
-  "claimAll.progress.settled":
-    "{count, plural, one {# stream liquidado} other {# streams liquidados}}.",
-  "claimAll.progress.skipped":
-    "{count, plural, one {# stream omitido} other {# streams omitidos}}.",
-  "claimAll.chunk.label": "Transacción {index} de {total}",
-  "claimAll.chunk.streams":
-    "{count, plural, one {# stream en este bloque} other {# streams en este bloque}}",
-  "claimAll.chunk.status":
-    "{status, select, pending {Pendiente} signing {Esperando la firma} submitted {Enviada} confirmed {Confirmada} failed {Fallida} other {{status}}}",
-  "claimAll.chunk.outcome":
-    "{settled, plural, =0 {ninguno liquidado} one {# liquidado} other {# liquidados}}, {skipped, plural, =0 {ninguno omitido} one {# omitido} other {# omitidos}}",
-  "claimAll.chunk.failure":
-    "{kind, select, signatureRejected {La billetera rechazó la firma.} rpc {Error de red o RPC.} walletChanged {Cambió la cuenta de la billetera.} walletDisconnected {La billetera se desconectó.} interrupted {Interrumpido al recargar la página.} unknown {La transacción falló.} other {{kind}}}",
-  "claimAll.paused.heading": "Reclamación pausada",
-  "claimAll.paused.body":
-    "{confirmed} de {total} transacciones confirmadas. Las reclamaciones completadas siguen liquidadas; reanuda desde la transacción {next}.",
-  "claimAll.paused.noProgress":
-    "Todavía no se confirmó ninguna transacción. Reanuda desde la transacción {next}.",
-  "claimAll.failures.heading": "Streams omitidos",
-  "claimAll.failures.line": "{reason} (stream #{id})",
-  "claimAll.failures.retryableTag": "Se puede reintentar después",
-  "claimAll.failures.nonRetryableTag": "No se puede reintentar",
-  "claimAll.failures.retryableSummary":
-    "{count, plural, one {# stream omitido se puede reintentar después} other {# streams omitidos se pueden reintentar después}}.",
-  "claimAll.reason.streamNotFound": "No se encontró el stream.",
-  "claimAll.reason.streamNotActive": "El stream ya no está activo.",
-  "claimAll.reason.mathOverflow": "El saldo del stream desbordó.",
-  "claimAll.reason.notAuthorized":
-    "Esta billetera no está autorizada para el stream.",
-  "claimAll.reason.nothingToWithdraw":
-    "No había nada reclamable en este stream.",
-  "claimAll.reason.unknown": "Código de error del contrato {code}.",
-  "claimAll.completed.heading": "Reclamación completada",
-  "claimAll.completed.totals": "Totales reclamados",
-  "claimAll.completed.summary":
-    "{settled, plural, one {# stream liquidado} other {# streams liquidados}} en {confirmed} de {total} transacciones.",
-  "claimAll.toast.paused":
-    "Reclamación pausada en la transacción {next} de {total}. Las transacciones completadas siguen liquidadas.",
-  "claimAll.toast.singleFailed": "La reclamación falló: {reason}",
-  "claimAll.walletMismatch":
-    "La billetera conectada no coincide con la que inició esta reclamación. Vuelve a conectar esa billetera para reanudar.",
+  "home.claimAll": "⚡ Reclamar todo",
+  "home.claimingAll": "Reclamando todo…",
+  "home.claimAllTitle": "Reclama todos los fondos acumulados de tus streams en una sola transacción",
+  "home.connectingFeed": "Conectando fuente de streams…",
+  "home.reconnect": "Reconectar",
+  "home.lastLiveEvent": "Último evento en vivo: {time}",
+  "home.batchClaimSummary":
+    "Se {count, plural, one {reclamó # stream} other {reclamaron # streams}} en una transacción, {total} unidades en total{skipped, plural, =0 {} other {, # omitidos}}.",
   "home.withdrew": "Se retiraron {amount} del stream #{id}.",
   "home.claimed": "Se reclamaron {amount} del stream #{id}.",
   "home.toppedUp": "Stream #{id} recargado con {amount}.",
@@ -435,4 +387,33 @@ export const es: Record<MessageKey, string> = {
   "timeline.previous": "Anterior",
   "timeline.next": "Siguiente",
   "timeline.kind": "{kind, select, created {Stream creado} topped_up {Recarga} withdrawn {Retiro} paused {Pausado} resumed {Reanudado} rate_change_proposed {Cambio de tasa propuesto} rate_change_accepted {Cambio de tasa aceptado} transfer {Transferencia} dispute {Disputa} cancelled {Stream cancelado} depleted {Stream agotado} swept {Stream barrido} snapshot {Instantánea del contrato} other {Evento}}",
+  "onboarding.title": "Lista de verificación para tu primer reclamo",
+  "onboarding.subtitle": "Sigue estos pasos desde la configuración de tu wallet hasta tu primer reclamo liquidado. Puedes ocultarla en cualquier momento.",
+  "onboarding.progress": "{done, number} de {total, number} pasos obligatorios listos",
+  "onboarding.dismiss": "Ocultar lista",
+  "onboarding.reopenTitle": "Lista de bienvenida para destinatarios",
+  "onboarding.reopenDescription": "Vuelve a mostrar la lista guiada del primer reclamo en el panel para la wallet conectada.",
+  "onboarding.reopenButton": "Mostrar lista de bienvenida",
+  "onboarding.reopenDone": "Lista reactivada en el panel principal.",
+  "onboarding.connectWallet": "Conecta tu wallet Stellar para comenzar.",
+  "onboarding.step.wallet_network.title": "Wallet conectada en la red correcta",
+  "onboarding.step.wallet_network.remedy": "Cambia tu extensión de wallet a la red activa mostrada en el encabezado y vuelve a conectar.",
+  "onboarding.step.account_funded.title": "Cuenta fondeada y activada",
+  "onboarding.step.account_funded.remedyTestnet": "Tu cuenta Stellar aún no está activada en Testnet. Fondéala con el faucet de Testnet y vuelve a comprobar.",
+  "onboarding.step.account_funded.remedyPublic": "Tu cuenta Stellar necesita al menos 1 XLM de reserva base en la Red Pública.",
+  "onboarding.step.account_funded.faucetCta": "Abrir faucet de Testnet",
+  "onboarding.step.account_funded.refreshCta": "Comprobar cuenta",
+  "onboarding.step.trustline_ready.title": "Trustline del activo lista",
+  "onboarding.step.trustline_ready.remedy": "Asegúrate de que tu wallet tenga una trustline para cualquier activo emitido (XLM nativo no requiere trustline).",
+  "onboarding.step.streams_discovered.title": "Streams entrantes descubiertos",
+  "onboarding.step.streams_discovered.remedy": "Escanea el contrato para encontrar streams dirigidos a tu cuenta conectada.",
+  "onboarding.step.streams_discovered.cta": "Descubrir streams",
+  "onboarding.step.claimable_explained.title": "Entender saldo reclamable vs depósito total",
+  "onboarding.step.claimable_explained.detail": "Los fondos se acumulan por segundo desde el inicio hasta el fin. Puedes reclamar en cualquier momento; lo no reclamado sigue acumulándose. Si el remitente pausa, la acumulación se detiene pero lo ya acumulado sigue reclamable; si cancela, conservas todo lo acumulado hasta ese momento.",
+  "onboarding.step.first_claim.title": "Ejecutar tu primer reclamo",
+  "onboarding.step.first_claim.remedy": "Usa Reclamar todo para retirar tu saldo acumulado a tu wallet.",
+  "onboarding.step.first_claim.cta": "Reclamar todo",
+  "onboarding.step.scheduler_optional.title": "Opcional: programador de reclamos y notificaciones",
+  "onboarding.step.scheduler_optional.detail": "Configura recordatorios automáticos o notificaciones webhook en Ajustes.",
+  "onboarding.step.scheduler_optional.cta": "Abrir ajustes de notificaciones",
 };

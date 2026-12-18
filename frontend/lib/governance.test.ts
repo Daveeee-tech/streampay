@@ -85,6 +85,8 @@ describe("governance model", () => {
     assert.equal(canReviewMutation({ kind: "sign", proposalId: "1" }, state, OUTSIDER), false);
     assert.equal(canReviewMutation({ kind: "assetPropose", asset: TOKEN, allowed: true }, state, OUTSIDER), true);
     assert.equal(canReviewMutation({ kind: "assetPropose", asset: TOKEN, allowed: true }, state, SIGNER_A), false);
+    assert.equal(canReviewMutation({ kind: "assetExecute", asset: TOKEN }, state, SIGNER_A), true);
+    assert.equal(canReviewMutation({ kind: "assetExecute", asset: TOKEN }, state, null), false);
     assert.equal(canReviewMutation({ kind: "governorAccept" }, { ...state, pendingGovernor: OUTSIDER }, OUTSIDER), true);
     const handoff = { ...state, policyAdmin: SIGNER_A, pendingPolicyAdmin: OUTSIDER };
     assert.equal(canReviewMutation({ kind: "policyAcceptHandoff" }, handoff, OUTSIDER), true);

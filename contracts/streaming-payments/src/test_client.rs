@@ -242,6 +242,7 @@ pub trait StreamingPaymentsApi {
     ) -> Result<u64, StreamError>;
     fn get_template(env: Env, template_id: u32, version: u32) -> Option<StreamTemplate>;
     fn get_stream_lineage(env: Env, stream_id: u64) -> Option<TemplateLineage>;
+    fn is_template_deprecated(env: Env, template_id: u32, version: u32) -> bool;
 
     // ------------------------------------------------------ integrator hooks
     fn register_hook(

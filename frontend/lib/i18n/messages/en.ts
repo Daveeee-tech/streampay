@@ -73,6 +73,11 @@ export const en = {
   "telemetry.privacyTitle": "Filtering and limits",
   "telemetry.privacy": "Telemetry attributes omit fields named amount, balance, deposit, or withdrawn. Address fields are shortened to an 8-character prefix; webhook URLs are reduced to their origin; email addresses expose only the domain; and Telegram IDs expose only the last four characters. Secret-key patterns and bearer tokens are redacted from error text. Other diagnostic names and error details may still be included, so avoid putting sensitive information in them.",
   "telemetry.storage": "This choice is stored in localStorage under streampay:telemetryConsent. No stored choice means telemetry stays on, matching the previous default.",
+  "telemetry.localDataTitle": "Offchain browser data & retention",
+  "telemetry.localDataDescription": "Clear cached stream IDs stored in this browser. Offchain indexer telemetry, webhook logs, and export artifacts are also subject to operator retention windows.",
+  "telemetry.clearCacheButton": "Clear local stream cache",
+  "telemetry.clearCacheDone": "Local offchain stream cache cleared.",
+  "telemetry.onchainNotice": "Onchain Stellar ledger state, contract events, and active streams are immutable and cannot be erased.",
 
   "home.kicker": "SOROBAN · STELLAR",
   "home.title": "⚡ StreamPay",
@@ -107,67 +112,14 @@ export const en = {
     "{count, plural, one {# stream was} other {# streams were}} skipped or non-claimable.",
   "home.claimAllMore":
     "More streams remain (continuation offset {offset, number}). Select “Claim all” again to process the next page.",
-  "claimAll.button": "⚡ Claim all",
-  "claimAll.buttonTitle":
-    "Claim all accrued funds across your streams in transactions of up to 20 streams",
-  "claimAll.preparing": "Preparing claim…",
-  "claimAll.buttonRunning": "Claiming {current}/{total}…",
-  "claimAll.buttonAwaitingConfirm": "Confirm claim below",
-  "claimAll.resumeButton": "Resume claim",
-  "claimAll.cancel": "Cancel",
-  "claimAll.done": "Done",
-  "claimAll.title": "Claim all progress",
-  "claimAll.preflight.heading": "Before you claim",
-  "claimAll.preflight.summary":
-    "This claim covers {streams, plural, one {# stream} other {# streams}} in {transactions, plural, one {# transaction} other {# transactions}}. Each transaction needs its own wallet signature.",
-  "claimAll.preflight.estimated": "Estimated claimable",
-  "claimAll.preflight.noEstimate": "Claimable amounts could not be estimated.",
-  "claimAll.preflight.confirmLabel":
-    "I understand this sends {count, plural, one {# separate transaction} other {# separate transactions}} and needs a wallet signature for each.",
-  "claimAll.preflight.confirmButton": "Start claiming",
-  "claimAll.progress.transactions":
-    "Transaction {confirmed} of {total} confirmed.",
-  "claimAll.progress.settled":
-    "{count, plural, one {# stream settled} other {# streams settled}}.",
-  "claimAll.progress.skipped":
-    "{count, plural, one {# stream skipped} other {# streams skipped}}.",
-  "claimAll.chunk.label": "Transaction {index} of {total}",
-  "claimAll.chunk.streams":
-    "{count, plural, one {# stream} other {# streams}}",
-  "claimAll.chunk.status":
-    "{status, select, pending {Pending} signing {Waiting for signature} submitted {Submitted} confirmed {Confirmed} failed {Failed} other {{status}}}",
-  "claimAll.chunk.outcome":
-    "{settled, plural, =0 {none settled} one {# settled} other {# settled}}, {skipped, plural, =0 {none skipped} one {# skipped} other {# skipped}}",
-  "claimAll.chunk.failure":
-    "{kind, select, signatureRejected {Signature was rejected in the wallet.} rpc {Network or RPC error.} walletChanged {Wallet account changed.} walletDisconnected {Wallet disconnected.} interrupted {Interrupted by page reload.} unknown {Transaction failed.} other {{kind}}}",
-  "claimAll.paused.heading": "Claim paused",
-  "claimAll.paused.body":
-    "{confirmed} of {total} transactions confirmed. Completed claims stay settled; resume from transaction {next}.",
-  "claimAll.paused.noProgress":
-    "No transactions were confirmed yet. Resume from transaction {next}.",
-  "claimAll.failures.heading": "Skipped streams",
-  "claimAll.failures.line": "Stream #{id}: {reason}",
-  "claimAll.failures.retryableTag": "Can retry later",
-  "claimAll.failures.nonRetryableTag": "Cannot retry",
-  "claimAll.failures.retryableSummary":
-    "{count, plural, one {# skipped stream can be retried later} other {# skipped streams can be retried later}}.",
-  "claimAll.reason.streamNotFound": "Stream was not found.",
-  "claimAll.reason.streamNotActive": "Stream is no longer active.",
-  "claimAll.reason.mathOverflow": "Stream balance overflowed.",
-  "claimAll.reason.notAuthorized":
-    "This wallet is not authorized for the stream.",
-  "claimAll.reason.nothingToWithdraw":
-    "Nothing was claimable on this stream.",
-  "claimAll.reason.unknown": "Contract error code {code}.",
-  "claimAll.completed.heading": "Claim complete",
-  "claimAll.completed.totals": "Claimed totals",
-  "claimAll.completed.summary":
-    "{settled, plural, one {# stream settled} other {# streams settled}} across {confirmed} of {total} transactions.",
-  "claimAll.toast.paused":
-    "Claim paused at transaction {next} of {total}. Completed transactions stay settled.",
-  "claimAll.toast.singleFailed": "Claim failed: {reason}",
-  "claimAll.walletMismatch":
-    "The connected wallet does not match the wallet that started this claim. Reconnect that wallet to resume.",
+  "home.claimAll": "⚡ Claim all",
+  "home.claimingAll": "Claiming all...",
+  "home.claimAllTitle": "Claim all accrued funds across all your streams in one transaction",
+  "home.connectingFeed": "Connecting stream feed…",
+  "home.reconnect": "Reconnect",
+  "home.lastLiveEvent": "Last live event: {time}",
+  "home.batchClaimSummary":
+    "Claimed {count, plural, one {# stream} other {# streams}} in one transaction, {total} units total{skipped, plural, =0 {} other {, # skipped}}.",
   "home.withdrew": "Withdrew {amount} from stream #{id}.",
   "home.claimed": "Claimed {amount} from stream #{id}.",
   "home.toppedUp": "Topped up stream #{id} by {amount}.",
@@ -430,6 +382,35 @@ export const en = {
   "timeline.previous": "Previous",
   "timeline.next": "Next",
   "timeline.kind": "{kind, select, created {Stream created} topped_up {Top-up} withdrawn {Withdrawal} paused {Paused} resumed {Resumed} rate_change_proposed {Rate change proposed} rate_change_accepted {Rate change accepted} transfer {Transfer} dispute {Dispute} cancelled {Stream cancelled} depleted {Stream depleted} swept {Stream swept} snapshot {Contract snapshot} other {Event}}",
+  "onboarding.title": "Recipient first-claim checklist",
+  "onboarding.subtitle": "Follow these steps from wallet setup to your first settled claim. You can dismiss this anytime.",
+  "onboarding.progress": "{done, number} of {total, number} required steps ready",
+  "onboarding.dismiss": "Dismiss checklist",
+  "onboarding.reopenTitle": "Recipient onboarding checklist",
+  "onboarding.reopenDescription": "Re-open the guided first-claim checklist on the dashboard for the connected wallet.",
+  "onboarding.reopenButton": "Show onboarding checklist",
+  "onboarding.reopenDone": "Checklist re-enabled on the dashboard.",
+  "onboarding.connectWallet": "Connect your Stellar wallet to begin.",
+  "onboarding.step.wallet_network.title": "Wallet connected on the right network",
+  "onboarding.step.wallet_network.remedy": "Switch your wallet extension to the active network shown in the header and reconnect.",
+  "onboarding.step.account_funded.title": "Account funded and activated",
+  "onboarding.step.account_funded.remedyTestnet": "Your Stellar account is not yet activated on Testnet. Fund it with the Stellar Testnet faucet, then refresh.",
+  "onboarding.step.account_funded.remedyPublic": "Your Stellar account needs at least 1 XLM base reserve to become active on Public Network.",
+  "onboarding.step.account_funded.faucetCta": "Open Testnet faucet",
+  "onboarding.step.account_funded.refreshCta": "Re-check account",
+  "onboarding.step.trustline_ready.title": "Stream asset trustline ready",
+  "onboarding.step.trustline_ready.remedy": "Ensure your wallet holds a trustline for any issued stream asset (native XLM requires no trustline).",
+  "onboarding.step.streams_discovered.title": "Incoming streams discovered",
+  "onboarding.step.streams_discovered.remedy": "Scan the contract for streams addressed to your connected account.",
+  "onboarding.step.streams_discovered.cta": "Discover streams",
+  "onboarding.step.claimable_explained.title": "Understand claimable vs total deposit",
+  "onboarding.step.claimable_explained.detail": "Streamed funds accrue every second from start to end. You can claim anytime — unclaimed funds keep accruing. If the sender pauses, accrual pauses while already-accrued funds remain claimable; if cancelled, you keep everything accrued up to cancellation.",
+  "onboarding.step.first_claim.title": "Execute your first claim",
+  "onboarding.step.first_claim.remedy": "Use Claim all to withdraw your accrued balance to your wallet.",
+  "onboarding.step.first_claim.cta": "Claim all",
+  "onboarding.step.scheduler_optional.title": "Optional: claim scheduler & notifications",
+  "onboarding.step.scheduler_optional.detail": "Configure automatic claim reminders or webhook notifications in Settings.",
+  "onboarding.step.scheduler_optional.cta": "Open notification settings",
 } as const;
 
 export type MessageKey = keyof typeof en;

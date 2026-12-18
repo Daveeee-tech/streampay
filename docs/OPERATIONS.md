@@ -501,3 +501,45 @@ This section details how every section of this handbook was verified against the
 ## 10. Changelog
 
 - **2026-10-15 (v1.0.0)**: Initial operations handbook compiled for second maintainers against commit `0846c879db1312d4a08bbf7099349822fc66ced4`. Integrated on-call ping tooling (`scripts/oncall/`, `.github/workflows/oncall-ping.yml`), Dependabot incident post-mortem, and bus-factor release checklists.
+
+---
+
+## 11. Off-Ramp Reconciliation & Audit Trail Operations
+
+StreamPay is **anchor-agnostic** and **non-custodial**: it never holds fiat, never collects or stores KYC/bank details, and never custodies user funds during off-ramp flows. Reconciliation (`reconciler/src/offramp/` and `indexer/src/offramp/`) joins four independent legs into one auditable record:
+1. **Stream claim** (`withdrawn` event from `indexer/src/store.ts`)
+2. **Off-ramp tracking record** (anchor domain + SEP transaction ID + expected amount + stated fee)
+3. **Stellar payment** (tx hash, memo, amount, asset)
+4. **Anchor status history & fiat settlement reference** (opaque non-PII `fiatSettlementRef`)
+
+### 11.1 Break Types & Triage Severity
+
+| Break Type | Default Severity (Rank) | Meaning & Action |
+|---|---|---|
+| `paid_but_anchor_unknown` | `critical` (1) | Stellar payment exists, but anchor has no matching transaction. Verify memo & anchor API status immediately. |
+| `duplicate_payment` | `critical` (1) | Multiple Stellar payments map to one anchor transaction. Links both payment tx hashes as evidence. |
+| `claimed_but_never_initiated` | `high` (2) | Stream claim occurred without a corresponding off-ramp initiation. |
+| `amount_mismatch` | `high` (2) | Paid vs. anchor `amountIn` differs beyond stated fee + tolerance. Links both payment and anchor evidence. |
+| `refunded_but_not_recorded` | `high` (2) | Anchor reported `refunded` (or refund payment observed) while tracking record lacks `refundedRecorded`. |
+| `stale_non_terminal` | `medium` (3) | Anchor transaction remained in a non-terminal state beyond threshold (default 24h). |
+
+### 11.2 Operator Endpoints & Filters
+
+All off-ramp routes are **fail-closed**: they require `INDEXER_OFFRAMP_API_KEY`
+(or `INDEXER_API_ADMIN_TOKEN`, or a scoped `operator:admin` API key when
+`INDEXER_API_KEYS_ENABLED=1`) as `Authorization: Bearer <key>` / `x-api-key`.
+With no key configured every route returns `503 offramp_not_configured`;
+a wrong key returns `401`. There is no unauthenticated mode.
+
+Data is **not auto-sourced from any anchor**: operators (or an anchor-status
+poller they run) push legs via `POST /api/offramp/ingest` with
+`{records, payments, anchorStatuses}` arrays. Until something is ingested,
+`POST /api/offramp/reconcile` and the audit export return
+`503 offramp_no_data` instead of a fake zero success; list responses carry
+an `ingestion` count block so empty state is explicit.
+
+- **Breaks list**: `GET /api/offramp/breaks?anchor=<domain>&asset=<code >&min_age_ms=<ms>&type=<type>&severity=<sev>`
+- **Reconciled records & leg-by-leg timeline**: `GET /api/offramp/records` and `GET /api/offramp/records/:id`
+- **Trigger reconciliation pass (idempotent)**: `POST /api/offramp/reconcile`
+- **Audit trail export**: `GET /api/offramp/audit/export?format=json|csv` (returns `X-StreamPay-Content-Hash` SHA-256 header; amounts rendered in both smallest-units and decimal; runtime schema assertion blocks any KYC/bank/PII fields).
+

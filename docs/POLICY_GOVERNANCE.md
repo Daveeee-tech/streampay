@@ -80,3 +80,13 @@ Stored in `StreamPolicy`:
 ### Governance Timelock Integration Hook
 `set_stream_policy` is governance-gated: it executes only as a timelocked governance proposal (`GovernanceAction::SetStreamPolicy`) on the admin contract, ensuring a community review period before parameter changes take effect.
 
+---
+
+## 4. Governance Console UX (`/governance`)
+
+The operator console under `frontend/app/governance/` (`GovernanceConsole.tsx` / `GovernancePanels.tsx`) surfaces the allowlist lifecycle without altering on-chain policy semantics:
+- **Impact Preview**: Queries `GET /api/policy/asset-impact` on the indexer for aggregate active stream counts per asset (no per-address lists) before delisting executes.
+- **Anti-Brick Notice**: Explicitly states in the UI that existing streams remain withdrawable and refundable even after an asset is delisted.
+- **Timelock Countdown & Permissionless Execution**: Displays the live countdown from on-chain `executable_after`; `Execute queued` is disabled until the timelock expires and enabled for any connected wallet afterward.
+- **Two-Step Handoff**: Displays current and pending policy admin state, gating `Accept handoff` to the nominee and `Cancel handoff` to the current admin.
+

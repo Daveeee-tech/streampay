@@ -1980,6 +1980,73 @@
     {
       "data": [
         {
+          "name": "deprecated_at",
+          "type": "u64"
+        },
+        {
+          "name": "reason_hash",
+          "type": "Option<BytesN<32>>"
+        }
+      ],
+      "name": "TemplateDeprecated",
+      "owner": "admin",
+      "topics": [
+        {
+          "name": "template_id",
+          "type": "u32"
+        },
+        {
+          "name": "version",
+          "type": "u32"
+        }
+      ]
+    },
+    {
+      "data": [],
+      "name": "TemplateRegistered",
+      "owner": "admin",
+      "topics": [
+        {
+          "name": "template_id",
+          "type": "u32"
+        },
+        {
+          "name": "version",
+          "type": "u32"
+        }
+      ]
+    },
+    {
+      "data": [
+        {
+          "name": "deprecated_at",
+          "type": "u64"
+        },
+        {
+          "name": "reason_hash",
+          "type": "Option<BytesN<32>>"
+        },
+        {
+          "name": "superseded_by",
+          "type": "u32"
+        }
+      ],
+      "name": "TemplateSuperseded",
+      "owner": "admin",
+      "topics": [
+        {
+          "name": "template_id",
+          "type": "u32"
+        },
+        {
+          "name": "version",
+          "type": "u32"
+        }
+      ]
+    },
+    {
+      "data": [
+        {
           "name": "amount",
           "type": "i128"
         },
@@ -2792,7 +2859,7 @@
       ]
     }
   ],
-  "fingerprint": "1cc06ed780fc953ed0c07ca85551e91d40559535b37de131bec505d4acb2a0cd",
+  "fingerprint": "3529ca6a5f81403435807269baf312d72ffaeff63fd609b1fccfc51a00cd689b",
   "storage_keys": [
     {
       "kind": "enum",
@@ -2969,6 +3036,32 @@
             "Address",
             "Address",
             "u64"
+          ]
+        }
+      ]
+    },
+    {
+      "kind": "enum",
+      "name": "TemplateRegistryKey",
+      "owner": "admin",
+      "variants": [
+        {
+          "index": 0,
+          "name": "Entry",
+          "payload": [
+            "u32",
+            "u32"
+          ]
+        },
+        {
+          "index": 1,
+          "name": "Count"
+        },
+        {
+          "index": 2,
+          "name": "At",
+          "payload": [
+            "u32"
           ]
         }
       ]
@@ -3197,6 +3290,14 @@
         {
           "index": 36,
           "name": "AtomicMintLock"
+        },
+        {
+          "index": 37,
+          "name": "TemplateDeprecated",
+          "payload": [
+            "u32",
+            "u32"
+          ]
         }
       ]
     },
@@ -3446,6 +3547,74 @@
       "kind": "struct",
       "name": "Proposal",
       "owner": "admin"
+    },
+    {
+      "fields": [
+        {
+          "name": "entries",
+          "type": "Vec<TemplateRegistryEntry>"
+        },
+        {
+          "name": "next_cursor",
+          "type": "Option<u32>"
+        }
+      ],
+      "kind": "struct",
+      "name": "TemplatePage",
+      "owner": "admin"
+    },
+    {
+      "fields": [
+        {
+          "name": "deprecated_at",
+          "type": "Option<u64>"
+        },
+        {
+          "name": "reason_hash",
+          "type": "Option<BytesN<32>>"
+        },
+        {
+          "name": "status",
+          "type": "TemplateStatus"
+        },
+        {
+          "name": "superseded_by",
+          "type": "Option<u32>"
+        },
+        {
+          "name": "template_id",
+          "type": "u32"
+        },
+        {
+          "name": "version",
+          "type": "u32"
+        }
+      ],
+      "kind": "struct",
+      "name": "TemplateRegistryEntry",
+      "owner": "admin"
+    },
+    {
+      "kind": "enum",
+      "name": "TemplateStatus",
+      "owner": "admin",
+      "variants": [
+        {
+          "discriminant": 0,
+          "index": 0,
+          "name": "Active"
+        },
+        {
+          "discriminant": 1,
+          "index": 1,
+          "name": "Deprecated"
+        },
+        {
+          "discriminant": 2,
+          "index": 2,
+          "name": "Superseded"
+        }
+      ]
     },
     {
       "fields": [

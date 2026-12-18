@@ -189,6 +189,21 @@ export function registerAnalyticsRoutes(app: express.Express, store: AnalyticsSt
   );
 
   app.get(
+    "/api/analytics/templates",
+    route(async (req, res) => {
+      const unavailable = disabled(res);
+      if (unavailable) return unavailable;
+      const templateId = queryInt(req.query["template_id"], "template_id");
+      const templateVersion = queryInt(req.query["template_version"], "template_version");
+      const token = queryText(req.query["token"], "token");
+      const gate = readGate(req);
+      return serveGated(res, store, api.metrics, "template_totals", gate, () =>
+        store.readTemplates({ templateId, templateVersion, token })
+      );
+    })
+  );
+
+  app.get(
     "/api/analytics/accrual",
     route(async (req, res) => {
       const unavailable = disabled(res);
@@ -204,6 +219,28 @@ export function registerAnalyticsRoutes(app: express.Express, store: AnalyticsSt
       const gate = readGate(req);
       return serveGated(res, store, api.metrics, "accrual_buckets", gate, () =>
         store.readBuckets({ token, fromMs, toMs, limit })
+      );
+    })
+  );
+
+  app.get(
+    "/api/analytics/payroll-report",
+    route(async (req, res) => {
+      const unavailable = disabled(res);
+      if (unavailable) return unavailable;
+      const token = queryText(req.query["token"], "token");
+      const fromMs = queryInt(req.query["from_ms"], "from_ms");
+      const toMs = queryInt(req.query["to_ms"], "to_ms");
+      if (fromMs !== undefined && toMs !== undefined && fromMs > toMs) {
+        throw new RouteError(400, "from_ms must not exceed to_ms");
+      }
+      const rawPeriod = queryText(req.query["period"], "period") ?? "month";
+      if (rawPeriod !== "day" && rawPeriod !== "week" && rawPeriod !== "month") {
+        throw new RouteError(400, "period must be one of: day, week, month");
+      }
+      const gate = readGate(req);
+      return serveGated(res, store, api.metrics, "accrual_buckets", gate, () =>
+        store.readPayrollReport({ token, fromMs, toMs, period: rawPeriod })
       );
     })
   );

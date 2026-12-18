@@ -107,6 +107,9 @@ mod reputation_test;
 mod storage_golden;
 mod stream;
 pub mod surface;
+pub mod swaps;
+#[cfg(test)]
+mod swaps_test;
 pub mod templates;
 #[cfg(test)]
 mod test;
@@ -1846,7 +1849,7 @@ impl StreamingPayments {
         }
         caller.require_auth();
 
-        let mut s = stream::get_stream(&env, stream_id)?;
+        let s = stream::get_stream(&env, stream_id)?;
         if s.status != StreamStatus::Active {
             return Err(surface::reject(Branch::StreamNotActive));
         }
@@ -1864,6 +1867,9 @@ impl StreamingPayments {
         }
 
         let resolved = oracle::resolve_stream_time(&env, stream_id, s.uses_oracle());
+        swaps::unwind_on_cancel(&env, stream_id, resolved.timestamp)?;
+        // Re-read stream in case swap settlement updated `withdrawn` on this leg.
+        let mut s = stream::get_stream(&env, stream_id)?;
         let (recipient_amount, sender_amount) =
             stream::cancel_amounts_with_plan(&env, &s, resolved.timestamp)?;
         // Resolved before the state write: the refund belongs to the claim that
@@ -3723,6 +3729,58 @@ impl StreamingPayments {
 
     #[cfg_attr(
         not(target_family = "wasm"),
+        doc = " Installs pre-validated rate segments on an active stream (used by stream-admin"
+    )]
+    #[cfg_attr(
+        not(target_family = "wasm"),
+        doc = " when instantiating vesting schedule templates). Only the wired admin contract may call it."
+    )]
+    pub fn admin_set_rate_segments(
+        env: Env,
+        admin: Address,
+        stream_id: u64,
+        segments: Vec<RateSegment>,
+    ) -> Result<(), StreamError> {
+        Self::require_not_frozen(&env)?;
+        let wired = stream::admin_contract(&env).ok_or(StreamError::NotAuthorized)?;
+        if admin != wired {
+            return Err(StreamError::NotAuthorized);
+        }
+        admin.require_auth();
+
+        let s = stream::get_stream(&env, stream_id)?;
+        if s.status != StreamStatus::Active || s.withdrawn != 0 {
+            return Err(StreamError::StreamNotActive);
+        }
+        if segments.is_empty() || segments.len() > streampay_types::MAX_RATE_SEGMENTS {
+            return Err(StreamError::TooManyRateSegments);
+        }
+        let mut total: i128 = 0;
+        let mut i: u32 = 0;
+        while i < segments.len() {
+            let seg = segments.get(i).ok_or(StreamError::MathOverflow)?;
+            if seg.allocation < 0
+                || seg.basis_seconds == 0
+                || seg.end_time <= seg.start_time
+                || seg.start_time < s.start_time
+                || seg.end_time > s.end_time
+            {
+                return Err(StreamError::TemplateValidationFailed);
+            }
+            total = total
+                .checked_add(seg.allocation)
+                .ok_or(StreamError::MathOverflow)?;
+            i += 1;
+        }
+        if total != s.deposit {
+            return Err(StreamError::TemplateValidationFailed);
+        }
+        stream::put_rate_segments(&env, stream_id, &segments);
+        Ok(())
+    }
+
+    #[cfg_attr(
+        not(target_family = "wasm"),
         doc = " Refunds `amount` of `token` from this contract's escrow to"
     )]
     #[cfg_attr(
@@ -4292,6 +4350,9 @@ impl StreamingPayments {
         Self::require_not_frozen(&env)?;
         let template = templates::get_template(&env, template_id, version)
             .ok_or_else(|| surface::reject(Branch::TemplateNotFound))?;
+        if templates::is_template_deprecated(&env, template_id, version) {
+            return Err(surface::reject(Branch::TemplateValidationFailed));
+        }
 
         if deposit < template.min_deposit || deposit > template.max_deposit {
             return Err(surface::reject(Branch::TemplateValidationFailed));
@@ -4338,6 +4399,102 @@ impl StreamingPayments {
 
     pub fn get_stream_lineage(env: Env, stream_id: u64) -> Option<TemplateLineage> {
         templates::get_stream_lineage(&env, stream_id)
+    }
+
+    // --------------------------------------------------------- stream rate swaps
+    #[cfg_attr(
+        not(target_family = "wasm"),
+        doc = " Proposes a two-party stream rate swap linking `leg_a_id` and `leg_b_id`."
+    )]
+    pub fn propose_swap(
+        env: Env,
+        caller: Address,
+        leg_a_id: u64,
+        leg_b_id: u64,
+    ) -> Result<u64, StreamError> {
+        Self::require_not_frozen(&env)?;
+        swaps::propose_swap(&env, &caller, leg_a_id, leg_b_id)
+    }
+
+    #[cfg_attr(
+        not(target_family = "wasm"),
+        doc = " Counterparty accepts and executes a proposed stream rate swap."
+    )]
+    pub fn accept_swap(env: Env, caller: Address, swap_id: u64) -> Result<(), StreamError> {
+        Self::require_not_frozen(&env)?;
+        swaps::accept_swap(&env, &caller, swap_id)
+    }
+
+    #[cfg_attr(
+        not(target_family = "wasm"),
+        doc = " Cancels a pending stream rate swap proposal."
+    )]
+    pub fn cancel_swap_proposal(
+        env: Env,
+        caller: Address,
+        swap_id: u64,
+    ) -> Result<(), StreamError> {
+        Self::require_not_frozen(&env)?;
+        swaps::cancel_swap_proposal(&env, &caller, swap_id)
+    }
+
+    #[cfg_attr(
+        not(target_family = "wasm"),
+        doc = " Net-settles the accrued difference between the two swap legs."
+    )]
+    pub fn settle_swap(
+        env: Env,
+        caller: Address,
+        swap_id: u64,
+    ) -> Result<(i128, i128), StreamError> {
+        Self::require_not_frozen(&env)?;
+        swaps::settle_swap(&env, &caller, swap_id)
+    }
+
+    #[cfg_attr(
+        not(target_family = "wasm"),
+        doc = " Unwinds a stream rate swap and restores original routing."
+    )]
+    pub fn unwind_swap(env: Env, caller: Address, swap_id: u64) -> Result<(), StreamError> {
+        Self::require_not_frozen(&env)?;
+        swaps::unwind_swap(&env, &caller, swap_id)
+    }
+
+    #[cfg_attr(
+        not(target_family = "wasm"),
+        doc = " Reads a stream rate swap record by id."
+    )]
+    pub fn get_swap(env: Env, swap_id: u64) -> Option<streampay_types::StreamSwap> {
+        swaps::get_swap(&env, swap_id)
+    }
+
+    #[cfg_attr(
+        not(target_family = "wasm"),
+        doc = " Returns the swap id linked to `stream_id`, if any."
+    )]
+    pub fn get_stream_swap_id(env: Env, stream_id: u64) -> Option<u64> {
+        swaps::get_stream_swap_id(&env, stream_id)
+    }
+
+    pub fn is_template_deprecated(env: Env, template_id: u32, version: u32) -> bool {
+        templates::is_template_deprecated(&env, template_id, version)
+    }
+
+    pub fn admin_set_template_deprecated(
+        env: Env,
+        admin: Address,
+        template_id: u32,
+        version: u32,
+        deprecated: bool,
+    ) -> Result<(), StreamError> {
+        let wired = stream::admin_contract(&env)
+            .ok_or_else(|| surface::reject(Branch::AdminApplyNotAdmin))?;
+        if admin != wired {
+            return Err(surface::reject(Branch::AdminApplyNotAdmin));
+        }
+        admin.require_auth();
+        templates::set_template_deprecated(&env, template_id, version, deprecated);
+        Ok(())
     }
 
     // ------------------------------------------------------ integrator hooks

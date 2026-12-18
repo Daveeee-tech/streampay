@@ -53,6 +53,9 @@ import { claimReadiness, MIN_CLAIM_AMOUNT, validateWithdrawal } from "@/lib/with
 import { formatAmount } from "@/lib/format";
 import DiscoveryConsentModal from "@/components/DiscoveryConsentModal";
 import PaymentShareActions from "@/components/PaymentShareActions";
+import FxSlippageGuardPanel from "@/components/FxSlippageGuardPanel";
+import OfframpRecoveryPanel from "@/components/OfframpRecoveryPanel";
+import TravelRulePanel from "@/components/TravelRulePanel";
 import { encodePaymentLinkRef } from "@/lib/payment-link";
 import { StreamDetailSkeleton } from "@/components/skeletons/StreamDetailSkeleton";
 
@@ -768,6 +771,36 @@ export default function StreamDetailClient() {
           <p className="muted">Generating payment link…</p>
         )}
       </section>
+
+      {/* Conversion / cash-out helpers wired to this stream's real data:
+          FX slippage guard (801), anchor off-ramp recovery (776), and the
+          off-chain travel-rule packet builder (805, disabled by default). */}
+      <FxSlippageGuardPanel
+        streamId={streamId}
+        sendAssetCode={assetMeta?.code}
+        sendAmount={
+          amount !== "" && /^\d+$/.test(amount) ? BigInt(amount) : available
+        }
+      />
+      <OfframpRecoveryPanel
+        streamId={streamId}
+        assetCode={assetMeta?.code}
+        amount={
+          available !== null && assetMeta
+            ? formatAmount(available, assetMeta.decimals)
+            : undefined
+        }
+        streamWithdrawn={withdrawn > 0n}
+      />
+      <TravelRulePanel
+        defaultStreamId={streamId}
+        defaultAssetCode={assetMeta?.code ?? ""}
+        defaultAmount={
+          available !== null && assetMeta
+            ? formatAmount(available, assetMeta.decimals)
+            : ""
+        }
+      />
 
       <p style={{ display: "flex", gap: "16px" }}>
         <Link href="/">← All streams</Link>

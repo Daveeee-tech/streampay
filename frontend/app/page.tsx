@@ -40,6 +40,7 @@ import { useLocale } from "@/lib/i18n/provider";
 import StreamForm from "@/components/StreamForm";
 import BatchStreamForm from "@/components/BatchStreamForm";
 import PayrollPlanningPanel from "@/components/PayrollPlanningPanel";
+import RecipientOnboardingChecklist from "@/components/RecipientOnboardingChecklist";
 import StreamList from "@/components/StreamList";
 import ClaimAllProgressPanel from "@/components/ClaimAllProgressPanel";
 import TaxLotExport from "@/components/TaxLotExport";
@@ -427,6 +428,14 @@ export default function Home() {
         {t("home.connectedLabel")} <code>{address}</code>
       </p>
 
+      <RecipientOnboardingChecklist
+        address={address}
+        streams={streams}
+        onDiscover={discover}
+        onClaimAll={handleClaimAll}
+        claimAllLoading={claimAllLoading}
+      />
+
       <TaxLotExport address={address} />
 
       <StreamForm
@@ -560,7 +569,7 @@ export default function Home() {
                     fontSize: "11px",
                   }}
                 >
-                  Reconnect
+                  {t("home.reconnect")}
                 </button>
               </span>
             )}
@@ -582,7 +591,7 @@ export default function Home() {
                     background: "var(--foreground-muted)",
                   }}
                 />
-                Connecting stream feed…
+                {t("home.connectingFeed")}
               </span>
             )}
           </div>
@@ -593,24 +602,20 @@ export default function Home() {
           </button>
           <button
             type="button"
-            onClick={() => void handleClaimAll()}
-            disabled={
-              claimPreparing ||
-              claimRun?.status === "running" ||
-              claimRun?.status === "ready"
-            }
-            title={t("claimAll.buttonTitle")}
+            onClick={handleClaimAll}
+            disabled={claimAllLoading}
+            title={t("home.claimAllTitle")}
             style={{
               background: "var(--accent-strong)",
               color: "var(--foreground-on-accent)",
               fontWeight: 600,
             }}
           >
-            {claimButtonLabel}
+            {claimAllLoading ? t("home.claimingAll") : t("home.claimAll")}
           </button>
           {lastEventAt && (
             <span className="muted" style={{ fontSize: "12px" }}>
-              Last live event: {lastEventAt.toLocaleTimeString()}
+              {t("home.lastLiveEvent", { time: lastEventAt.toLocaleTimeString() })}
             </span>
           )}
         </div>
@@ -677,8 +682,11 @@ export default function Home() {
                     const settled = receipt.rows.filter((row) => row.settled);
                     const skipped = receipt.rows.length - settled.length;
                     toast.success(
-                      `Claimed ${settled.length} stream(s) in one transaction, ` +
-                        `${receipt.total} units total${skipped ? `, ${skipped} skipped` : ""}.`
+                      t("home.batchClaimSummary", {
+                        count: settled.length,
+                        total: String(receipt.total),
+                        skipped,
+                      })
                     );
                     await Promise.all(
                       receipt.rows.map((row) => refresh(row.streamId))

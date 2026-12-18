@@ -65,6 +65,11 @@ export const de: Record<MessageKey, string> = {
   "telemetry.privacyTitle": "Filter und Grenzen",
   "telemetry.privacy": "Telemetrieattribute lassen Felder mit den Namen amount, balance, deposit oder withdrawn aus. Adressfelder werden auf ein 8-stelliges Präfix gekürzt; Webhook-URLs werden auf ihren Ursprung reduziert; bei E-Mail-Adressen bleibt nur die Domain sichtbar; Telegram-IDs zeigen nur die letzten vier Zeichen. Muster geheimer Schlüssel und Bearer-Tokens werden in Fehlermeldungen unkenntlich gemacht. Andere Diagnosenamen und Fehlerdetails können weiterhin enthalten sein. Gib dort keine vertraulichen Informationen ein.",
   "telemetry.storage": "Diese Auswahl wird in localStorage unter streampay:telemetryConsent gespeichert. Ohne gespeicherte Auswahl bleibt Telemetrie wie zuvor standardmäßig aktiviert.",
+  "telemetry.localDataTitle": "Offchain-Browserdaten & Aufbewahrung",
+  "telemetry.localDataDescription": "Löschen Sie im Browser zwischengespeicherte Stream-IDs. Offchain-Indexer-Telemetrie, Webhook-Logs und Export-Artefakte unterliegen ebenfalls den Aufbewahrungsfristen des Betreibers.",
+  "telemetry.clearCacheButton": "Lokalen Stream-Cache löschen",
+  "telemetry.clearCacheDone": "Lokaler Offchain-Stream-Cache gelöscht.",
+  "telemetry.onchainNotice": "Onchain-Daten im Stellar-Ledger, Contract-Events und aktive Streams sind unveränderlich und können nicht gelöscht werden.",
 
   "home.kicker": "SOROBAN · STELLAR",
   "home.title": "⚡ StreamPay",
@@ -99,67 +104,14 @@ export const de: Record<MessageKey, string> = {
     "{count, plural, one {# Stream wurde} other {# Streams wurden}} übersprungen oder war nicht abhebbar.",
   "home.claimAllMore":
     "Weitere Streams sind verfügbar (Fortsetzungsoffset {offset, number}). Wähle erneut „Alle abheben“, um die nächste Seite zu verarbeiten.",
-  "claimAll.button": "⚡ Alle abheben",
-  "claimAll.buttonTitle":
-    "Alle aufgelaufenen Mittel über deine Streams in Transaktionen mit bis zu 20 Streams abheben",
-  "claimAll.preparing": "Abhebung wird vorbereitet …",
-  "claimAll.buttonRunning": "Abheben {current}/{total} …",
-  "claimAll.buttonAwaitingConfirm": "Unten bestätigen",
-  "claimAll.resumeButton": "Abhebung fortsetzen",
-  "claimAll.cancel": "Abbrechen",
-  "claimAll.done": "Fertig",
-  "claimAll.title": "Fortschritt „Alle abheben“",
-  "claimAll.preflight.heading": "Vor dem Abheben",
-  "claimAll.preflight.summary":
-    "Diese Abhebung umfasst {streams, plural, one {# Stream} other {# Streams}} in {transactions, plural, one {# Transaktion} other {# Transaktionen}}. Jede Transaktion braucht eine eigene Wallet-Signatur.",
-  "claimAll.preflight.estimated": "Geschätzter abhebbarer Betrag",
-  "claimAll.preflight.noEstimate": "Abhebbare Beträge konnten nicht geschätzt werden.",
-  "claimAll.preflight.confirmLabel":
-    "Mir ist klar, dass {count, plural, one {# separate Transaktion} other {# separate Transaktionen}} gesendet werden und jede eine Wallet-Signatur braucht.",
-  "claimAll.preflight.confirmButton": "Abheben starten",
-  "claimAll.progress.transactions":
-    "Transaktion {confirmed} von {total} bestätigt.",
-  "claimAll.progress.settled":
-    "{count, plural, one {# Stream abgerechnet} other {# Streams abgerechnet}}.",
-  "claimAll.progress.skipped":
-    "{count, plural, one {# Stream übersprungen} other {# Streams übersprungen}}.",
-  "claimAll.chunk.label": "Transaktion {index} von {total}",
-  "claimAll.chunk.streams":
-    "{count, plural, one {# Stream in diesem Block} other {# Streams in diesem Block}}",
-  "claimAll.chunk.status":
-    "{status, select, pending {Ausstehend} signing {Wartet auf Signatur} submitted {Gesendet} confirmed {Bestätigt} failed {Fehlgeschlagen} other {{status}}}",
-  "claimAll.chunk.outcome":
-    "{settled, plural, =0 {keine abgerechnet} one {# abgerechnet} other {# abgerechnet}}, {skipped, plural, =0 {keine übersprungen} one {# übersprungen} other {# übersprungen}}",
-  "claimAll.chunk.failure":
-    "{kind, select, signatureRejected {Die Signatur wurde im Wallet abgelehnt.} rpc {Netzwerk- oder RPC-Fehler.} walletChanged {Das Wallet-Konto wurde gewechselt.} walletDisconnected {Das Wallet wurde getrennt.} interrupted {Durch Neuladen der Seite unterbrochen.} unknown {Transaktion fehlgeschlagen.} other {{kind}}}",
-  "claimAll.paused.heading": "Abhebung pausiert",
-  "claimAll.paused.body":
-    "{confirmed} von {total} Transaktionen bestätigt. Abgeschlossene Abhebungen bleiben abgerechnet; setze bei Transaktion {next} fort.",
-  "claimAll.paused.noProgress":
-    "Noch keine Transaktion bestätigt. Setze bei Transaktion {next} fort.",
-  "claimAll.failures.heading": "Übersprungene Streams",
-  "claimAll.failures.line": "{reason} (Stream #{id})",
-  "claimAll.failures.retryableTag": "Später wiederholbar",
-  "claimAll.failures.nonRetryableTag": "Nicht wiederholbar",
-  "claimAll.failures.retryableSummary":
-    "{count, plural, one {# übersprungener Stream kann später wiederholt werden} other {# übersprungene Streams können später wiederholt werden}}.",
-  "claimAll.reason.streamNotFound": "Stream wurde nicht gefunden.",
-  "claimAll.reason.streamNotActive": "Stream ist nicht mehr aktiv.",
-  "claimAll.reason.mathOverflow": "Der Stream-Saldo ist übergelaufen.",
-  "claimAll.reason.notAuthorized":
-    "Dieses Wallet ist für den Stream nicht berechtigt.",
-  "claimAll.reason.nothingToWithdraw":
-    "Für diesen Stream war nichts abhebbar.",
-  "claimAll.reason.unknown": "Vertragsfehlercode {code}.",
-  "claimAll.completed.heading": "Abhebung abgeschlossen",
-  "claimAll.completed.totals": "Abgehobene Summen",
-  "claimAll.completed.summary":
-    "{settled, plural, one {# Stream abgerechnet} other {# Streams abgerechnet}} in {confirmed} von {total} Transaktionen.",
-  "claimAll.toast.paused":
-    "Abhebung bei Transaktion {next} von {total} pausiert. Abgeschlossene Transaktionen bleiben abgerechnet.",
-  "claimAll.toast.singleFailed": "Abhebung fehlgeschlagen: {reason}",
-  "claimAll.walletMismatch":
-    "Das verbundene Wallet passt nicht zu dem Wallet, das diese Abhebung gestartet hat. Verbinde dieses Wallet erneut, um fortzusetzen.",
+  "home.claimAll": "⚡ Alle beanspruchen",
+  "home.claimingAll": "Alle werden beansprucht…",
+  "home.claimAllTitle": "Alle aufgelaufenen Beträge aus deinen Streams in einer Transaktion beanspruchen",
+  "home.connectingFeed": "Stream-Feed wird verbunden…",
+  "home.reconnect": "Erneut verbinden",
+  "home.lastLiveEvent": "Letztes Live-Ereignis: {time}",
+  "home.batchClaimSummary":
+    "{count, plural, one {# Stream} other {# Streams}} in einer Transaktion beansprucht, insgesamt {total} Einheiten{skipped, plural, =0 {} other {, # übersprungen}}.",
   "home.withdrew": "{amount} aus Stream #{id} abgehoben.",
   "home.claimed": "{amount} aus Stream #{id} beansprucht.",
   "home.toppedUp": "Stream #{id} um {amount} aufgestockt.",
@@ -424,4 +376,33 @@ export const de: Record<MessageKey, string> = {
   "timeline.previous": "Zurück",
   "timeline.next": "Weiter",
   "timeline.kind": "{kind, select, created {Stream erstellt} topped_up {Aufstockung} withdrawn {Abhebung} paused {Pausiert} resumed {Fortgesetzt} rate_change_proposed {Ratenänderung vorgeschlagen} rate_change_accepted {Ratenänderung angenommen} transfer {Übertragung} dispute {Streitfall} cancelled {Stream abgebrochen} depleted {Stream erschöpft} swept {Stream bereinigt} snapshot {Contract-Momentaufnahme} other {Ereignis}}",
+  "onboarding.title": "Empfänger-Checkliste für die erste Abhebung",
+  "onboarding.subtitle": "Von der Wallet-Einrichtung bis zur ersten ausgezahlten Abhebung. Jederzeit ausblendbar.",
+  "onboarding.progress": "{done, number} von {total, number} erforderlichen Schritten bereit",
+  "onboarding.dismiss": "Checkliste ausblenden",
+  "onboarding.reopenTitle": "Empfänger-Onboarding-Checkliste",
+  "onboarding.reopenDescription": "Checkliste für die erste Abhebung auf dem Dashboard für das verbundene Wallet erneut anzeigen.",
+  "onboarding.reopenButton": "Onboarding-Checkliste anzeigen",
+  "onboarding.reopenDone": "Checkliste wieder auf dem Dashboard aktiviert.",
+  "onboarding.connectWallet": "Verbinden Sie Ihr Stellar-Wallet, um zu beginnen.",
+  "onboarding.step.wallet_network.title": "Wallet im richtigen Netzwerk verbunden",
+  "onboarding.step.wallet_network.remedy": "Wechseln Sie in Ihrer Wallet-Erweiterung auf das oben angezeigte Netzwerk und verbinden Sie sich erneut.",
+  "onboarding.step.account_funded.title": "Konto gedeckt und aktiviert",
+  "onboarding.step.account_funded.remedyTestnet": "Ihr Stellar-Konto ist im Testnet noch nicht aktiviert. Laden Sie es über den Testnet-Faucet auf und prüfen Sie erneut.",
+  "onboarding.step.account_funded.remedyPublic": "Ihr Stellar-Konto benötigt mindestens 1 XLM Basisreserve im Public Network.",
+  "onboarding.step.account_funded.faucetCta": "Testnet-Faucet öffnen",
+  "onboarding.step.account_funded.refreshCta": "Konto erneut prüfen",
+  "onboarding.step.trustline_ready.title": "Trustline für Stream-Asset bereit",
+  "onboarding.step.trustline_ready.remedy": "Stellen Sie sicher, dass Ihr Wallet eine Trustline für ausgegebene Stream-Assets besitzt (natives XLM benötigt keine Trustline).",
+  "onboarding.step.streams_discovered.title": "Eingehende Streams gefunden",
+  "onboarding.step.streams_discovered.remedy": "Suchen Sie im Contract nach Streams, die an Ihr verbundenes Konto gerichtet sind.",
+  "onboarding.step.streams_discovered.cta": "Streams suchen",
+  "onboarding.step.claimable_explained.title": "Beanspruchbarer Betrag vs. Gesamteinzahlung",
+  "onboarding.step.claimable_explained.detail": "Guthaben läuft sekundengenau von Start bis Ende auf. Sie können jederzeit beanspruchen — nicht abgeholte Beträge laufen weiter auf. Bei Pause stoppt der Zuwachs, bereits Aufgelaufenes bleibt abrufbar; bei Abbruch behalten Sie alles bis dahin Aufgelaufene.",
+  "onboarding.step.first_claim.title": "Erste Abhebung ausführen",
+  "onboarding.step.first_claim.remedy": "Nutzen Sie „Alle beanspruchen“, um Ihr aufgelaufenes Guthaben abzurufen.",
+  "onboarding.step.first_claim.cta": "Alle beanspruchen",
+  "onboarding.step.scheduler_optional.title": "Optional: Abhebungs-Planer & Benachrichtigungen",
+  "onboarding.step.scheduler_optional.detail": "Richten Sie automatische Erinnerungen oder Webhook-Benachrichtigungen in den Einstellungen ein.",
+  "onboarding.step.scheduler_optional.cta": "Benachrichtigungseinstellungen öffnen",
 };

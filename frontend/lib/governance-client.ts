@@ -252,3 +252,30 @@ export function validateGovernanceAddress(address: string, label = "address"): v
 export function actionForPolicy(token: string | null, policy: StreamPolicy): GovernanceAction {
   return { variant: "SetStreamPolicy", payload: [token, policy] };
 }
+
+/**
+ * Fetches aggregate active stream counts per asset from the indexer for
+ * allowlist delisting impact preview (#800). Returns `{}` if unavailable.
+ */
+export async function readAssetImpactPreview(): Promise<Record<string, number>> {
+  const baseUrl = (process.env.NEXT_PUBLIC_INDEXER_URL || "http://localhost:8787").replace(/\/$/, "");
+  try {
+    const response = await fetch(`${baseUrl}/api/policy/asset-impact`, {
+      cache: "no-store",
+      signal: AbortSignal.timeout(3_000),
+    });
+    if (!response.ok) return {};
+    const body = (await response.json()) as {
+      assets?: Array<{ token?: string; activeStreams?: number }>;
+    };
+    const out: Record<string, number> = {};
+    for (const row of body.assets ?? []) {
+      if (typeof row.token === "string" && typeof row.activeStreams === "number") {
+        out[row.token] = row.activeStreams;
+      }
+    }
+    return out;
+  } catch {
+    return {};
+  }
+}

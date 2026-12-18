@@ -224,6 +224,8 @@ pub enum Branch {
     StreamNotFound,
     WithdrawManyNotStreamRecipient,
     WithdrawMaxNothingToWithdraw,
+    // ---------------------------------------- template registry (#788)
+    TemplateRegistryInvalid,
 }
 
 impl Branch {
@@ -363,6 +365,7 @@ impl Branch {
             Branch::StreamNotFound => StreamError::StreamNotFound,
             Branch::WithdrawManyNotStreamRecipient => StreamError::NotAuthorized,
             Branch::WithdrawMaxNothingToWithdraw => StreamError::NothingToWithdraw,
+            Branch::TemplateRegistryInvalid => StreamError::TemplateValidationFailed,
         }
     }
 }
@@ -378,7 +381,7 @@ pub enum Reachability {
 
 impl Branch {
     /// Every branch in the admin registry, in declaration order.
-    pub const ALL: [Branch; 119] = [
+    pub const ALL: [Branch; 120] = [
         Branch::GovernanceNotInitialized,
         Branch::GovernanceAlreadyInitialized,
         Branch::NotGovernanceSigner,
@@ -498,6 +501,7 @@ impl Branch {
         Branch::StreamNotFound,
         Branch::WithdrawManyNotStreamRecipient,
         Branch::WithdrawMaxNothingToWithdraw,
+        Branch::TemplateRegistryInvalid,
     ];
 
     /// The admin entrypoints that can return this branch's error.
@@ -739,6 +743,11 @@ impl Branch {
             Branch::WithdrawManyTooLarge => &["withdraw_many"],
             Branch::WithdrawManyDuplicateIds => &["withdraw_many"],
             Branch::WithdrawManyTotalOverflow => &["withdraw_many"],
+            Branch::TemplateRegistryInvalid => &[
+                "register_template",
+                "deprecate_template",
+                "supersede_template",
+            ],
         }
     }
 
@@ -1005,6 +1014,9 @@ impl Branch {
             },
             Branch::WithdrawManyTotalOverflow => {
                 "summing the batch's per-stream payouts into the summary total would overflow"
+            }
+            Branch::TemplateRegistryInvalid => {
+                "template registry state transition or version reference is invalid"
             }
             // ----------------------------------------------------------- receivables,
         }

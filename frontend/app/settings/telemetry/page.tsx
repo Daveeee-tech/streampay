@@ -1,10 +1,11 @@
 "use client";
 
-import { useSyncExternalStore } from "react";
+import { useState, useSyncExternalStore } from "react";
 import Link from "next/link";
 import SettingsNav from "@/components/SettingsNav";
 import { useT } from "@/lib/i18n/provider";
 import {
+  clearLocalStreamCache,
   loadTelemetryConsent,
   saveTelemetryConsent,
   subscribeTelemetryConsent,
@@ -12,6 +13,7 @@ import {
 
 export default function TelemetrySettingsPage() {
   const t = useT();
+  const [cacheCleared, setCacheCleared] = useState(false);
   const enabled = useSyncExternalStore(
     subscribeTelemetryConsent,
     loadTelemetryConsent,
@@ -20,6 +22,11 @@ export default function TelemetrySettingsPage() {
 
   function updateConsent(nextEnabled: boolean) {
     saveTelemetryConsent(nextEnabled);
+  }
+
+  function handleClearCache() {
+    clearLocalStreamCache();
+    setCacheCleared(true);
   }
 
   return (
@@ -68,6 +75,26 @@ export default function TelemetrySettingsPage() {
         <p className="muted">{t("telemetry.privacy")}</p>
         <p className="muted" style={{ marginBottom: 0 }}>
           {t("telemetry.storage")}
+        </p>
+      </section>
+
+      <section className="card" aria-labelledby="local-data-title" style={{ marginTop: 20 }}>
+        <h2 id="local-data-title" style={{ marginTop: 0 }}>
+          {t("telemetry.localDataTitle")}
+        </h2>
+        <p className="muted">{t("telemetry.localDataDescription")}</p>
+        <div style={{ display: "flex", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
+          <button type="button" className="btn-secondary" onClick={handleClearCache}>
+            {t("telemetry.clearCacheButton")}
+          </button>
+          {cacheCleared && (
+            <span className="muted" role="status">
+              {t("telemetry.clearCacheDone")}
+            </span>
+          )}
+        </div>
+        <p className="muted" style={{ marginBottom: 0, marginTop: 12, fontSize: 13 }}>
+          {t("telemetry.onchainNotice")}
         </p>
       </section>
     </main>

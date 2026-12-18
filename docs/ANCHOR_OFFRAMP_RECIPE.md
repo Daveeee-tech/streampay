@@ -220,3 +220,30 @@ node scripts/anchor_offramp_demo.js
    - Trustline bootstrap missing (`op_no_trust`)
    - HTTP 429 rate limit backoff and retry handling
    - Geo-fencing & KYC refusal failure scenarios
+
+---
+
+## 7. Runbook: Failure Taxonomy, Recovery States & Operator Guidance (#776)
+
+StreamPay is **anchor-agnostic** by design: there is no named anchor partner, no availability commitment, and no anchor-specific code path outside a generic SEP-1/10/24/38 client (`frontend/lib/offramp.ts`). StreamPay never holds fiat, never collects or stores KYC/bank details, and never custodies funds in this flow.
+
+### Failure Class Reference
+
+| Failure Class | Where the Money Is | Retryable? | Operator / User Guidance |
+|---|---|---|---|
+| `hosted_flow_expired` | `in_stream` or `in_wallet` | Yes | Hosted KYC/bank session timed out before on-chain payment. Start a fresh SEP-24 session when ready. |
+| `kyc_rejected` | `in_stream` or `in_wallet` | No (same anchor) | Anchor declined verification/jurisdiction. StreamPay cannot override anchor compliance; use another anchor or on-chain transfer. |
+| `payment_sent_anchor_error` | `with_anchor` | **Do NOT re-pay** | Stellar payment was delivered to anchor, but fiat payout errored. Save off-ramp ID + Stellar tx hash; await anchor refund or contact anchor support. |
+| `refunded` | `refunded` (in wallet) | Yes | Anchor returned funds on-chain (`refunds.payments`). `OfframpSessionManager.reconcileRefunds` deduplicates by `txHash` so repeated polls cannot double-credit. |
+| `amount_asset_mismatch_refund` | `refunded` (in wallet) | Yes | Sent amount or asset did not match SEP-24 quote; anchor refunded on-chain. Confirm wallet balance and initiate a fresh quote. |
+| `anchor_downtime` | `with_anchor` if paid, else `in_stream`/`in_wallet` | Yes (status poll only if paid) | Anchor returned 429/5xx, timed out, or returned malformed JSON. Use the same `idempotencyKey` (`OfframpSessionManager`) so retries cannot double-pay. |
+
+### What StreamPay Cannot Do
+
+- **Cannot force anchor or fiat outcomes:** StreamPay cannot compel an anchor to approve KYC, accelerate ACH/SEPA/Wire clearing, or override bank rejections.
+- **Cannot reverse settled Stellar payments:** Once tokens leave the recipient's Stellar wallet to the anchor's custody address, only the anchor can execute the fiat payout or issue an on-chain refund.
+- **Hardened Mock Anchor Test Double:** [`scripts/lib/mock_anchor.mjs`](../scripts/lib/mock_anchor.mjs) provides deterministic, scriptable scenarios (`happy_path`, `rate_limit_429`, `expiry`, `kyc_rejected`, `error_after_payment`, `refund`, `amount_asset_mismatch`, `malformed_response`, `slow_response`, `downtime_503`) for automated testing without live anchor dependencies.
+
+### UI Wiring
+
+`frontend/components/OfframpRecoveryPanel.tsx` is mounted on the stream detail page (`/stream/[id]`) with the real stream id, asset code, available amount, and withdrawn state. It registers the session in `OfframpSessionManager` (idempotent per stream + anchor transaction), records the Stellar payment submission once so retries cannot double-pay, reconciles refunds with tx-hash deduplication, and renders `classifyOfframpFailure` recovery states. There is no live anchor connection yet: SEP-24 status, error codes, and refund details are entered by the user from their own anchor session, and the panel says so.

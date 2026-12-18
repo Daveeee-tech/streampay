@@ -20,7 +20,7 @@
     "testdata": "node dist/tools/publish-testdata.js",
     "dev": "node --import=tsx src/index.ts",
     "pretest": "npm run build",
-    "test": "node --test tests/*.test.js dist/audit/*.test.js dist/engine/*.test.js dist/index.test.js",
+    "test": "node --test tests/*.test.js dist/audit/*.test.js dist/engine/*.test.js dist/offramp/*.test.js dist/index.test.js",
     "test:fixtures": "node --test tests/threeway.test.js tests/heal.test.js",
     "soak": "npm run build && node dist/tools/soak.js"
   },

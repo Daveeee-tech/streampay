@@ -833,3 +833,35 @@ pub struct BatchWithdrawSummary {
     )]
     pub skipped: u32,
 }
+
+#[contractevent]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct TemplateRegistered {
+    #[topic]
+    pub template_id: u32,
+    #[topic]
+    pub version: u32,
+}
+
+#[contractevent]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct TemplateDeprecated {
+    #[topic]
+    pub template_id: u32,
+    #[topic]
+    pub version: u32,
+    pub deprecated_at: u64,
+    pub reason_hash: Option<soroban_sdk::BytesN<32>>,
+}
+
+#[contractevent]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct TemplateSuperseded {
+    #[topic]
+    pub template_id: u32,
+    #[topic]
+    pub version: u32,
+    pub superseded_by: u32,
+    pub deprecated_at: u64,
+    pub reason_hash: Option<soroban_sdk::BytesN<32>>,
+}

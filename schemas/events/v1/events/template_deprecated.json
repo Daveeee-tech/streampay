@@ -1,0 +1,66 @@
+{
+  "$defs": {},
+  "$id": "https://streampay.dev/schemas/events/v1/events/template_deprecated.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "",
+  "properties": {
+    "deprecated_at": {
+      "minimum": 0,
+      "type": "integer",
+      "x-soroban-type": "u64"
+    },
+    "reason_hash": {
+      "anyOf": [
+        {
+          "contentEncoding": "base64",
+          "description": "32-byte hash, base64-encoded on the registry surface.",
+          "type": "string",
+          "x-soroban-type": "BytesN<32>"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "x-soroban-type": "Option<BytesN<32>>"
+    }
+  },
+  "required": [
+    "deprecated_at",
+    "reason_hash"
+  ],
+  "title": "TemplateDeprecated",
+  "type": "object",
+  "x-streampay": {
+    "event_key": "template_deprecated",
+    "fingerprint": "sha256:edf92e95779e6e3d6c4e39a7ac58dd1bc754ccba77aeefaaddeeff4131f4b0b6",
+    "registry_version": 1,
+    "topicSchema": {
+      "items": [
+        {
+          "maximum": 4294967295,
+          "minimum": 0,
+          "type": "integer",
+          "x-soroban-type": "u32"
+        },
+        {
+          "maximum": 4294967295,
+          "minimum": 0,
+          "type": "integer",
+          "x-soroban-type": "u32"
+        }
+      ],
+      "type": "array"
+    },
+    "topics": [
+      {
+        "name": "template_id",
+        "type": "u32"
+      },
+      {
+        "name": "version",
+        "type": "u32"
+      }
+    ]
+  }
+}

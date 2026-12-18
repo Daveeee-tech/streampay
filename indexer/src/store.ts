@@ -12,6 +12,7 @@ import { WasmPluginRegistry } from "./wasm/registry.js";
 import { AnomalyStore } from "./anomaly/store.js";
 import { AnalyticsStore, type AnalyticsOptions } from "./analytics/store.js";
 import { ApiKeyStore } from "./apikeys/store.js";
+import { RetentionManager, type RetentionConfig } from "./retention.js";
 import { globalIndexerTracer, traceCorrelationRegistry } from "./telemetry.js";
 
 export interface IngestSummary {
@@ -34,6 +35,8 @@ export interface StreamStoreOptions {
   webhookCipher?: SecretCipher | null;
   /** Materialized analytics tuning; the views exist either way. */
   analytics?: AnalyticsOptions;
+  /** Offchain data retention windows per data class (#807). */
+  retention?: Partial<RetentionConfig>;
 }
 
 export class StreamStore extends EventEmitter {
@@ -46,6 +49,8 @@ export class StreamStore extends EventEmitter {
   readonly analytics: AnalyticsStore;
   /** Scoped API keys, usage metering and audit log (issue #811). */
   readonly apiKeys: ApiKeyStore;
+  /** Offchain data retention, redaction, and erasure manager (#807). */
+  readonly retention: RetentionManager;
 
   constructor(path: string, options: StreamStoreOptions = {}) {
     super();
@@ -99,6 +104,7 @@ export class StreamStore extends EventEmitter {
     this.anomaly = new AnomalyStore(this.db);
     this.analytics = new AnalyticsStore(this.db, this.outbox, options.analytics ?? {});
     this.apiKeys = new ApiKeyStore(this.db);
+    this.retention = new RetentionManager(this.db, options.retention ?? {});
     this.allowNullStreamId();
   }
 

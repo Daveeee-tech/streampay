@@ -7,6 +7,7 @@ import type {
   SubscriptionConfig,
   StreamEventType,
   NotificationDigestOption,
+  QuietHoursConfig,
 } from "./types";
 
 export interface CreateSubscriptionInput {
@@ -15,15 +16,45 @@ export interface CreateSubscriptionInput {
   config: SubscriptionConfig;
   eventTypes: StreamEventType[];
   digest?: NotificationDigestOption;
+  destinationVerified?: boolean;
+  quietHours?: QuietHoursConfig;
+}
+
+export function getDestinationKey(
+  channel: NotificationChannelType,
+  config: SubscriptionConfig
+): string | null {
+  switch (channel) {
+    case "sms":
+      return config.sms?.phoneNumber ? `sms:${config.sms.phoneNumber.trim()}` : null;
+    case "web_push":
+      return config.web_push?.endpoint ? `web_push:${config.web_push.endpoint.trim()}` : null;
+    case "email":
+      return config.email?.email ? `email:${config.email.email.trim().toLowerCase()}` : null;
+    case "telegram":
+      return config.telegram?.chatId ? `telegram:${config.telegram.chatId.trim()}` : null;
+    case "webhook":
+      return config.webhook?.url ? `webhook:${config.webhook.url.trim()}` : null;
+  }
 }
 
 export class SubscriptionStore {
   private subscriptions = new Map<string, Subscription>();
+  private disabledDestinations = new Map<string, string>();
+  private deliveredIdempotencyKeys = new Set<string>();
+  private digestQueue = new Map<string, StreamEvent[]>();
 
   /**
    * Adds a new verified subscription for a Stellar address.
    */
   async addSubscription(input: CreateSubscriptionInput): Promise<Subscription> {
+    const destKey = getDestinationKey(input.channel, input.config);
+    if (destKey && this.disabledDestinations.has(destKey)) {
+      throw new Error(
+        `Destination is permanently unsubscribed (${this.disabledDestinations.get(destKey)}).`
+      );
+    }
+
     const id = `sub_${randomBytes(12).toString("hex")}`;
     const now = Math.floor(Date.now() / 1000);
 
@@ -36,6 +67,10 @@ export class SubscriptionStore {
       digest: input.digest ?? "instant",
       status: "active",
       verifiedAt: now,
+      destinationVerified:
+        input.destinationVerified ??
+        (input.channel !== "sms" && input.channel !== "web_push"),
+      quietHours: input.quietHours,
       consecutiveFailures: 0,
       createdAt: now,
       updatedAt: now,
@@ -140,10 +175,127 @@ export class SubscriptionStore {
   }
 
   /**
+   * Permanently disables a destination (e.g. SMS STOP or Web Push 410 Gone)
+   * across replays and future re-subscriptions.
+   */
+  async permanentlyDisableDestination(
+    subscriptionId: string,
+    reason: string
+  ): Promise<void> {
+    const sub = this.subscriptions.get(subscriptionId);
+    if (!sub) return;
+    const now = Math.floor(Date.now() / 1000);
+    sub.status = "unsubscribed";
+    sub.unsubscribedAt = now;
+    sub.unsubscribeReason = reason;
+    sub.bounceReason = reason;
+    sub.updatedAt = now;
+
+    const destKey = getDestinationKey(sub.channel, sub.config);
+    if (destKey) {
+      this.disabledDestinations.set(destKey, reason);
+    }
+    this.digestQueue.delete(subscriptionId);
+  }
+
+  async unsubscribeByDestination(
+    channel: NotificationChannelType,
+    destination: string,
+    reason = "User requested STOP/unsubscribe",
+    ownerAddress?: string
+  ): Promise<number> {
+    const normalized =
+      channel === "email" ? destination.trim().toLowerCase() : destination.trim();
+    const destKey = `${channel}:${normalized}`;
+    let count = 0;
+    const now = Math.floor(Date.now() / 1000);
+    for (const sub of this.subscriptions.values()) {
+      // When an owner is given (authenticated API path), only that owner's
+      // subscriptions are touched; a bare destination can no longer
+      // unsubscribe other people's subscriptions.
+      if (ownerAddress !== undefined && sub.address !== ownerAddress) continue;
+      if (getDestinationKey(sub.channel, sub.config) === destKey) {
+        sub.status = "unsubscribed";
+        sub.unsubscribedAt = now;
+        sub.unsubscribeReason = reason;
+        sub.updatedAt = now;
+        this.digestQueue.delete(sub.id);
+        count++;
+      }
+    }
+    // Permanently disable the destination only when it actually belonged
+    // to a subscription we unsubscribed (or on the unscoped carrier-STOP
+    // path), so an authenticated caller cannot block a stranger's number.
+    if (ownerAddress === undefined || count > 0) {
+      this.disabledDestinations.set(destKey, reason);
+    }
+    return count;
+  }
+
+  isDestinationDisabled(
+    channel: NotificationChannelType,
+    config: SubscriptionConfig
+  ): boolean {
+    const destKey = getDestinationKey(channel, config);
+    return destKey ? this.disabledDestinations.has(destKey) : false;
+  }
+
+  hasDeliveredIdempotencyKey(idempotencyKey: string): boolean {
+    return this.deliveredIdempotencyKeys.has(idempotencyKey);
+  }
+
+  markIdempotencyKeyDelivered(idempotencyKey: string): void {
+    this.deliveredIdempotencyKeys.add(idempotencyKey);
+  }
+
+  enqueueDigestItem(subscriptionId: string, event: StreamEvent): void {
+    const queue = this.digestQueue.get(subscriptionId) ?? [];
+    if (!queue.some((e) => e.id === event.id)) {
+      queue.push(event);
+      this.digestQueue.set(subscriptionId, queue);
+    }
+  }
+
+  getDigestQueue(subscriptionId: string): StreamEvent[] {
+    return [...(this.digestQueue.get(subscriptionId) ?? [])];
+  }
+
+  drainDigestQueue(subscriptionId: string): StreamEvent[] {
+    const items = this.digestQueue.get(subscriptionId) ?? [];
+    this.digestQueue.delete(subscriptionId);
+    return items;
+  }
+
+  async updatePreferences(
+    id: string,
+    address: string,
+    prefs: {
+      eventTypes?: StreamEventType[];
+      digest?: NotificationDigestOption;
+      quietHours?: QuietHoursConfig;
+      destinationVerified?: boolean;
+    }
+  ): Promise<Subscription | null> {
+    const sub = this.subscriptions.get(id);
+    if (!sub || sub.address !== address) return null;
+    if (prefs.eventTypes) sub.eventTypes = prefs.eventTypes;
+    if (prefs.digest) sub.digest = prefs.digest;
+    if (prefs.quietHours !== undefined) sub.quietHours = prefs.quietHours;
+    if (prefs.destinationVerified !== undefined) {
+      sub.destinationVerified = prefs.destinationVerified;
+    }
+    sub.updatedAt = Math.floor(Date.now() / 1000);
+    return { ...sub };
+  }
+
+  /**
    * Resets all subscriptions in memory (primarily for unit/integration tests).
    */
   clear(): void {
     this.subscriptions.clear();
+    this.disabledDestinations.clear();
+    this.deliveredIdempotencyKeys.clear();
+    this.digestQueue.clear();
   }
 }
 

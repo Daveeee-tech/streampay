@@ -73,7 +73,10 @@ Every event the contract emits, with its on-chain topic layout and decoded data 
 | `stream_topped_up` | `StreamToppedUp` | `stream_id: u64` | `sender: Address`, `amount: i128`, `new_deposit: i128` | `sha256:84629390198…` |
 | `streams_created` | `StreamsCreated` | `sender: Address` | `stream_ids: Vec<u64>` | `sha256:affd0ccd120…` |
 | `template_approved` | `TemplateApproved` | `template_id: u32` | `version: u32`, `token: Address`, `duration: u64` | `sha256:2556ce26fef…` |
+| `template_deprecated` | `TemplateDeprecated` | `template_id: u32`, `version: u32` | `deprecated_at: u64`, `reason_hash: Option<BytesN<32>>` | `sha256:edf92e95779…` |
 | `template_instantiated` | `TemplateInstantiated` | `template_id: u32` | `version: u32`, `stream_id: u64`, `sender: Address`, `recipient: Address`, `deposit: i128` | `sha256:63f92af80b8…` |
+| `template_registered` | `TemplateRegistered` | `template_id: u32`, `version: u32` | — | `sha256:c73f079bd62…` |
+| `template_superseded` | `TemplateSuperseded` | `template_id: u32`, `version: u32` | `superseded_by: u32`, `deprecated_at: u64`, `reason_hash: Option<BytesN<32>>` | `sha256:eba81deab75…` |
 | `upgrade_cancelled` | `UpgradeCancelled` | `new_wasm_hash: BytesN<32>` | `cancelled_by: Address` | `sha256:f37b6e8e716…` |
 | `upgrade_proposed` | `UpgradeProposed` | `new_wasm_hash: BytesN<32>` | `unlock_time: u64`, `proposer: Address` | `sha256:ab70c35bf98…` |
 | `withdrawn` | `Withdrawn` | `stream_id: u64` | `recipient: Address`, `amount: i128`, `withdrawn_total: i128` | `sha256:f236ec39ef8…` |

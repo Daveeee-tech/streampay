@@ -639,6 +639,29 @@ pub enum DataKey {
         doc = " external mint call, cleared after it; blocks reentrant atomic creation."
     )]
     AtomicMintLock,
+    #[cfg_attr(
+        not(target_family = "wasm"),
+        doc = " Next stream rate swap id to hand out; ids start at 1."
+    )]
+    NextSwapId,
+    #[cfg_attr(
+        not(target_family = "wasm"),
+        doc = " Stream rate swap record by swap id (persistent storage)."
+    )]
+    Swap(u64),
+    #[cfg_attr(
+        not(target_family = "wasm"),
+        doc = " Reverse index from stream id to active/proposed swap id (persistent storage)."
+    )]
+    StreamSwap(u64),
+    // Issue #788: appended at the end on purpose — inserting a variant
+    // mid-enum would renumber every later discriminant and corrupt the
+    // storage keys of already-deployed state.
+    #[cfg_attr(
+        not(target_family = "wasm"),
+        doc = " Whether a template version has been deprecated/superseded by admin (persistent storage)."
+    )]
+    TemplateDeprecated(u32, u32),
 }
 
 /// Freeze point of stream `id` while it is paused; `None` while it streams.
@@ -1194,6 +1217,16 @@ pub fn put_refund_target(env: &Env, id: u64, target: &Address) {
     env.storage()
         .persistent()
         .extend_ttl(&key, TTL_THRESHOLD_LEDGERS, TTL_EXTEND_LEDGERS);
+}
+
+/// Total streamed (accrued) amount at `now`, honoring the stored schedule.
+pub fn streamed_amount_with_plan(
+    env: &Env,
+    stream: &Stream,
+    now: u64,
+) -> Result<i128, StreamError> {
+    let segments = get_rate_segments(env, stream.id);
+    streamed_amount_at_segments(stream, accrual_now(env, stream.id, now), &segments)
 }
 
 /// Accrued-but-unwithdrawn balance at `now`, honoring the stored schedule.
