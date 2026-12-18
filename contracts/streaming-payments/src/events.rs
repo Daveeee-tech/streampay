@@ -695,3 +695,50 @@ pub struct ReputationUpdated {
     pub score: u32,
     pub completed_streams: u32,
 }
+
+#[cfg_attr(
+    not(target_family = "wasm"),
+    doc = " Emitted when one party proposes a stream rate swap linking two sibling streams."
+)]
+#[contractevent]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct SwapProposed {
+    #[topic]
+    pub swap_id: u64,
+    pub leg_a_id: u64,
+    pub leg_b_id: u64,
+    pub proposed_by: Address,
+    pub counterparty: Address,
+    pub expires_at: u64,
+}
+
+#[cfg_attr(
+    not(target_family = "wasm"),
+    doc = " Emitted when the counterparty accepts and activates a stream rate swap."
+)]
+#[contractevent]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct SwapExecuted {
+    #[topic]
+    pub swap_id: u64,
+    pub leg_a_id: u64,
+    pub leg_b_id: u64,
+    pub executed_by: Address,
+    pub executed_at: u64,
+}
+
+#[cfg_attr(
+    not(target_family = "wasm"),
+    doc = " Emitted when a stream rate swap is unwound on cancel, expiry, or explicit unwind."
+)]
+#[contractevent]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct SwapUnwound {
+    #[topic]
+    pub swap_id: u64,
+    pub leg_a_id: u64,
+    pub leg_b_id: u64,
+    pub reason: Symbol,
+    pub total_net_to_b: i128,
+    pub total_net_to_a: i128,
+}

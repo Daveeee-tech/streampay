@@ -304,3 +304,24 @@ export interface AnalyticsSnapshot {
   history_ready: boolean;
   dirty: boolean;
 }
+
+export type PayrollPeriod = "day" | "week" | "month";
+
+/**
+ * Per-asset, per-UTC-period payroll totals.
+ * Amounts are BigInt base units (serialized as decimal TEXT);
+ * never summed across distinct assets server-side.
+ */
+export interface PayrollReportRow {
+  token: string;
+  period: PayrollPeriod;
+  period_start_ms: number;
+  period_end_ms: number;
+  period_start_utc: string;
+  period_end_utc: string;
+  timezone: "UTC";
+  funded: bigint;
+  claimed: bigint;
+  refunded: bigint;
+  streams_created: bigint;
+}

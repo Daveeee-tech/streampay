@@ -39,9 +39,10 @@ use soroban_sdk::{
 use streampay_types::{
     AdminAction, ConditionAttestation, ConditionPredicate, ConditionStatus, Dispute, IntentStatus,
     LineageChild, LineageInput, OracleConfig, OwnershipRole, PendingOwnership, PendingRateChange,
-    PendingSenderTransfer, PeriodSpend, QueuedAssetChange, RateChangeResult, ScheduledIntent,
-    SenderHistory, SponsorConfig, Stream, StreamCondition, StreamError, StreamPolicy, StreamStatus,
-    WithdrawEntry, WithdrawOutcome, MAX_WITHDRAW_BATCH,
+    PendingSenderTransfer, PeriodSpend, QueuedAssetChange, RateChangeResult, RateSegment,
+    ScheduledIntent, SenderHistory, SponsorConfig, Stream, StreamCondition, StreamError,
+    StreamPolicy, StreamStatus, VestingTemplate, WithdrawEntry, WithdrawOutcome,
+    MAX_WITHDRAW_BATCH,
 };
 
 use crate::surface::Branch;
@@ -55,6 +56,7 @@ mod rate;
 mod schedule;
 mod sponsor;
 pub mod surface;
+mod vesting;
 
 #[cfg(any(test, feature = "testutils"))]
 pub mod test_client;
@@ -100,6 +102,9 @@ mod schedule_test;
 
 #[cfg(test)]
 mod sponsor_test;
+
+#[cfg(test)]
+mod vesting_test;
 
 #[cfg(test)]
 mod withdraw_many_test;
@@ -287,6 +292,24 @@ pub trait CoreApi {
         stream_id: u64,
         pending: PendingRateChange,
     ) -> Result<RateChangeResult, StreamError>;
+
+    fn create_stream(
+        env: Env,
+        sender: Address,
+        recipient: Address,
+        token: Address,
+        deposit: i128,
+        start_time: u64,
+        end_time: u64,
+        cancelable: bool,
+    ) -> Result<u64, StreamError>;
+
+    fn admin_set_rate_segments(
+        env: Env,
+        admin: Address,
+        stream_id: u64,
+        segments: Vec<RateSegment>,
+    ) -> Result<(), StreamError>;
 
     /// Records an authorized external time feed report. Only the wired
     /// admin contract may call it. The oracle state itself stays in core.
@@ -2300,5 +2323,95 @@ impl StreamAdmin {
         .publish(&env);
 
         Ok(entries)
+    }
+
+    // ------------------------------------------------- vesting schedule templates
+    #[cfg_attr(
+        not(target_family = "wasm"),
+        doc = " Approves a versioned vesting schedule template (governor-only)."
+    )]
+    pub fn approve_vesting_template(
+        env: Env,
+        caller: Address,
+        template_id: u32,
+        version: u32,
+        template: VestingTemplate,
+    ) -> Result<(), StreamError> {
+        caller.require_auth();
+        let governor: Address = env
+            .storage()
+            .instance()
+            .get(&AdminDataKey::Governor)
+            .ok_or(StreamError::NotGovernor)?;
+        if caller != governor {
+            return Err(StreamError::NotGovernor);
+        }
+        vesting::approve_vesting_template(&env, template_id, version, template)
+    }
+
+    #[cfg_attr(
+        not(target_family = "wasm"),
+        doc = " Instantiates an approved vesting template into a core stream with rate segments."
+    )]
+    pub fn instantiate_vesting_template(
+        env: Env,
+        template_id: u32,
+        version: u32,
+        sender: Address,
+        recipient: Address,
+        deposit: i128,
+        start_time: u64,
+    ) -> Result<u64, StreamError> {
+        sender.require_auth();
+        let effective_start = if start_time == 0 {
+            env.ledger().timestamp()
+        } else {
+            start_time
+        };
+        let (template, segments) =
+            vesting::validate_instantiation(&env, template_id, version, deposit, effective_start)?;
+        let end_time = effective_start
+            .checked_add(template.duration)
+            .ok_or(StreamError::MathOverflow)?;
+
+        let core = core_client(&env);
+        let stream_id = core
+            .try_create_stream(
+                &sender,
+                &recipient,
+                &template.token,
+                &deposit,
+                &effective_start,
+                &end_time,
+                &template.cancelable,
+            )
+            .map_err(|_| StreamError::TemplateValidationFailed)?
+            .map_err(|e| e)?;
+
+        core.try_admin_set_rate_segments(&env.current_contract_address(), &stream_id, &segments)
+            .map_err(|_| StreamError::TemplateValidationFailed)?
+            .map_err(|e| e)?;
+
+        Ok(stream_id)
+    }
+
+    #[cfg_attr(
+        not(target_family = "wasm"),
+        doc = " Reads a vesting template by id and version."
+    )]
+    pub fn get_vesting_template(
+        env: Env,
+        template_id: u32,
+        version: u32,
+    ) -> Option<VestingTemplate> {
+        vesting::get_vesting_template(&env, template_id, version)
+    }
+
+    #[cfg_attr(
+        not(target_family = "wasm"),
+        doc = " Returns the latest approved version for a vesting template id."
+    )]
+    pub fn get_latest_vesting_template_version(env: Env, template_id: u32) -> u32 {
+        vesting::get_latest_vesting_template_version(&env, template_id)
     }
 }

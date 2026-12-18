@@ -3,6 +3,10 @@
 import { useState, useId } from "react";
 import Link from "next/link";
 import { streamedAt, computeVestingAccrual } from "@/lib/oracle";
+import {
+  VESTING_PRESETS,
+  computeVestingReleaseAt,
+} from "@/lib/vesting-templates";
 import TemplatePreflightPanel from "@/components/TemplatePreflightPanel";
 
 interface SegmentInput {
@@ -17,6 +21,7 @@ export default function SimulatorPage() {
   const [cliffPercent, setCliffPercent] = useState<number>(20); // 20%
   const [timeCursor, setTimeCursor] = useState<number>(1800); // 30 minutes
   const [useSegments, setUseSegments] = useState<boolean>(false);
+  const [selectedPresetId, setSelectedPresetId] = useState<string>("custom");
   const [segments, setSegments] = useState<SegmentInput[]>([
     { duration: 1800, percent: 40 },
     { duration: 1800, percent: 60 },
@@ -57,13 +62,51 @@ export default function SimulatorPage() {
       : undefined,
   };
 
+  const activePreset = VESTING_PRESETS.find((p) => p.id === selectedPresetId) ?? null;
+
   const pureContractAccrued = streamedAt(depositBig, durationBig, cursorBig);
-  const scheduleAccrued = computeVestingAccrual(accrualParams, cursorBig);
+  const scheduleAccrued = activePreset
+    ? computeVestingReleaseAt(
+        depositBig,
+        0,
+        totalDuration,
+        {
+          ...activePreset.descriptor,
+          cliffSeconds:
+            activePreset.descriptor.kind === "cliff_linear"
+              ? Math.min(cliffDuration, Math.max(1, totalDuration - 1))
+              : 0,
+          intervalSeconds:
+            activePreset.descriptor.kind === "graded"
+              ? Math.max(1, Math.floor(totalDuration / activePreset.descriptor.stepCount))
+              : 0,
+        },
+        Number(cursorBig)
+      )
+    : computeVestingAccrual(accrualParams, cursorBig);
 
   const steps = 100;
   const chartPoints = Array.from({ length: steps + 1 }, (_, i) => {
     const t = (BigInt(i) * durationBig) / BigInt(steps);
-    const accrued = computeVestingAccrual(accrualParams, t);
+    const accrued = activePreset
+      ? computeVestingReleaseAt(
+          depositBig,
+          0,
+          totalDuration,
+          {
+            ...activePreset.descriptor,
+            cliffSeconds:
+              activePreset.descriptor.kind === "cliff_linear"
+                ? Math.min(cliffDuration, Math.max(1, totalDuration - 1))
+                : 0,
+            intervalSeconds:
+              activePreset.descriptor.kind === "graded"
+                ? Math.max(1, Math.floor(totalDuration / activePreset.descriptor.stepCount))
+                : 0,
+          },
+          Number(t)
+        )
+      : computeVestingAccrual(accrualParams, t);
     return {
       t: Number(t),
       accrued: Number(accrued),
@@ -121,6 +164,22 @@ export default function SimulatorPage() {
       {/* ------------------------------------------------------------------ */}
       <section className="card" aria-labelledby={paramsHeadingId}>
         <h2 id={paramsHeadingId}>Schedule Parameters</h2>
+        <div style={{ marginBottom: "16px" }}>
+          <label htmlFor={`${uid}-preset`}>Vesting Template Preset (#790)</label>
+          <select
+            id={`${uid}-preset`}
+            value={selectedPresetId}
+            onChange={(e) => setSelectedPresetId(e.target.value)}
+            style={{ marginLeft: "8px", padding: "4px 8px" }}
+          >
+            <option value="custom">Custom Schedule</option>
+            {VESTING_PRESETS.map((p) => (
+              <option key={p.id} value={p.id}>
+                {p.label}
+              </option>
+            ))}
+          </select>
+        </div>
         <div className="row">
           <div>
             <label htmlFor={depositId}>

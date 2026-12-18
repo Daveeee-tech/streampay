@@ -639,6 +639,21 @@ pub enum DataKey {
         doc = " external mint call, cleared after it; blocks reentrant atomic creation."
     )]
     AtomicMintLock,
+    #[cfg_attr(
+        not(target_family = "wasm"),
+        doc = " Next stream rate swap id to hand out; ids start at 1."
+    )]
+    NextSwapId,
+    #[cfg_attr(
+        not(target_family = "wasm"),
+        doc = " Stream rate swap record by swap id (persistent storage)."
+    )]
+    Swap(u64),
+    #[cfg_attr(
+        not(target_family = "wasm"),
+        doc = " Reverse index from stream id to active/proposed swap id (persistent storage)."
+    )]
+    StreamSwap(u64),
 }
 
 /// Freeze point of stream `id` while it is paused; `None` while it streams.

@@ -4,6 +4,7 @@ import type {
   OutgoingNotification,
   DeliveryResult,
   NotificationChannelType,
+  WebPushSubscriptionKeys,
 } from "./types.ts";
 
 export type FetchFunction = typeof globalThis.fetch;
@@ -291,6 +292,165 @@ export class MockSinkNotifier implements Notifier {
       success: true,
       deliveredAt: Math.floor(Date.now() / 1000),
       statusMessage: "Delivered to mock sink",
+      retryable: false,
+    };
+  }
+}
+
+export interface SmsProvider {
+  sendSms(
+    to: string,
+    body: string,
+    idempotencyKey: string
+  ): Promise<{ ok: boolean; statusCode?: number; error?: string; unsubscribed?: boolean }>;
+}
+
+/**
+ * SMS notification adapter mirroring EmailNotifier / TelegramNotifier.
+ * Honours carrier STOP/unsubscribe semantics as permanent fatal bounce.
+ */
+export class SmsNotifier implements Notifier {
+  readonly channel: NotificationChannelType = "sms";
+  private readonly provider?: SmsProvider;
+
+  constructor(provider?: SmsProvider) {
+    this.provider = provider;
+  }
+
+  async deliver(notification: OutgoingNotification): Promise<DeliveryResult> {
+    const config = notification.config.sms;
+    if (!config || !config.phoneNumber) {
+      return {
+        success: false,
+        deliveredAt: Math.floor(Date.now() / 1000),
+        statusMessage: "Missing destination SMS phoneNumber.",
+        retryable: false,
+        fatal: true,
+      };
+    }
+
+    const body = this.formatSmsBody(notification);
+    if (this.provider) {
+      const res = await this.provider.sendSms(
+        config.phoneNumber,
+        body,
+        notification.idempotencyKey
+      );
+      const now = Math.floor(Date.now() / 1000);
+      if (res.ok) {
+        return {
+          success: true,
+          deliveredAt: now,
+          statusMessage: "SMS accepted by carrier provider.",
+          retryable: false,
+        };
+      }
+      const isPermanent = Boolean(res.unsubscribed) || res.statusCode === 410 || res.statusCode === 400;
+      return {
+        success: false,
+        deliveredAt: now,
+        statusMessage: res.error || "SMS provider rejected message.",
+        statusCode: res.statusCode,
+        retryable: !isPermanent,
+        fatal: isPermanent,
+        isBounce: Boolean(res.unsubscribed),
+      };
+    }
+
+    return {
+      success: true,
+      deliveredAt: Math.floor(Date.now() / 1000),
+      statusMessage: `Delivered to simulated SMS inbox for ${config.phoneNumber}`,
+      retryable: false,
+    };
+  }
+
+  private formatSmsBody(notification: OutgoingNotification): string {
+    const { event } = notification;
+    const parts = [
+      `StreamPay ${event.type.toUpperCase()} #${event.payload.streamId}`,
+      event.payload.amount ? `Amt: ${event.payload.amount}` : "",
+      "Reply STOP to unsubscribe.",
+    ].filter(Boolean);
+    return parts.join(" | ");
+  }
+}
+
+export interface WebPushProvider {
+  sendPush(
+    subscription: { endpoint: string; keys: WebPushSubscriptionKeys },
+    payload: string,
+    idempotencyKey: string
+  ): Promise<{ ok: boolean; statusCode?: number; error?: string }>;
+}
+
+/**
+ * Web Push notification adapter.
+ * HTTP 410 Gone permanently disables the expired push subscription.
+ */
+export class WebPushNotifier implements Notifier {
+  readonly channel: NotificationChannelType = "web_push";
+  private readonly provider?: WebPushProvider;
+
+  constructor(provider?: WebPushProvider) {
+    this.provider = provider;
+  }
+
+  async deliver(notification: OutgoingNotification): Promise<DeliveryResult> {
+    const config = notification.config.web_push;
+    if (!config || !config.endpoint || !config.keys?.p256dh || !config.keys?.auth) {
+      return {
+        success: false,
+        deliveredAt: Math.floor(Date.now() / 1000),
+        statusMessage: "Missing Web Push endpoint or subscription keys.",
+        retryable: false,
+        fatal: true,
+      };
+    }
+
+    const payload = JSON.stringify({
+      id: notification.id,
+      idempotencyKey: notification.idempotencyKey,
+      type: notification.event.type,
+      streamId: notification.event.payload.streamId,
+      amount: notification.event.payload.amount,
+      timestamp: notification.event.timestamp,
+    });
+
+    if (this.provider) {
+      const res = await this.provider.sendPush(
+        { endpoint: config.endpoint, keys: config.keys },
+        payload,
+        notification.idempotencyKey
+      );
+      const now = Math.floor(Date.now() / 1000);
+      if (res.ok) {
+        return {
+          success: true,
+          deliveredAt: now,
+          statusMessage: "Web Push delivered to push service.",
+          statusCode: res.statusCode ?? 201,
+          retryable: false,
+        };
+      }
+      const isGone = res.statusCode === 410 || res.statusCode === 404;
+      const isFatal = isGone || (res.statusCode !== undefined && res.statusCode >= 400 && res.statusCode < 500 && res.statusCode !== 429);
+      return {
+        success: false,
+        deliveredAt: now,
+        statusMessage: res.error || `Web Push failed with HTTP ${res.statusCode ?? 500}`,
+        statusCode: res.statusCode,
+        retryable: !isFatal,
+        fatal: isFatal,
+        isBounce: isGone,
+      };
+    }
+
+    return {
+      success: true,
+      deliveredAt: Math.floor(Date.now() / 1000),
+      statusMessage: `Delivered to simulated Web Push endpoint`,
+      statusCode: 201,
       retryable: false,
     };
   }

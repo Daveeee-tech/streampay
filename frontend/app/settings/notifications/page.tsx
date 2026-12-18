@@ -27,6 +27,15 @@ export default function NotificationsSettingsPage() {
   const [webhookSecret, setWebhookSecret] = useState("");
   const [emailAddress, setEmailAddress] = useState("");
   const [telegramChatId, setTelegramChatId] = useState("");
+  const [smsPhone, setSmsPhone] = useState("");
+  const [smsCode, setSmsCode] = useState("");
+  const [pushEndpoint, setPushEndpoint] = useState("");
+  const [pushP256dh, setPushP256dh] = useState("");
+  const [pushAuth, setPushAuth] = useState("");
+  const [quietEnabled, setQuietEnabled] = useState(false);
+  const [quietStart, setQuietStart] = useState(22);
+  const [quietEnd, setQuietEnd] = useState(7);
+  const [quietTz, setQuietTz] = useState("UTC");
   const [selectedEvents, setSelectedEvents] = useState<StreamEventType[]>([
     "claim",
     "liveness",
@@ -153,6 +162,10 @@ export default function NotificationsSettingsPage() {
       ...(channel === "webhook" ? { webhook: { url: webhookUrl, secret: webhookSecret } } : {}),
       ...(channel === "email" ? { email: { email: emailAddress, digest } } : {}),
       ...(channel === "telegram" ? { telegram: { chatId: telegramChatId } } : {}),
+      ...(channel === "sms" ? { sms: { phoneNumber: smsPhone } } : {}),
+      ...(channel === "web_push"
+        ? { web_push: { endpoint: pushEndpoint, keys: { p256dh: pushP256dh, auth: pushAuth } } }
+        : {}),
     };
 
     try {
@@ -168,6 +181,9 @@ export default function NotificationsSettingsPage() {
           config,
           eventTypes: selectedEvents,
           digest,
+          quietHours: quietEnabled
+            ? { enabled: true, startHour: quietStart, endHour: quietEnd, timezone: quietTz }
+            : undefined,
         }),
       });
 
@@ -312,6 +328,8 @@ export default function NotificationsSettingsPage() {
               <option value="webhook">Webhook (HTTP POST with HMAC)</option>
               <option value="email">Email (Transactional Alert / Digest)</option>
               <option value="telegram">Telegram Bot Alert</option>
+              <option value="sms">SMS (Verified Phone + STOP)</option>
+              <option value="web_push">Web Push (VAPID Subscription)</option>
             </select>
 
             {channel === "webhook" ? (
@@ -365,6 +383,90 @@ export default function NotificationsSettingsPage() {
               </>
             ) : null}
 
+            {channel === "sms" ? (
+              <>
+                <label htmlFor="sms-phone">Phone Number (E.164)</label>
+                <input
+                  id="sms-phone"
+                  type="text"
+                  placeholder="+15551234567"
+                  value={smsPhone}
+                  onChange={(e) => setSmsPhone(e.target.value)}
+                  required
+                />
+                <div style={{ display: "flex", gap: 8, marginBottom: 12, alignItems: "center" }}>
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      if (!address || !smsPhone) return;
+                      const res = await fetch("/api/notifications", {
+                        method: "POST",
+                        headers: { "Content-Type": "application/json" },
+                        body: JSON.stringify({ action: "verify_phone_request", address, phoneNumber: smsPhone }),
+                      });
+                      const data = await res.json();
+                      setStatusMsg(res.ok ? "Verification code sent." : data.error || "Failed to send code.");
+                    }}
+                  >
+                    Send Code
+                  </button>
+                  <input
+                    aria-label="SMS verification code"
+                    type="text"
+                    placeholder="6-digit code"
+                    value={smsCode}
+                    onChange={(e) => setSmsCode(e.target.value)}
+                    style={{ maxWidth: 140, margin: 0 }}
+                  />
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      if (!address || !smsPhone || !smsCode) return;
+                      const res = await fetch("/api/notifications", {
+                        method: "POST",
+                        headers: { "Content-Type": "application/json" },
+                        body: JSON.stringify({ action: "verify_phone_confirm", address, phoneNumber: smsPhone, code: smsCode }),
+                      });
+                      const data = await res.json();
+                      setStatusMsg(res.ok ? "✓ Phone destination verified." : data.error || "Invalid code.");
+                    }}
+                  >
+                    Verify Code
+                  </button>
+                </div>
+              </>
+            ) : null}
+
+            {channel === "web_push" ? (
+              <>
+                <label htmlFor="push-endpoint">Web Push Endpoint (HTTPS)</label>
+                <input
+                  id="push-endpoint"
+                  type="text"
+                  placeholder="https://fcm.googleapis.com/fcm/send/..."
+                  value={pushEndpoint}
+                  onChange={(e) => setPushEndpoint(e.target.value)}
+                  required
+                />
+                <label htmlFor="push-p256dh">Subscription p256dh Key (base64url)</label>
+                <input
+                  id="push-p256dh"
+                  type="text"
+                  value={pushP256dh}
+                  onChange={(e) => setPushP256dh(e.target.value)}
+                  required
+                />
+                <label htmlFor="push-auth">Subscription Auth Key (base64url)</label>
+                <input
+                  id="push-auth"
+                  type="text"
+                  value={pushAuth}
+                  onChange={(e) => setPushAuth(e.target.value)}
+                  required
+                />
+              </>
+            ) : null}
+
             <label>Events to Monitor</label>
             <div style={{ display: "flex", gap: 16, flexWrap: "wrap", margin: "8px 0" }}>
               <label style={{ textTransform: "none", display: "inline-flex", alignItems: "center", gap: 6, margin: 0 }}>
@@ -391,6 +493,38 @@ export default function NotificationsSettingsPage() {
                 />
                 Cancellations
               </label>
+              <label style={{ textTransform: "none", display: "inline-flex", alignItems: "center", gap: 6, margin: 0 }}>
+                <input
+                  type="checkbox"
+                  checked={selectedEvents.includes("created")}
+                  onChange={() => toggleEvent("created")}
+                />
+                Created
+              </label>
+              <label style={{ textTransform: "none", display: "inline-flex", alignItems: "center", gap: 6, margin: 0 }}>
+                <input
+                  type="checkbox"
+                  checked={selectedEvents.includes("topped_up")}
+                  onChange={() => toggleEvent("topped_up")}
+                />
+                Topped Up
+              </label>
+              <label style={{ textTransform: "none", display: "inline-flex", alignItems: "center", gap: 6, margin: 0 }}>
+                <input
+                  type="checkbox"
+                  checked={selectedEvents.includes("paused")}
+                  onChange={() => toggleEvent("paused")}
+                />
+                Paused
+              </label>
+              <label style={{ textTransform: "none", display: "inline-flex", alignItems: "center", gap: 6, margin: 0 }}>
+                <input
+                  type="checkbox"
+                  checked={selectedEvents.includes("resumed")}
+                  onChange={() => toggleEvent("resumed")}
+                />
+                Resumed
+              </label>
             </div>
 
             <label htmlFor="digest-select">Frequency / Digest</label>
@@ -400,8 +534,50 @@ export default function NotificationsSettingsPage() {
               onChange={(e) => setDigest(e.target.value as NotificationDigestOption)}
             >
               <option value="instant">Instant (Per Event)</option>
+              <option value="hourly_digest">Hourly Digest</option>
               <option value="daily_digest">Daily Digest</option>
             </select>
+
+            <div style={{ margin: "12px 0" }}>
+              <label style={{ textTransform: "none", display: "inline-flex", alignItems: "center", gap: 6 }}>
+                <input
+                  type="checkbox"
+                  checked={quietEnabled}
+                  onChange={(e) => setQuietEnabled(e.target.checked)}
+                />
+                Enable Quiet Hours
+              </label>
+              {quietEnabled ? (
+                <div style={{ display: "flex", gap: 8, marginTop: 8, flexWrap: "wrap" }}>
+                  <input
+                    aria-label="Quiet hours start"
+                    type="number"
+                    min={0}
+                    max={23}
+                    value={quietStart}
+                    onChange={(e) => setQuietStart(Number(e.target.value))}
+                    style={{ maxWidth: 80 }}
+                  />
+                  <input
+                    aria-label="Quiet hours end"
+                    type="number"
+                    min={0}
+                    max={23}
+                    value={quietEnd}
+                    onChange={(e) => setQuietEnd(Number(e.target.value))}
+                    style={{ maxWidth: 80 }}
+                  />
+                  <input
+                    aria-label="Quiet hours timezone"
+                    type="text"
+                    value={quietTz}
+                    onChange={(e) => setQuietTz(e.target.value)}
+                    placeholder="UTC"
+                    style={{ maxWidth: 180 }}
+                  />
+                </div>
+              ) : null}
+            </div>
 
             <button type="submit" disabled={loading}>
               {loading ? "Registering…" : "Register Channel"}

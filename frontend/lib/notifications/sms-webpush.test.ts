@@ -1,0 +1,203 @@
+import { describe, it, beforeEach } from "node:test";
+import assert from "node:assert/strict";
+import {
+  NotificationDispatcher,
+  SubscriptionStore,
+  SmsNotifier,
+  WebPushNotifier,
+  MockSinkNotifier,
+  issuePhoneVerificationCode,
+  verifyPhoneCode,
+  clearDestinationVerifications,
+  isInQuietHours,
+  type SmsProvider,
+  type WebPushProvider,
+  type StreamEvent,
+} from "./index.ts";
+
+const ADDR = "GAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAWHF";
+const VALID_P256DH = Buffer.alloc(65, 4).toString("base64url");
+const VALID_AUTH = Buffer.alloc(16, 7).toString("base64url");
+
+function makeEvent(id: string, type: StreamEvent["type"] = "created", timestamp = 1_700_000_000): StreamEvent {
+  return {
+    id,
+    type,
+    address: ADDR,
+    timestamp,
+    payload: {
+      streamId: "42",
+      sender: ADDR,
+      recipient: ADDR,
+      token: "USDC",
+      deposit: "1000",
+      amount: "100",
+    },
+  };
+}
+
+describe("SMS and Web Push notifications (#809)", () => {
+  let store: SubscriptionStore;
+
+  beforeEach(() => {
+    store = new SubscriptionStore();
+    clearDestinationVerifications();
+  });
+
+  it("blocks non-test SMS until phone destination is verified via code challenge", async () => {
+    const sent: string[] = [];
+    const provider: SmsProvider = {
+      async sendSms(to, body) {
+        sent.push(`${to}:${body}`);
+        return { ok: true };
+      },
+    };
+    const dispatcher = new NotificationDispatcher(store);
+    dispatcher.registerNotifier(new SmsNotifier(provider));
+
+    const sub = await store.addSubscription({
+      address: ADDR,
+      channel: "sms",
+      config: { sms: { phoneNumber: "+15551234567" } },
+      eventTypes: ["created", "paused", "resumed"],
+      destinationVerified: false,
+    });
+
+    // Unverified destination receives nothing for non-test events
+    const res1 = await dispatcher.dispatchStreamEvent(makeEvent("evt_1", "created"));
+    assert.equal(res1.dispatchedCount, 0);
+    assert.equal(sent.length, 0);
+
+    // Complete phone code challenge
+    const { code } = issuePhoneVerificationCode(ADDR, "+15551234567");
+    const check = verifyPhoneCode(ADDR, "+15551234567", code);
+    assert.equal(check.verified, true);
+    await store.updatePreferences(sub.id, ADDR, { destinationVerified: true });
+
+    // Now verified destination receives the message
+    const res2 = await dispatcher.dispatchStreamEvent(makeEvent("evt_2", "paused"));
+    assert.equal(res2.successCount, 1);
+    assert.equal(sent.length, 1);
+  });
+
+  it("is idempotent on outbox idempotency key (never double-sends on replay)", async () => {
+    const sink = new MockSinkNotifier("sms");
+    const dispatcher = new NotificationDispatcher(store);
+    dispatcher.registerNotifier(sink);
+
+    const { code } = issuePhoneVerificationCode(ADDR, "+15551234567");
+    verifyPhoneCode(ADDR, "+15551234567", code);
+
+    await store.addSubscription({
+      address: ADDR,
+      channel: "sms",
+      config: { sms: { phoneNumber: "+15551234567" } },
+      eventTypes: ["created"],
+      destinationVerified: true,
+    });
+
+    const evt = makeEvent("evt_replay_1", "created");
+    await dispatcher.dispatchStreamEvent(evt);
+    await dispatcher.dispatchStreamEvent(evt); // replay
+    assert.equal(sink.delivered.length, 1);
+  });
+
+  it("permanently disables destination on SMS STOP and Web Push 410 Gone", async () => {
+    const smsProvider: SmsProvider = {
+      async sendSms() {
+        return { ok: false, statusCode: 400, unsubscribed: true, error: "STOP" };
+      },
+    };
+    const pushProvider: WebPushProvider = {
+      async sendPush() {
+        return { ok: false, statusCode: 410, error: "Gone" };
+      },
+    };
+
+    const dispatcher = new NotificationDispatcher(store);
+    dispatcher.registerNotifier(new SmsNotifier(smsProvider));
+    dispatcher.registerNotifier(new WebPushNotifier(pushProvider));
+
+    const { code } = issuePhoneVerificationCode(ADDR, "+15559990000");
+    verifyPhoneCode(ADDR, "+15559990000", code);
+
+    const smsSub = await store.addSubscription({
+      address: ADDR,
+      channel: "sms",
+      config: { sms: { phoneNumber: "+15559990000" } },
+      eventTypes: ["claim"],
+      destinationVerified: true,
+    });
+
+    const pushSub = await store.addSubscription({
+      address: ADDR,
+      channel: "web_push",
+      config: {
+        web_push: {
+          endpoint: "https://push.example.com/sub/abc",
+          keys: { p256dh: VALID_P256DH, auth: VALID_AUTH },
+        },
+      },
+      eventTypes: ["claim"],
+      destinationVerified: true,
+    });
+
+    await dispatcher.dispatchStreamEvent(makeEvent("evt_stop", "claim"));
+
+    const subs = await store.getSubscriptionsForAddress(ADDR);
+    assert.equal(subs.find((s) => s.id === smsSub.id)?.status, "unsubscribed");
+    assert.equal(subs.find((s) => s.id === pushSub.id)?.status, "unsubscribed");
+
+    // Re-subscribing to a permanently disabled destination is rejected
+    await assert.rejects(() =>
+      store.addSubscription({
+        address: ADDR,
+        channel: "sms",
+        config: { sms: { phoneNumber: "+15559990000" } },
+        eventTypes: ["claim"],
+        destinationVerified: true,
+      })
+    );
+  });
+
+  it("defers notifications during quiet hours and coalesces hourly/daily digests", async () => {
+    const sink = new MockSinkNotifier("web_push");
+    const dispatcher = new NotificationDispatcher(store);
+    dispatcher.registerNotifier(sink);
+
+    // 2024-01-01T23:00:00Z -> UTC hour 23 (inside 22..07 quiet hours)
+    const quietTs = 1704150000;
+    assert.equal(
+      isInQuietHours({ enabled: true, startHour: 22, endHour: 7, timezone: "UTC" }, quietTs),
+      true
+    );
+
+    const sub = await store.addSubscription({
+      address: ADDR,
+      channel: "web_push",
+      config: {
+        web_push: {
+          endpoint: "https://push.example.com/sub/digest",
+          keys: { p256dh: VALID_P256DH, auth: VALID_AUTH },
+        },
+      },
+      eventTypes: ["created", "topped_up"],
+      digest: "hourly_digest",
+      quietHours: { enabled: true, startHour: 22, endHour: 7, timezone: "UTC" },
+      destinationVerified: true,
+    });
+
+    const r1 = await dispatcher.dispatchStreamEvent(makeEvent("e1", "created", quietTs));
+    const r2 = await dispatcher.dispatchStreamEvent(makeEvent("e2", "topped_up", quietTs + 60));
+    assert.equal(r1.deferredCount, 1);
+    assert.equal(r2.deferredCount, 1);
+    assert.equal(sink.delivered.length, 0);
+
+    // Flush outside quiet hours (2024-01-02T10:00:00Z)
+    const activeTs = 1704189600;
+    const flushed = await dispatcher.flushDigestForSubscription(sub.id, ADDR, activeTs);
+    assert.equal(flushed, true);
+    assert.equal(sink.delivered.length, 1);
+    assert.match(sink.delivered[0].event.payload.reason ?? "", /Digest of 2 stream events/);
+  });
+});

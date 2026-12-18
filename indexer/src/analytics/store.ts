@@ -17,6 +17,8 @@ import {
   type GateResult,
   type JournalEvent,
   type JournalSource,
+  type PayrollPeriod,
+  type PayrollReportRow,
   type ReadGate,
   type RateEventRow,
   type RateLadderRow,
@@ -568,6 +570,53 @@ export class AnalyticsStore {
   }
 
   /**
+   * Aggregates accrual buckets into UTC pay-period totals grouped by (token, period).
+   * Never sums across distinct assets server-side.
+   */
+  readPayrollReport(
+    options: { token?: string; fromMs?: number; toMs?: number; period?: PayrollPeriod } = {}
+  ): PayrollReportRow[] {
+    const period: PayrollPeriod = options.period ?? "month";
+    const buckets = this.readBuckets({
+      token: options.token,
+      fromMs: options.fromMs,
+      toMs: options.toMs,
+      limit: 100_000,
+    });
+
+    const grouped = new Map<string, PayrollReportRow>();
+    for (const b of buckets) {
+      const { startMs, endMs } = utcPeriodBounds(b.bucket_start_ms, period);
+      const key = `${b.token}:${startMs}`;
+      let entry = grouped.get(key);
+      if (!entry) {
+        entry = {
+          token: b.token,
+          period,
+          period_start_ms: startMs,
+          period_end_ms: endMs,
+          period_start_utc: new Date(startMs).toISOString(),
+          period_end_utc: new Date(endMs).toISOString(),
+          timezone: "UTC",
+          funded: 0n,
+          claimed: 0n,
+          refunded: 0n,
+          streams_created: 0n,
+        };
+        grouped.set(key, entry);
+      }
+      entry.funded += b.funded;
+      entry.claimed += b.claimed;
+      entry.refunded += b.refunded;
+      entry.streams_created += b.streams_created;
+    }
+
+    return [...grouped.values()].sort(
+      (a, b) => a.period_start_ms - b.period_start_ms || a.token.localeCompare(b.token)
+    );
+  }
+
+  /**
    * Forecast from cumulative bucket state plus exact effective-time changes.
    * Historical work is one indexed lookup; only the current bucket and requested
    * horizon are scanned, and same-bucket changes are integrated as real spans.
@@ -1017,4 +1066,23 @@ export class AnalyticsStore {
   private sleep(ms: number): Promise<void> {
     return new Promise((resolve) => setTimeout(resolve, ms));
   }
+}
+
+export function utcPeriodBounds(
+  timestampMs: number,
+  period: PayrollPeriod
+): { startMs: number; endMs: number } {
+  const d = new Date(timestampMs);
+  if (period === "day") {
+    const startMs = Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate());
+    return { startMs, endMs: startMs + 86_400_000 };
+  }
+  if (period === "week") {
+    const dayOfWeek = (d.getUTCDay() + 6) % 7; // Monday = 0
+    const startMs = Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate() - dayOfWeek);
+    return { startMs, endMs: startMs + 7 * 86_400_000 };
+  }
+  const startMs = Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), 1);
+  const endMs = Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 1);
+  return { startMs, endMs };
 }

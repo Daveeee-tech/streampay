@@ -1140,6 +1140,46 @@ pub enum StreamError {
         doc = " A migration page is empty or exceeds the maximum record count."
     )]
     MigrationPageTooLarge = 155,
+    #[cfg_attr(
+        not(target_family = "wasm"),
+        doc = " No stream rate swap exists for the supplied swap id."
+    )]
+    SwapNotFound = 156,
+    #[cfg_attr(
+        not(target_family = "wasm"),
+        doc = " One or both streams are already linked to an active or proposed swap."
+    )]
+    SwapAlreadyActive = 157,
+    #[cfg_attr(
+        not(target_family = "wasm"),
+        doc = " The two streams are incompatible for a rate swap (different token, same id, or inactive)."
+    )]
+    SwapIncompatibleStreams = 158,
+    #[cfg_attr(
+        not(target_family = "wasm"),
+        doc = " The swap is not in the Proposed state."
+    )]
+    SwapNotProposed = 159,
+    #[cfg_attr(
+        not(target_family = "wasm"),
+        doc = " The swap proposal has expired."
+    )]
+    SwapProposalExpired = 160,
+    #[cfg_attr(
+        not(target_family = "wasm"),
+        doc = " The caller is not the designated counterparty for this swap."
+    )]
+    SwapNotCounterparty = 161,
+    #[cfg_attr(
+        not(target_family = "wasm"),
+        doc = " The swap has already been unwound."
+    )]
+    SwapAlreadyUnwound = 162,
+    #[cfg_attr(
+        not(target_family = "wasm"),
+        doc = " The swap pair conservation invariant failed."
+    )]
+    SwapInvariantViolation = 163,
 }
 
 impl StreamError {
@@ -1302,6 +1342,14 @@ impl StreamError {
         StreamError::MigrationRecordMismatch,
         StreamError::MigrationExportOrderViolation,
         StreamError::MigrationPageTooLarge,
+        StreamError::SwapNotFound,
+        StreamError::SwapAlreadyActive,
+        StreamError::SwapIncompatibleStreams,
+        StreamError::SwapNotProposed,
+        StreamError::SwapProposalExpired,
+        StreamError::SwapNotCounterparty,
+        StreamError::SwapAlreadyUnwound,
+        StreamError::SwapInvariantViolation,
     ];
 
     /// The stable numeric value carried across the contract boundary

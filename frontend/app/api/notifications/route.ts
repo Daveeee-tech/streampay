@@ -5,10 +5,16 @@ import {
   checkRateLimit,
   defaultSubscriptionStore,
   defaultDispatcher,
+  issuePhoneVerificationCode,
+  verifyPhoneCode,
+  isPhoneVerified,
+  isValidE164Phone,
+  validateWebPushKeys,
   type NotificationChannelType,
   type SubscriptionConfig,
   type StreamEventType,
   type NotificationDigestOption,
+  type QuietHoursConfig,
   type StreamEvent,
 } from "@/lib/notifications";
 
@@ -55,6 +61,7 @@ export async function POST(req: Request) {
         config,
         eventTypes,
         digest,
+        quietHours,
       } = body as {
         address: string;
         challengeText: string;
@@ -63,6 +70,7 @@ export async function POST(req: Request) {
         config: SubscriptionConfig;
         eventTypes: StreamEventType[];
         digest?: NotificationDigestOption;
+        quietHours?: QuietHoursConfig;
       };
 
       if (!address || !challengeText || !signature || !channel || !config) {
@@ -94,7 +102,26 @@ export async function POST(req: Request) {
         if (!config.telegram?.chatId) {
           return NextResponse.json({ error: "Invalid Telegram chatId." }, { status: 400 });
         }
+      } else if (channel === "sms") {
+        if (!config.sms?.phoneNumber || !isValidE164Phone(config.sms.phoneNumber)) {
+          return NextResponse.json(
+            { error: "Invalid E.164 phone number (e.g. +15551234567)." },
+            { status: 400 }
+          );
+        }
+      } else if (channel === "web_push") {
+        const pushCheck = config.web_push
+          ? validateWebPushKeys(config.web_push)
+          : { valid: false, reason: "Missing Web Push config." };
+        if (!pushCheck.valid) {
+          return NextResponse.json({ error: pushCheck.reason }, { status: 400 });
+        }
       }
+
+      const destinationVerified =
+        channel === "sms"
+          ? Boolean(config.sms?.phoneNumber && isPhoneVerified(address, config.sms.phoneNumber))
+          : true;
 
       // 3. Register subscription
       const subscription = await defaultSubscriptionStore.addSubscription({
@@ -103,9 +130,72 @@ export async function POST(req: Request) {
         config,
         eventTypes: eventTypes || ["claim", "liveness", "cancel"],
         digest: digest || "instant",
+        destinationVerified,
+        quietHours,
       });
 
       return NextResponse.json({ subscription });
+    }
+
+    if (action === "verify_phone_request") {
+      const { address, phoneNumber } = body;
+      if (!address || !phoneNumber) {
+        return NextResponse.json({ error: "Missing address or phoneNumber" }, { status: 400 });
+      }
+      if (!checkRateLimit(`sms_verify:${address}`, 5, 900)) {
+        return NextResponse.json({ error: "Too many SMS verification requests." }, { status: 429 });
+      }
+      const challenge = issuePhoneVerificationCode(address, phoneNumber);
+      return NextResponse.json({
+        phoneNumber: challenge.phoneNumber,
+        expiresAt: challenge.expiresAt,
+      });
+    }
+
+    if (action === "verify_phone_confirm") {
+      const { address, phoneNumber, code, subscriptionId } = body;
+      if (!address || !phoneNumber || !code) {
+        return NextResponse.json({ error: "Missing address, phoneNumber, or code" }, { status: 400 });
+      }
+      const res = verifyPhoneCode(address, phoneNumber, code);
+      if (!res.verified) {
+        return NextResponse.json({ error: res.reason || "Invalid code" }, { status: 400 });
+      }
+      if (subscriptionId) {
+        await defaultSubscriptionStore.updatePreferences(subscriptionId, address, {
+          destinationVerified: true,
+        });
+      }
+      return NextResponse.json({ verified: true });
+    }
+
+    if (action === "update_preferences") {
+      const { subscriptionId, address, eventTypes, digest, quietHours } = body;
+      if (!subscriptionId || !address) {
+        return NextResponse.json({ error: "Missing subscriptionId or address" }, { status: 400 });
+      }
+      const updated = await defaultSubscriptionStore.updatePreferences(subscriptionId, address, {
+        eventTypes,
+        digest,
+        quietHours,
+      });
+      if (!updated) {
+        return NextResponse.json({ error: "Subscription not found" }, { status: 404 });
+      }
+      return NextResponse.json({ subscription: updated });
+    }
+
+    if (action === "unsubscribe") {
+      const { channel, destination, reason } = body;
+      if (!channel || !destination) {
+        return NextResponse.json({ error: "Missing channel or destination" }, { status: 400 });
+      }
+      const disabledCount = await defaultSubscriptionStore.unsubscribeByDestination(
+        channel,
+        destination,
+        reason || "User STOP/unsubscribe"
+      );
+      return NextResponse.json({ unsubscribed: true, disabledCount });
     }
 
     if (action === "test_dispatch") {
@@ -133,7 +223,7 @@ export async function POST(req: Request) {
         },
       };
 
-      const result = await defaultDispatcher.dispatchStreamEvent(testEvent);
+      const result = await defaultDispatcher.dispatchStreamEvent(testEvent, { isTest: true });
       return NextResponse.json({ result });
     }
 
