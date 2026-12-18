@@ -296,13 +296,13 @@ const ERROR_METADATA = {
     remediation: 'Submit at least one entry in the create_streams_batch call.',
     toastClass: 'error',
     retryable: false,
-    reproduction: 'let f = Fixture::setup_quiet();\nlet entries = soroban_sdk::Vec::new(&f.env);\nrejected!(f.client.mock_all_auths().try_create_streams_batch(&entries));',
+    reproduction: 'let f = Fixture::setup_quiet();\nlet entries = soroban_sdk::Vec::new(&f.env);\nrejected!(f.admin_client.mock_all_auths().try_create_streams_batch(&entries));',
   },
   48: {
     remediation: 'Reduce the batch size to at most MAX_BATCH entries when calling create_streams_batch.',
     toastClass: 'error',
     retryable: false,
-    reproduction: 'let f = Fixture::setup_quiet();\nlet now = f.env.ledger().timestamp();\nlet mut entries = soroban_sdk::Vec::new(&f.env);\nfor _ in 0..=(crate::stream::MAX_BATCH) {\n    entries.push_back(crate::stream::BatchEntry {\n        sender: f.sender.clone(), recipient: f.recipient.clone(),\n        token: f.token.clone(), deposit: DEPOSIT,\n        start_time: now + DAY, end_time: now + 2 * DAY, cancelable: false,\n    });\n}\nrejected!(f.client.mock_all_auths().try_create_streams_batch(&entries));',
+    reproduction: 'let f = Fixture::setup_quiet();\nlet now = f.env.ledger().timestamp();\nlet mut entries = soroban_sdk::Vec::new(&f.env);\nfor _ in 0..=(crate::stream::MAX_BATCH) {\n    entries.push_back(crate::stream::BatchEntry {\n        sender: f.sender.clone(), recipient: f.recipient.clone(),\n        token: f.token.clone(), deposit: DEPOSIT,\n        start_time: now + DAY, end_time: now + 2 * DAY, cancelable: false,\n    });\n}\nrejected!(f.admin_client.mock_all_auths().try_create_streams_batch(&entries));',
   },
   49: {
     remediation: 'Ensure the sponsor address is registered before calling sponsored_withdraw. Register via register_sponsor if needed.',
