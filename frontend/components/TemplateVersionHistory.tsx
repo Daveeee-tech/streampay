@@ -5,7 +5,7 @@ import type {TemplateVersionHistoryEntry} from "@/lib/stellar-read";
 import {fetchAssetMeta} from "@/lib/stellar";
 type History={latestVersion:number;entries:TemplateVersionHistoryEntry[];gaps:number[]};
 function duration(value: string) {
-  if (!/^\\d+$/.test(value)) return "Unavailable";
+  if (!/^\d+$/.test(value)) return "Unavailable";
   const s = BigInt(value), d = s / 86400n, h = s % 86400n / 3600n;
   const m = s % 3600n / 60n, sec = s % 60n;
   return [d ? d + "d" : null, h ? h + "h" : null, m ? m + "m" : null, sec ? sec + "s" : null].filter(Boolean).join(" ") || "0s";
