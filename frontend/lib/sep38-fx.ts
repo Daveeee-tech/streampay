@@ -8,9 +8,14 @@
  * All amount conversions use pure `bigint` fixed-point arithmetic (zero float math).
  */
 
+/** SEP-38 quote context: which Stellar flow the quote will be used in. */
+export type Sep38Context = "sep6" | "sep24" | "sep31";
+
 export interface Sep38QuoteRequest {
-  /** User- or deployment-configured SEP-38 base URL (never hard-coded as "the" price). */
+  /** User- or deployment-configured SEP-38 base URL (https only; never hard-coded as "the" price). */
   anchorBaseUrl: string;
+  /** SEP-38 context sent to the anchor; defaults to "sep24" (interactive anchor flow). */
+  context?: Sep38Context;
   /** Human-readable anchor label shown alongside every converted amount. */
   anchorName: string;
   /** Canonical SEP-38 asset identifier, e.g. "stellar:USDC:G..." */
@@ -157,12 +162,32 @@ export async function fetchSep38IndicativeQuote(
       reason: "FX quote refresh is disabled while transaction signing is in progress.",
     };
   }
-  if (!req.anchorBaseUrl || !/^https?:\/\//i.test(req.anchorBaseUrl)) {
+  let anchorUrl: URL;
+  try {
+    anchorUrl = new URL(req.anchorBaseUrl);
+  } catch {
     return {
       ok: false,
       fallbackDisplay: "token_only",
       stale: false,
       reason: "No valid user-selected SEP-38 anchor endpoint configured.",
+    };
+  }
+  if (anchorUrl.protocol !== "https:") {
+    return {
+      ok: false,
+      fallbackDisplay: "token_only",
+      stale: false,
+      reason: "SEP-38 anchor endpoint must use https; plain http is refused.",
+    };
+  }
+  const context = req.context ?? "sep24";
+  if (context !== "sep6" && context !== "sep24" && context !== "sep31") {
+    return {
+      ok: false,
+      fallbackDisplay: "token_only",
+      stale: false,
+      reason: `Invalid SEP-38 context '${String(context)}'; expected sep6, sep24, or sep31.`,
     };
   }
 
@@ -172,6 +197,7 @@ export async function fetchSep38IndicativeQuote(
   url.searchParams.set("sell_asset", req.sellAsset);
   url.searchParams.set("buy_asset", req.buyAsset);
   url.searchParams.set("sell_amount", req.sellAmount);
+  url.searchParams.set("context", context);
 
   try {
     const res = await fetchImpl(url.toString(), {

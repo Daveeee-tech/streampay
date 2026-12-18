@@ -16,3 +16,4 @@
 - Salary advances (`reasonCode: "advance"`) create an explicit recovery schedule across future periods. Deductions are shown transparently on payslips and never produce negative net pay (unrecovered balances roll forward to the next period).
 - Executed off-cycle payments export directly into department actuals (`toDepartmentActuals`) and flag restatements when correcting an already-reported period.
 
+- **Concurrent execution**: The idempotency key is reserved synchronously before any await, so two concurrent `execute()` calls with the same key pay exactly once; the second joins the in-flight execution and is reported deduplicated. Draft creation/approval is wired into the payroll planning panel; execution is not wired to a payment rail there.

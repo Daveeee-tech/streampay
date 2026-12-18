@@ -14,3 +14,4 @@
 - **Proves**: That a specific `(period, asset, recipient, streamId, amount)` record is included in the operator's committed payroll set for that period and asset.
 - **Does NOT prove**: Employment status, legal identity of the recipient address, tax withholding/remittance, or off-chain fiat payout settlement.
 
+- **CLI**: `cd indexer && npm run attestation:commit -- <records.json> <period> <asset> [recipient streamId]` prints the commitment and, optionally, a verified inclusion proof for one recipient.

@@ -8,3 +8,4 @@
 - **Exact asset/issuer & integer math**: Responses whose `sell_asset` or `buy_asset` issuer does not match the requested canonical SEP-38 identifier are rejected. Conversions use pure `bigint` fixed-point floor rounding with zero floating-point arithmetic.
 - **Graceful degradation**: Any endpoint failure degrades silently to token-denominated display only.
 
+- **HTTPS + context**: Anchor endpoints must be `https:` (plain `http:` is refused before any fetch) and every `/price` request carries the SEP-38 `context` (`sep6`/`sep24`/`sep31`, default `sep24`). Wired into the FX slippage guard panel as a display-only indicative quote from a user-chosen anchor endpoint.

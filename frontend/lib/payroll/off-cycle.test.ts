@@ -148,5 +148,34 @@ describe("Off-Cycle Payments, Duplicate Protection & Advance Recovery (#785)", (
     assert.equal(aug.deductionLine.deductedAmount, 40_000n);
     assert.equal(aug.netAfterRecovery, 50_000n);
   });
-});
 
+  it("concurrent execute() with the same idempotency key pays exactly once", async () => {
+    const reg = new OffCyclePayrollRegister();
+    const { payment } = reg.create({
+      id: "oc_race",
+      idempotencyKey: "idem_race",
+      recipient: "G_BOB",
+      asset: "USDC",
+      amount: 10_000n,
+      reasonCode: "bonus",
+      relatedPeriod: "2026-06",
+      requestedBy: "hr_maker",
+      nowMs: 1_750_000_000_000,
+    });
+    reg.approve(payment.id, "finance_checker");
+    let executions = 0;
+    const slowPay = async () => {
+      executions++;
+      await new Promise((r) => setTimeout(r, 25));
+      return { txHash: "tx_race_once" };
+    };
+    const [a, b] = await Promise.all([
+      reg.execute(payment.id, slowPay),
+      reg.execute(payment.id, slowPay),
+    ]);
+    assert.equal(executions, 1);
+    assert.equal([a.deduplicated, b.deduplicated].filter(Boolean).length, 1);
+    assert.equal(a.payment.txHash, "tx_race_once");
+    assert.equal(b.payment.txHash, "tx_race_once");
+  });
+});

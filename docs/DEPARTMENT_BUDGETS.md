@@ -9,3 +9,4 @@
 - **Explicit unallocated bucket**: Streams/run lines without an effective allocation are reported under `UNALLOCATED` so `sum(department actuals) + unallocated === total payroll actuals` for every asset.
 - **Single computation path for exports**: `exportVarianceReportCsv` and `exportVarianceReportJson` serialize the exact `DepartmentVarianceRow[]` produced for the UI dashboard.
 
+- **UI wiring**: The payroll planning panel shows department cost from the saved roster for the current period, with per-department/asset budget inputs, variance, threshold alerts, and CSV/JSON export from the same computation path.

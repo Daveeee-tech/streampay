@@ -28,6 +28,7 @@ import {
 } from "@/lib/template-clone";
 import { readApprovedTemplateAction, readAssetPreflightAction } from "@/app/actions";
 import type { StreamView } from "@/lib/stream-types";
+import PayrollBudgetsPanel from "@/components/PayrollBudgetsPanel";
 
 const ROSTER_PLACEHOLDER =
   "id,displayName,payoutAddress,assetId,salaryPerPeriod,periodSeconds,department,startDate,endDate,status";
@@ -458,6 +459,7 @@ export default function PayrollPlanningPanel({
         )}
         {templateMessage && <p role="status">{templateMessage}</p>}
       </div>
+      <PayrollBudgetsPanel roster={stored} address={address} />
     </section>
   );
 }

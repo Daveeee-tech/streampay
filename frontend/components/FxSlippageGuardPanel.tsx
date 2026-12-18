@@ -9,6 +9,10 @@ import {
   type Sep38Quote,
 } from "../lib/anchor-live";
 import {
+  fetchSep38IndicativeQuote,
+  formatIndicativeFxDisplay,
+} from "../lib/sep38-fx";
+import {
   checkSlippageAtSigning,
   confirmSlippagePreview,
   createSlippageGuard,
@@ -72,6 +76,9 @@ export default function FxSlippageGuardPanel({
   const [fetchingQuote, setFetchingQuote] = useState(false);
   const [checkResult, setCheckResult] = useState<SigningCheckResult | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [indicativeUrl, setIndicativeUrl] = useState("");
+  const [indicativeName, setIndicativeName] = useState("");
+  const [indicativeLabel, setIndicativeLabel] = useState<string | null>(null);
 
   // Keep the send amount following the live stream balance until the user
   // edits it by hand; a manual edit is never overwritten by a chain refresh.
@@ -214,6 +221,32 @@ export default function FxSlippageGuardPanel({
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
     }
+  }
+
+  async function handleFetchIndicative() {
+    setIndicativeLabel(null);
+    const result = await fetchSep38IndicativeQuote({
+      anchorBaseUrl: indicativeUrl.trim(),
+      anchorName: indicativeName.trim() || indicativeUrl.trim(),
+      sellAsset: sellAssetId.trim(),
+      buyAsset: buyAssetId.trim(),
+      sellAmount: sellAmountDecimal.trim() || "1",
+      context: "sep24",
+    });
+    if (!result.ok) {
+      setIndicativeLabel(result.reason);
+      return;
+    }
+    const amount = /^\d+$/.test(sendAmountInput.trim())
+      ? BigInt(sendAmountInput.trim())
+      : 10_000_000n;
+    const display = formatIndicativeFxDisplay({
+      amountSmallestUnits: amount,
+      sellAssetDecimals: 7,
+      buyAssetDecimals: Number(receiveDecimals) || 2,
+      quote: result.quote,
+    });
+    setIndicativeLabel(display.ok ? display.label : display.reason);
   }
 
   return (
@@ -477,6 +510,24 @@ export default function FxSlippageGuardPanel({
           </details>
         </div>
       )}
+      <div style={{ marginTop: "1.5rem" }}>
+        <h3>{t("fx.indicativeTitle")}</h3>
+        <p className="muted">{t("fx.indicativeIntro")}</p>
+        <div className="row" style={{ gap: "0.75rem", flexWrap: "wrap" }}>
+          <label>
+            {t("fx.indicativeUrl")}
+            <input value={indicativeUrl} onChange={(e) => setIndicativeUrl(e.target.value)} />
+          </label>
+          <label>
+            {t("fx.indicativeName")}
+            <input value={indicativeName} onChange={(e) => setIndicativeName(e.target.value)} />
+          </label>
+          <button type="button" onClick={handleFetchIndicative}>
+            {t("fx.indicativeFetch")}
+          </button>
+        </div>
+        {indicativeLabel && <p role="status">{indicativeLabel}</p>}
+      </div>
     </section>
   );
 }

@@ -248,6 +248,7 @@ export function applyAdvanceRecoveryToPeriod(params: {
 export class OffCyclePayrollRegister {
   private readonly payments = new Map<string, OffCyclePayment>();
   private readonly executedByIdempotencyKey = new Map<string, { paymentId: string; txHash: string }>();
+  private readonly inFlightByIdempotencyKey = new Map<string, Promise<{ txHash: string }>>();
 
   create(input: CreateOffCycleInput): { payment: OffCyclePayment; duplicateCheck: DuplicateCheckResult } {
     if (!input.recipient.trim()) throw new Error("Recipient is required.");
@@ -367,8 +368,23 @@ export class OffCyclePayrollRegister {
       throw new Error(`Off-cycle payment '${paymentId}' must be approved before execution.`);
     }
 
+    // Reserve the idempotency key synchronously, before any await, so two
+    // concurrent execute() calls with the same key cannot both invoke
+    // executeFn (double-pay race). The second caller joins the in-flight
+    // execution and is reported as deduplicated.
+    const inFlight = this.inFlightByIdempotencyKey.get(payment.idempotencyKey);
+    if (inFlight) {
+      const { txHash } = await inFlight;
+      payment.status = "executed";
+      payment.txHash = txHash;
+      payment.executedAtMs = nowMs;
+      return { payment, deduplicated: true };
+    }
+
+    const execution = (async () => executeFn(payment))();
+    this.inFlightByIdempotencyKey.set(payment.idempotencyKey, execution);
     try {
-      const { txHash } = await executeFn(payment);
+      const { txHash } = await execution;
       this.executedByIdempotencyKey.set(payment.idempotencyKey, { paymentId: payment.id, txHash });
       payment.status = "executed";
       payment.txHash = txHash;
@@ -377,6 +393,8 @@ export class OffCyclePayrollRegister {
     } catch (err) {
       payment.status = "failed";
       throw err;
+    } finally {
+      this.inFlightByIdempotencyKey.delete(payment.idempotencyKey);
     }
   }
 

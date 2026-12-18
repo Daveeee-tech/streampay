@@ -100,5 +100,37 @@ describe("SEP-38 Indicative FX Quote Display (#797)", () => {
       assert.equal(failed.fallbackDisplay, "token_only");
     }
   });
-});
 
+  it("refuses plain http endpoints and sends the SEP-38 context", async () => {
+    let fetched = "";
+    const http = await fetchSep38IndicativeQuote(
+      { ...req, anchorBaseUrl: "http://anchor.example.com/sep38" },
+      { fetchImpl: async (url) => { fetched = String(url); return new Response("{}"); } },
+    );
+    assert.equal(http.ok, false);
+    assert.equal(fetched, "");
+    if (!http.ok) assert.match(http.reason, /https/);
+
+    const ok = await fetchSep38IndicativeQuote(req, {
+      fetchImpl: async (url) => {
+        fetched = String(url);
+        return new Response(JSON.stringify({ price: "1.00" }), {
+          headers: { "Content-Type": "application/json" },
+        });
+      },
+    });
+    assert.equal(ok.ok, true);
+    assert.match(fetched, /context=sep24/);
+
+    const sep31 = await fetchSep38IndicativeQuote({ ...req, context: "sep31" }, {
+      fetchImpl: async (url) => {
+        fetched = String(url);
+        return new Response(JSON.stringify({ price: "1.00" }), {
+          headers: { "Content-Type": "application/json" },
+        });
+      },
+    });
+    assert.equal(sep31.ok, true);
+    assert.match(fetched, /context=sep31/);
+  });
+});
