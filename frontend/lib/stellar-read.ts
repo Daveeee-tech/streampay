@@ -362,3 +362,107 @@ async function simulateReadStrict(
   }
   return simulated.result?.retval ?? null;
 }
+
+// --- Template marketplace gallery (#792) -----------------------------------
+//
+// Read-only enumeration of the governor-approved registry: page through the
+// admin contract's `list_templates` (lifecycle status lives there), read
+// each entry's body via `get_template` on the streaming contract, and read
+// token symbol/decimals strictly (null when unavailable — never invented).
+// Any registry failure degrades to a labelled "unavailable" snapshot; the
+// gallery never fabricates templates.
+
+import type {
+  GallerySnapshot,
+  GalleryTokenMetadata,
+} from "./template-gallery";
+import { assembleGalleryTemplates } from "./template-gallery";
+
+/** Page cap for registry enumeration (50 entries per page). */
+const GALLERY_MAX_PAGES = 20;
+
+async function readGalleryTokenMetadata(
+  token: string
+): Promise<GalleryTokenMetadata> {
+  const metadata: GalleryTokenMetadata = { symbol: null, decimals: null };
+  if (!StrKey.isValidContract(token.trim())) return metadata;
+  const tokenContract = new Contract(token.trim());
+  try {
+    const retval = await simulateReadOn(tokenContract, "decimals", []);
+    const decimals = retval ? Number(scValToNative(retval)) : NaN;
+    if (Number.isInteger(decimals) && decimals >= 0 && decimals <= 36) {
+      metadata.decimals = decimals;
+    }
+  } catch { /* stays null: raw smallest units are shown, labelled */ }
+  try {
+    const retval = await simulateReadOn(tokenContract, "symbol", []);
+    const symbol = retval ? scValToNative(retval) : null;
+    if (typeof symbol === "string" && symbol.trim()) {
+      metadata.symbol = symbol.trim();
+    }
+  } catch { /* stays null: no symbol is invented */ }
+  return metadata;
+}
+
+export async function readTemplateGallery(): Promise<GallerySnapshot> {
+  try {
+    // Lazy import keeps the admin-registry reader (and its stellar.ts
+    // dependency) out of every other server read path.
+    const { listTemplates } = await import("./template-registry");
+    const entries = [];
+    let cursor: number | null = 0;
+    let truncated = false;
+    for (let page = 0; cursor !== null; page += 1) {
+      if (page >= GALLERY_MAX_PAGES) {
+        truncated = true;
+        break;
+      }
+      const result = await listTemplates(cursor, 50);
+      entries.push(...result.entries);
+      cursor = result.nextCursor;
+    }
+
+    const approvedByKey = new Map<string, ApprovedTemplateView | null>();
+    await Promise.all(
+      entries.map(async (entry) => {
+        approvedByKey.set(
+          `${entry.templateId}:${entry.version}`,
+          await readApprovedTemplate(entry.templateId, entry.version)
+        );
+      })
+    );
+
+    const tokens = [
+      ...new Set(
+        [...approvedByKey.values()]
+          .filter((view): view is ApprovedTemplateView => view !== null)
+          .map((view) => view.token)
+      ),
+    ];
+    const metadataByToken = new Map<string, GalleryTokenMetadata>();
+    await Promise.all(
+      tokens.map(async (token) => {
+        metadataByToken.set(token, await readGalleryTokenMetadata(token));
+      })
+    );
+
+    const { templates, skippedEntries } = assembleGalleryTemplates(
+      entries,
+      approvedByKey,
+      metadataByToken
+    );
+    return {
+      status: "loaded",
+      templates,
+      fetchedAt: new Date().toISOString(),
+      skippedEntries,
+      truncated,
+    };
+  } catch (error) {
+    return {
+      status: "unavailable",
+      reason: error instanceof Error ? error.message : String(error),
+      fetchedAt: new Date().toISOString(),
+    };
+  }
+}
