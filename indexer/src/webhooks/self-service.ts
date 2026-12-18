@@ -261,6 +261,7 @@ export class WebhookSelfService {
              previous_secret = ?,
              previous_secret_fingerprint = ?,
              previous_secret_expires_at = ?,
+             status = 'active',
              updated_at = ?
          WHERE id = ? AND tenant_id = ?`,
       )
@@ -515,17 +516,31 @@ export class WebhookSelfService {
     if (remaining.length > 0) {
       this.syncEndpointSecrets(principal.tenantId, endpointId, nowMs);
     } else {
-      // All keys revoked: clear previous_secret and rotate endpoint secret to a non-signing sentinel
+      // All keys revoked: the revoked secret must stop signing immediately.
+      // Rotate the endpoint secret to a random sentinel nobody holds, clear
+      // the overlap secret, and disable the endpoint so the dispatcher and
+      // delivery queue skip it entirely. Minting a new key (create/rotate)
+      // re-enables it via syncEndpointSecrets.
+      const sentinel = SecretCipher.generateSecret();
       this.db
         .prepare(
           `UPDATE webhook_endpoints
-           SET previous_secret = NULL,
+           SET secret = ?,
+               secret_fingerprint = ?,
+               previous_secret = NULL,
                previous_secret_fingerprint = NULL,
                previous_secret_expires_at = NULL,
+               status = 'disabled',
                updated_at = ?
            WHERE id = ? AND tenant_id = ?`,
         )
-        .run(revokedAt, endpointId, principal.tenantId);
+        .run(
+          this.seal(sentinel, principal.tenantId, endpointId),
+          SecretCipher.fingerprint(sentinel),
+          revokedAt,
+          endpointId,
+          principal.tenantId,
+        );
     }
 
     this.recordAudit("key_revoke", principal, endpointId, {
@@ -587,6 +602,23 @@ export class WebhookSelfService {
           "invalid_secret",
           `signing key '${options.keyId}' is revoked and cannot sign test events`,
           { key_id: options.keyId },
+        );
+      }
+    }
+
+    if (!selectedKey) {
+      this.expireOverlaps(endpointId, nowMs);
+      const usable = this.db
+        .prepare(
+          `SELECT COUNT(*) as c FROM webhook_signing_keys
+           WHERE endpoint_id = ? AND tenant_id = ? AND status IN ('active', 'rotating')`,
+        )
+        .get(endpointId, principal.tenantId) as { c: number };
+      if (usable.c === 0) {
+        throw new SubscriptionError(
+          "invalid_secret",
+          "all signing keys for this endpoint are revoked; mint a new key before test-firing",
+          { endpoint_id: endpointId },
         );
       }
     }

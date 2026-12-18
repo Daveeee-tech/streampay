@@ -19,6 +19,9 @@ import {
   pollAutomationEvents,
   computeAccrualSnapshot,
   buildDraftStreamIntent,
+  decodePollCursor,
+  encodePollCursor,
+  rawEventNamesForTypes,
 } from "./integrations/automation.js";
 import { sanitizeAttributes, sanitizeError } from "./privacy.js";
 import {
@@ -1336,7 +1339,51 @@ export function createApp(
   );
 
   // ── Automation integrations: polling fallback & safe actions (#813) ────────
-  app.get("/api/integrations/events/poll", (req, res) => {
+  // Authenticated surface: a streams:read API key (x-api-key / bearer), or a
+  // provisioned tenant webhook key. With API-key enforcement on, the
+  // middleware has already authenticated + scope-checked the caller; with
+  // enforcement off (provisioning mode) a presented key is authenticated
+  // here, mirroring the key-management API. No credential configured or
+  // presented means 401 — never serve stream data unauthenticated.
+  const requireIntegrationsAuth: express.RequestHandler = (req, res, next) => {
+    if (req.apiKeyPrincipal && req.apiKeyPrincipal.keyId !== "admin-token") {
+      if (req.apiKeyPrincipal.scopes.includes("streams:read")) return next();
+      return res.status(403).json({
+        code: "insufficient_scope",
+        error: "this API key does not carry the streams:read scope",
+        required_scope: "streams:read",
+      });
+    }
+    const presented =
+      (typeof req.headers["x-api-key"] === "string" ? req.headers["x-api-key"].trim() : "") ||
+      bearerToken(req.headers.authorization) ||
+      "";
+    if (presented.startsWith("spk_")) {
+      const result = store.apiKeys.authenticate(presented, Date.now());
+      if (result.ok && result.principal.scopes.includes("streams:read")) {
+        req.apiKeyPrincipal = result.principal;
+        return next();
+      }
+      if (result.ok) {
+        return res.status(403).json({
+          code: "insufficient_scope",
+          error: "this API key does not carry the streams:read scope",
+          required_scope: "streams:read",
+        });
+      }
+    }
+    if (webhookApi?.directory.enforcesAuthentication) {
+      const principal = webhookPrincipal(webhookApi, req);
+      if (principal) return next();
+    }
+    res.setHeader("WWW-Authenticate", 'ApiKey realm="streampay-indexer"');
+    return res.status(401).json({
+      code: "unauthenticated",
+      error: "a streams:read API key (x-api-key) or tenant webhook key is required",
+    });
+  };
+
+  app.get("/api/integrations/events/poll", requireIntegrationsAuth, (req, res) => {
     const cursor = typeof req.query.cursor === "string" ? req.query.cursor : undefined;
     const limit = parseLimit(req.query.limit, 25, 100);
     const eventTypes =
@@ -1344,12 +1391,57 @@ export function createApp(
         ? req.query.event_types.split(",").map((s) => s.trim()).filter(Boolean)
         : undefined;
 
+    // Page in SQL from the cursor, not from a fixed oldest-N window: the
+    // previous `ORDER BY ledger ASC LIMIT 1000` fetch meant polling could
+    // never reach events past the oldest 1000 rows.
+    const decoded = cursor ? decodePollCursor(cursor) : null;
+    const retentionWindowSec = 7 * 24 * 60 * 60;
+    const oldestAllowedTs = Math.floor(Date.now() / 1000) - retentionWindowSec;
+    if (cursor && (!decoded || decoded.t < oldestAllowedTs)) {
+      const latest = store.db
+        .prepare(
+          `SELECT id, CAST(strftime('%s', ledger_closed_at) AS INTEGER) AS ts
+           FROM events ORDER BY ts DESC, id DESC LIMIT 1`,
+        )
+        .get() as { id: string; ts: number } | undefined;
+      res.status(410).json({
+        schema_version: "1.0.0",
+        resync_required: true,
+        code: "cursor_expired",
+        message:
+          "Polling cursor is expired or malformed. Reset your stored cursor to resync_cursor and resume polling.",
+        resync_cursor: latest
+          ? encodePollCursor(latest.ts, String(latest.id))
+          : encodePollCursor(Math.floor(Date.now() / 1000), ""),
+        oldest_available_timestamp: oldestAllowedTs,
+      });
+      return;
+    }
+
+    const clauses: string[] = [];
+    const params: Array<string | number> = [];
+    if (decoded) {
+      clauses.push(
+        `(CAST(strftime('%s', ledger_closed_at) AS INTEGER) > ?
+          OR (CAST(strftime('%s', ledger_closed_at) AS INTEGER) = ? AND id > ?))`,
+      );
+      params.push(decoded.t, decoded.t, decoded.id);
+    }
+    if (eventTypes && eventTypes.length > 0) {
+      const rawNames = rawEventNamesForTypes(eventTypes);
+      clauses.push(`LOWER(name) IN (${rawNames.map(() => "?").join(", ")})`);
+      params.push(...rawNames);
+    }
+    // One extra row so has_more is exact without a COUNT over the table.
     const rows = store.db
       .prepare(
         `SELECT id, stream_id, name, ledger_closed_at, payload
-         FROM events ORDER BY ledger ASC, id ASC LIMIT 1000`,
+         FROM events
+         ${clauses.length > 0 ? `WHERE ${clauses.join(" AND ")}` : ""}
+         ORDER BY CAST(strftime('%s', ledger_closed_at) AS INTEGER) ASC, id ASC
+         LIMIT ?`,
       )
-      .all() as Array<{
+      .all(...params, limit + 1) as Array<{
       id: number | string;
       stream_id: string | null;
       name: string;
@@ -1379,7 +1471,7 @@ export function createApp(
     res.json(result);
   });
 
-  app.get("/api/integrations/streams/:id", (req, res) => {
+  app.get("/api/integrations/streams/:id", requireIntegrationsAuth, (req, res) => {
     const stream = store.getStream(routeId(req));
     if (!stream) {
       res.status(404).json({ error: "Stream not found", code: "not_found" });
@@ -1399,7 +1491,7 @@ export function createApp(
     res.json({ stream, accrual: snapshot });
   });
 
-  app.get("/api/integrations/streams", (req, res) => {
+  app.get("/api/integrations/streams", requireIntegrationsAuth, (req, res) => {
     const address = typeof req.query.address === "string" ? req.query.address.trim() : "";
     if (!address) {
       res.status(400).json({ error: "address query parameter is required", code: "invalid_request" });
@@ -1419,7 +1511,7 @@ export function createApp(
     });
   });
 
-  app.post("/api/integrations/draft-stream", (req, res) => {
+  app.post("/api/integrations/draft-stream", requireIntegrationsAuth, (req, res) => {
     try {
       const { recipient, token, amount, duration_seconds, memo, app_base_url } = req.body || {};
       const draft = buildDraftStreamIntent({

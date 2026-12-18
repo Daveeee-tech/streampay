@@ -9,6 +9,7 @@ import {
   computeAccrualSnapshot,
   buildDraftStreamIntent,
   encodePollCursor,
+  rawEventNamesForTypes,
   CANONICAL_TRIGGER_EVENTS,
   type RawIndexedEvent,
 } from "./automation.js";
@@ -164,3 +165,11 @@ describe("Automation Integrations: Zapier, Make, n8n & Polling Fallback (Issue #
   });
 });
 
+
+describe("polling SQL filter mapping (#813 regression)", () => {
+  it("maps canonical types to every raw indexed name", () => {
+    assert.deepEqual(rawEventNamesForTypes(["stream_created"]).sort(), ["create", "created", "stream_created"]);
+    assert.ok(rawEventNamesForTypes(["withdrawn"]).includes("stream_withdrawn"));
+    assert.deepEqual(rawEventNamesForTypes(["custom_event"]), ["custom_event"]);
+  });
+});

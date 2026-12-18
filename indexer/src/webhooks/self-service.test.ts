@@ -183,3 +183,44 @@ describe("Webhook Signing-Key Self-Service, Test-Fire & Delivery Inspector (Issu
   });
 });
 
+
+describe("revoked signing keys stop signing (#810 regression)", () => {
+  it("revoking the last key disables the endpoint and removes the secret from signing", async () => {
+    const { store, registry, selfService, principalA, clock } = setupHarness();
+    const created = await registry.create(principalA, {
+      url: "https://hooks.example.com/revoke-all",
+      events: ["*"],
+    });
+    const epId = created.subscription.id;
+    const secret = created.secret_once;
+    const keys = selfService.listKeys(principalA, epId);
+    assert.equal(keys.length, 1);
+
+    selfService.revokeKey(principalA, epId, keys[0].key_id);
+
+    const ep = store.webhooks.getEndpointForTenant(epId, "tenant_a")!;
+    assert.equal(ep.status, "disabled");
+    assert.equal(ep.previous_secret ?? null, null);
+    assert.notEqual(ep.secret, secret);
+    assert.equal(store.webhooks.activeSigningSecrets(ep, clock()).includes(secret), false);
+    // No deliveries are queued for a disabled endpoint.
+    assert.equal(
+      store.webhooks.queueDeliveriesForEvent(
+        { id: "evt_revoke", name: "stream_created", streamId: "1", ledgerClosedAt: new Date(clock()).toISOString(), data: {} },
+        { tenantId: "tenant_a" },
+      ),
+      0,
+    );
+    // Test-fire refuses instead of signing with the revoked key.
+    await assert.rejects(
+      () => selfService.testFire(principalA, epId),
+      (err: unknown) => err instanceof SubscriptionError && err.code === "invalid_secret",
+    );
+
+    // Minting a fresh key re-enables the endpoint with only the new secret.
+    const fresh = selfService.createKey(principalA, epId, "replacement");
+    const ep2 = store.webhooks.getEndpointForTenant(epId, "tenant_a")!;
+    assert.equal(ep2.status, "active");
+    assert.deepEqual(store.webhooks.activeSigningSecrets(ep2, clock()), [fresh.secret]);
+  });
+});

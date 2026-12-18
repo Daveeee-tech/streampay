@@ -90,6 +90,11 @@ export function requiredScope(method: string, rawPath: string): ApiKeyScope | nu
   if (path === "/api/analytics/rebuild" || path === "/api/analytics/refresh") return "analytics:admin";
   if (path.startsWith("/api/analytics/")) return "analytics:read";
   if (path.startsWith("/api/webhooks/")) return "webhooks:admin";
+  // Automation integrations (#813): polling + stream reads + non-custodial
+  // draft links are read-surface; a streams:read key may use them, and no
+  // unauthenticated caller may (previously fell through to operator:admin
+  // under enforcement and to no auth at all without it).
+  if (path === "/api/integrations" || path.startsWith("/api/integrations/")) return "streams:read";
   if (path.startsWith("/api/outbox/")) return "outbox:replay";
   if (path === "/graphql") return "streams:read";
   if (path === "/streams" || path.startsWith("/streams/")) return "streams:read";
@@ -137,6 +142,7 @@ const KNOWN_SEGMENTS: ReadonlySet<string> = new Set([
   "offramp", "breaks", "records", "reconcile", "ingest",
   "rotations", "test", "quota", "expire", "sla",
   "privacy", "retention", "run", "report", "policy", "asset-impact",
+  "integrations", "poll", "draft-stream",
 ]);
 
 /**

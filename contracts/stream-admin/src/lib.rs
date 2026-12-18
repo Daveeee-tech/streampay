@@ -81,6 +81,9 @@ mod dispute_test;
 mod governance_test;
 
 #[cfg(test)]
+mod incident_drill_test;
+
+#[cfg(test)]
 mod lineage_test;
 
 #[cfg(test)]

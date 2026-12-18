@@ -528,7 +528,7 @@ describe("indexer read-API routes conform to openapi.json", () => {
     // in this harness so the historical read routes answer as before, while
     // the management routes authenticate the seeded keys:admin key themselves.
     const seededKey = store.apiKeys.createKey(
-      { tenantId: "acme", name: "contract", scopes: ["keys:admin"] },
+      { tenantId: "acme", name: "contract", scopes: ["keys:admin", "streams:read"] },
       "contract-test",
       Date.now(),
     );
@@ -799,16 +799,23 @@ describe("indexer read-API routes conform to openapi.json", () => {
     const auditLogs = await request(baseUrl, "/api/webhooks/audit");
     assertResponse("listWebhookAuditLogs", auditLogs.status, auditLogs.json);
 
-    const poll = await request(baseUrl, "/api/integrations/events/poll?limit=10");
+    // Integrations require auth (#813): no key -> 401, streams:read key -> 200.
+    const unauthPoll = await request(baseUrl, "/api/integrations/events/poll?limit=10");
+    assert.equal(unauthPoll.status, 401);
+    assertResponse("pollIntegrationEvents", unauthPoll.status, unauthPoll.json);
+    const unauthDraft = await request(baseUrl, "/api/integrations/draft-stream", "POST", {});
+    assert.equal(unauthDraft.status, 401);
+
+    const poll = await request(baseUrl, "/api/integrations/events/poll?limit=10", "GET", undefined, { "x-api-key": apiKeyPlaintext });
     assert.equal(poll.status, 200);
     assertResponse("pollIntegrationEvents", poll.status, poll.json);
     assert.equal(poll.json.resync_required, false);
 
-    const streamsByAddr = await request(baseUrl, "/api/integrations/streams?address=GAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAWHF");
+    const streamsByAddr = await request(baseUrl, "/api/integrations/streams?address=GAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAWHF", "GET", undefined, { "x-api-key": apiKeyPlaintext });
     assert.equal(streamsByAddr.status, 200);
     assertResponse("listIntegrationStreamsByAddress", streamsByAddr.status, streamsByAddr.json);
 
-    const streamSnap = await request(baseUrl, "/api/integrations/streams/1");
+    const streamSnap = await request(baseUrl, "/api/integrations/streams/1", "GET", undefined, { "x-api-key": apiKeyPlaintext });
     assert.equal(streamSnap.status, 200);
     assertResponse("getIntegrationStreamSnapshot", streamSnap.status, streamSnap.json);
 
@@ -817,9 +824,32 @@ describe("indexer read-API routes conform to openapi.json", () => {
       token: "USDC",
       amount: "500",
       duration_seconds: 86400,
-    });
+    }, { "x-api-key": apiKeyPlaintext });
     assert.equal(draft.status, 201);
     assert.equal(draft.json.custodial, false);
+
+    // Polling pages past the oldest 1000 rows (#813 regression): seed 1005
+    // events and walk the cursor to the newest one.
+    const insert = store.db.prepare(
+      "INSERT INTO events (id, stream_id, name, ledger, ledger_closed_at, payload) VALUES (?, '1', 'created', ?, ?, '{}')",
+    );
+    const baseMs = Date.now() - 2000_000;
+    for (let i = 0; i < 1005; i++) {
+      insert.run(`evt_poll_${String(i).padStart(4, "0")}`, 1000 + i, new Date(baseMs + i * 1000).toISOString());
+    }
+    const seen = new Set<string>();
+    let cursor: string | undefined;
+    for (let page = 0; page < 30; page++) {
+      const q = cursor ? `?limit=100&cursor=${encodeURIComponent(cursor)}` : "?limit=100";
+      const res = await request(baseUrl, `/api/integrations/events/poll${q}`, "GET", undefined, { "x-api-key": apiKeyPlaintext });
+      assert.equal(res.status, 200);
+      for (const item of res.json.items) seen.add(item.event_id);
+      if (!res.json.has_more) break;
+      cursor = res.json.next_cursor;
+      assert.ok(cursor);
+    }
+    assert.ok(seen.has("evt_poll_1004"), "polling never reached events past the oldest 1000");
+    assert.ok(seen.size >= 1005);
   });
 
   it("exercises every documented operation", () => {

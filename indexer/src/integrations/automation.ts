@@ -145,6 +145,29 @@ export function normalizeTriggerEventName(rawName: string): string {
   }
 }
 
+/** Raw indexed event names that normalize to each canonical trigger event. */
+export const RAW_EVENT_NAMES_BY_CANONICAL: Record<string, string[]> = {
+  stream_created: ["created", "create", "stream_created"],
+  stream_withdrawn: ["withdrawn", "withdraw", "stream_withdrawn"],
+  stream_cancelled: ["cancelled", "canceled", "cancel", "stream_cancelled"],
+  stream_paused: ["paused", "pause", "stream_paused"],
+  stream_ending_soon: ["ending_soon", "stream_ending_soon"],
+};
+
+/**
+ * Raw `events.name` values matching the requested canonical event types, so
+ * the polling route can filter in SQL before paging instead of filtering a
+ * fixed-size window in memory (which starved newer events).
+ */
+export function rawEventNamesForTypes(eventTypes: string[]): string[] {
+  const names = new Set<string>();
+  for (const type of eventTypes) {
+    const canonical = normalizeTriggerEventName(type);
+    for (const raw of RAW_EVENT_NAMES_BY_CANONICAL[canonical] ?? [canonical]) names.add(raw);
+  }
+  return [...names];
+}
+
 /**
  * Polls canonical automation events with cursor pagination, dedupe keys, and explicit
  * cursor-expiry resync detection (never silent gaps).

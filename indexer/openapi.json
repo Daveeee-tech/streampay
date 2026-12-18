@@ -1659,8 +1659,24 @@
                 }
               }
             }
+          },
+          "401": {
+            "description": "Authentication required: streams:read API key or tenant webhook key",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true
+                }
+              }
+            }
           }
-        }
+        },
+        "security": [
+          {
+            "ApiKeyAuth": []
+          }
+        ]
       }
     },
     "/api/integrations/streams": {
@@ -1703,8 +1719,24 @@
                 }
               }
             }
+          },
+          "401": {
+            "description": "Authentication required: streams:read API key or tenant webhook key",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true
+                }
+              }
+            }
           }
-        }
+        },
+        "security": [
+          {
+            "ApiKeyAuth": []
+          }
+        ]
       }
     },
     "/api/integrations/streams/{id}": {
@@ -1757,8 +1789,24 @@
                 }
               }
             }
+          },
+          "401": {
+            "description": "Authentication required: streams:read API key or tenant webhook key",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true
+                }
+              }
+            }
           }
-        }
+        },
+        "security": [
+          {
+            "ApiKeyAuth": []
+          }
+        ]
       }
     }
   },
