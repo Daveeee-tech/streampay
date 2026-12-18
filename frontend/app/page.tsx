@@ -30,6 +30,7 @@ import { useLocale } from "@/lib/i18n/provider";
 import StreamForm from "@/components/StreamForm";
 import BatchStreamForm from "@/components/BatchStreamForm";
 import PayrollPlanningPanel from "@/components/PayrollPlanningPanel";
+import RecipientOnboardingChecklist from "@/components/RecipientOnboardingChecklist";
 import StreamList from "@/components/StreamList";
 import TaxLotExport from "@/components/TaxLotExport";
 import WalletButton from "@/components/WalletButton";
@@ -287,6 +288,14 @@ export default function Home() {
       <p className="muted">
         {t("home.connectedLabel")} <code>{address}</code>
       </p>
+
+      <RecipientOnboardingChecklist
+        address={address}
+        streams={streams}
+        onDiscover={discover}
+        onClaimAll={handleClaimAll}
+        claimAllLoading={claimAllLoading}
+      />
 
       <TaxLotExport address={address} />
 

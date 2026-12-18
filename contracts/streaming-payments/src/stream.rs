@@ -654,6 +654,14 @@ pub enum DataKey {
         doc = " Reverse index from stream id to active/proposed swap id (persistent storage)."
     )]
     StreamSwap(u64),
+    // Issue #788: appended at the end on purpose — inserting a variant
+    // mid-enum would renumber every later discriminant and corrupt the
+    // storage keys of already-deployed state.
+    #[cfg_attr(
+        not(target_family = "wasm"),
+        doc = " Whether a template version has been deprecated/superseded by admin (persistent storage)."
+    )]
+    TemplateDeprecated(u32, u32),
 }
 
 /// Freeze point of stream `id` while it is paused; `None` while it streams.

@@ -646,6 +646,14 @@ export interface TemplateApprovedEvent {
   duration: bigint;
 }
 
+/** Event key `template_deprecated` — fingerprint `sha256:edf92e95779e6e3d6c4e39a7ac58dd1bc754ccba77aeefaaddeeff4131f4b0b6`. */
+export interface TemplateDeprecatedEvent {
+  template_id: number;
+  version: number;
+  deprecated_at: bigint;
+  reason_hash: Uint8Array | null;
+}
+
 /** Emitted when a stream is instantiated from an approved template. */
 /** Event key `template_instantiated` — fingerprint `sha256:63f92af80b873f8cd742077a72498031574d7aa73521cd714154b8a3e3b588af`. */
 export interface TemplateInstantiatedEvent {
@@ -655,6 +663,21 @@ export interface TemplateInstantiatedEvent {
   sender: string;
   recipient: string;
   deposit: bigint;
+}
+
+/** Event key `template_registered` — fingerprint `sha256:c73f079bd6250e0c2c6b109879f4a260a402c99ed2a7d11e3a4a7b8c34a3194a`. */
+export interface TemplateRegisteredEvent {
+  template_id: number;
+  version: number;
+}
+
+/** Event key `template_superseded` — fingerprint `sha256:eba81deab756cda8ec64404b807ab34db772409df188bb486bad24e87f5c0dd9`. */
+export interface TemplateSupersededEvent {
+  template_id: number;
+  version: number;
+  superseded_by: number;
+  deprecated_at: bigint;
+  reason_hash: Uint8Array | null;
 }
 
 /** Emitted when a pending contract upgrade is cancelled by the governor. */
@@ -750,7 +773,10 @@ export const EVENT_KEYS = {
   StreamToppedUp: "stream_topped_up",
   StreamsCreated: "streams_created",
   TemplateApproved: "template_approved",
+  TemplateDeprecated: "template_deprecated",
   TemplateInstantiated: "template_instantiated",
+  TemplateRegistered: "template_registered",
+  TemplateSuperseded: "template_superseded",
   UpgradeCancelled: "upgrade_cancelled",
   UpgradeProposed: "upgrade_proposed",
   Withdrawn: "withdrawn",
@@ -760,7 +786,7 @@ export const EVENT_KEYS = {
 export type ContractEventName = (typeof EVENT_KEYS)[keyof typeof EVENT_KEYS];
 
 /** Every event this registry knows about, even if a consumer ignores it. */
-export const ALL_CONTRACT_EVENT_NAMES: readonly ContractEventName[] = ["advance_drawn", "advance_liquidated", "advance_repaid", "batch_withdraw_summary", "beneficiary_enrolled", "condition_expired", "condition_met", "condition_registered", "contract_frozen_state_changed", "contract_upgraded", "dispute_expired", "dispute_raised", "dispute_resolved", "fee_charged", "fee_withdrawn", "governance_action_executed", "governance_action_proposed", "governance_action_signed", "governance_action_vetoed", "governance_signers_set", "hook_failed", "hook_invoked", "hook_registered", "merge_stream", "migration_exported", "migration_finalized", "migration_imported", "operator_key_rotated", "oracle_config_updated", "oracle_stale_fallback", "oracle_time_reported", "ownership_accepted", "ownership_proposed", "policy_asset_executed", "policy_asset_queued", "policy_handoff_accepted", "policy_handoff_cancelled", "policy_handoff_proposed", "policy_initialized", "rate_change_accepted", "rate_change_proposed", "reputation_updated", "scheduled_intent_cancelled", "scheduled_intent_expired", "scheduled_stream_executed", "sender_transfer_expired", "sender_transfer_proposed", "sender_transferred", "split_stream", "sponsor_active_set", "sponsor_claim", "sponsor_registered", "storage_migrated", "stream_cancelled", "stream_created", "stream_nft_link_failed", "stream_nft_minted", "stream_paused", "stream_policy_set", "stream_record_migrated", "stream_refund_target_changed", "stream_resumed", "stream_scheduled", "stream_swept", "stream_topped_up", "streams_created", "template_approved", "template_instantiated", "upgrade_cancelled", "upgrade_proposed", "withdrawn"] as const;
+export const ALL_CONTRACT_EVENT_NAMES: readonly ContractEventName[] = ["advance_drawn", "advance_liquidated", "advance_repaid", "batch_withdraw_summary", "beneficiary_enrolled", "condition_expired", "condition_met", "condition_registered", "contract_frozen_state_changed", "contract_upgraded", "dispute_expired", "dispute_raised", "dispute_resolved", "fee_charged", "fee_withdrawn", "governance_action_executed", "governance_action_proposed", "governance_action_signed", "governance_action_vetoed", "governance_signers_set", "hook_failed", "hook_invoked", "hook_registered", "merge_stream", "migration_exported", "migration_finalized", "migration_imported", "operator_key_rotated", "oracle_config_updated", "oracle_stale_fallback", "oracle_time_reported", "ownership_accepted", "ownership_proposed", "policy_asset_executed", "policy_asset_queued", "policy_handoff_accepted", "policy_handoff_cancelled", "policy_handoff_proposed", "policy_initialized", "rate_change_accepted", "rate_change_proposed", "reputation_updated", "scheduled_intent_cancelled", "scheduled_intent_expired", "scheduled_stream_executed", "sender_transfer_expired", "sender_transfer_proposed", "sender_transferred", "split_stream", "sponsor_active_set", "sponsor_claim", "sponsor_registered", "storage_migrated", "stream_cancelled", "stream_created", "stream_nft_link_failed", "stream_nft_minted", "stream_paused", "stream_policy_set", "stream_record_migrated", "stream_refund_target_changed", "stream_resumed", "stream_scheduled", "stream_swept", "stream_topped_up", "streams_created", "template_approved", "template_deprecated", "template_instantiated", "template_registered", "template_superseded", "upgrade_cancelled", "upgrade_proposed", "withdrawn"] as const;
 
 /** Narrow an arbitrary RPC event name to a registered contract event. */
 export function isContractEventName(name: string): name is ContractEventName {
@@ -836,7 +862,10 @@ export const EVENT_STRUCT_BY_KEY: Record<ContractEventName, string> = {
   "stream_topped_up": "StreamToppedUp",
   "streams_created": "StreamsCreated",
   "template_approved": "TemplateApproved",
+  "template_deprecated": "TemplateDeprecated",
   "template_instantiated": "TemplateInstantiated",
+  "template_registered": "TemplateRegistered",
+  "template_superseded": "TemplateSuperseded",
   "upgrade_cancelled": "UpgradeCancelled",
   "upgrade_proposed": "UpgradeProposed",
   "withdrawn": "Withdrawn",
@@ -928,7 +957,10 @@ export const EVENT_SHAPES: Record<ContractEventName, EventShape> = {
   "stream_topped_up": { struct: "StreamToppedUp", eventKey: "stream_topped_up", fingerprint: "sha256:846293901988cf6cfb2fc5e8a7821a66f8c61c2496e7e4c52c0e2f099df932c9", topics: [{"name":"stream_id","type":"u64"}], data: [{"name":"sender","type":"Address"},{"name":"amount","type":"i128"},{"name":"new_deposit","type":"i128"}] },
   "streams_created": { struct: "StreamsCreated", eventKey: "streams_created", fingerprint: "sha256:affd0ccd120eb20fa19a2b6072ab17bb95cf1349fdc89898e4eb9187583fbdd3", topics: [{"name":"sender","type":"Address"}], data: [{"name":"stream_ids","type":"Vec<u64>"}] },
   "template_approved": { struct: "TemplateApproved", eventKey: "template_approved", fingerprint: "sha256:2556ce26fef265a2d6a39bec5ffe01924ad60ca4e3bd4f96310ad439fb6f0b3b", topics: [{"name":"template_id","type":"u32"}], data: [{"name":"version","type":"u32"},{"name":"token","type":"Address"},{"name":"duration","type":"u64"}] },
+  "template_deprecated": { struct: "TemplateDeprecated", eventKey: "template_deprecated", fingerprint: "sha256:edf92e95779e6e3d6c4e39a7ac58dd1bc754ccba77aeefaaddeeff4131f4b0b6", topics: [{"name":"template_id","type":"u32"},{"name":"version","type":"u32"}], data: [{"name":"deprecated_at","type":"u64"},{"name":"reason_hash","type":"Option<BytesN<32>>"}] },
   "template_instantiated": { struct: "TemplateInstantiated", eventKey: "template_instantiated", fingerprint: "sha256:63f92af80b873f8cd742077a72498031574d7aa73521cd714154b8a3e3b588af", topics: [{"name":"template_id","type":"u32"}], data: [{"name":"version","type":"u32"},{"name":"stream_id","type":"u64"},{"name":"sender","type":"Address"},{"name":"recipient","type":"Address"},{"name":"deposit","type":"i128"}] },
+  "template_registered": { struct: "TemplateRegistered", eventKey: "template_registered", fingerprint: "sha256:c73f079bd6250e0c2c6b109879f4a260a402c99ed2a7d11e3a4a7b8c34a3194a", topics: [{"name":"template_id","type":"u32"},{"name":"version","type":"u32"}], data: [] },
+  "template_superseded": { struct: "TemplateSuperseded", eventKey: "template_superseded", fingerprint: "sha256:eba81deab756cda8ec64404b807ab34db772409df188bb486bad24e87f5c0dd9", topics: [{"name":"template_id","type":"u32"},{"name":"version","type":"u32"}], data: [{"name":"superseded_by","type":"u32"},{"name":"deprecated_at","type":"u64"},{"name":"reason_hash","type":"Option<BytesN<32>>"}] },
   "upgrade_cancelled": { struct: "UpgradeCancelled", eventKey: "upgrade_cancelled", fingerprint: "sha256:f37b6e8e716733fe20e8a2dcba11444e9e1e842470b97f9b6d820f26db976523", topics: [{"name":"new_wasm_hash","type":"BytesN<32>"}], data: [{"name":"cancelled_by","type":"Address"}] },
   "upgrade_proposed": { struct: "UpgradeProposed", eventKey: "upgrade_proposed", fingerprint: "sha256:ab70c35bf98b5e08a1067687e23f361f518f99754db27f14f84208d543cce5ed", topics: [{"name":"new_wasm_hash","type":"BytesN<32>"}], data: [{"name":"unlock_time","type":"u64"},{"name":"proposer","type":"Address"}] },
   "withdrawn": { struct: "Withdrawn", eventKey: "withdrawn", fingerprint: "sha256:f236ec39ef8dd77ec1e7b30edbfc08ea71734a2ddc55d234bc8e434f8dcf3277", topics: [{"name":"stream_id","type":"u64"}], data: [{"name":"recipient","type":"Address"},{"name":"amount","type":"i128"},{"name":"withdrawn_total","type":"i128"}] },
@@ -1003,7 +1035,10 @@ export const EVENT_FINGERPRINTS: Record<string, string> = {
   "StreamToppedUp": "sha256:846293901988cf6cfb2fc5e8a7821a66f8c61c2496e7e4c52c0e2f099df932c9",
   "StreamsCreated": "sha256:affd0ccd120eb20fa19a2b6072ab17bb95cf1349fdc89898e4eb9187583fbdd3",
   "TemplateApproved": "sha256:2556ce26fef265a2d6a39bec5ffe01924ad60ca4e3bd4f96310ad439fb6f0b3b",
+  "TemplateDeprecated": "sha256:edf92e95779e6e3d6c4e39a7ac58dd1bc754ccba77aeefaaddeeff4131f4b0b6",
   "TemplateInstantiated": "sha256:63f92af80b873f8cd742077a72498031574d7aa73521cd714154b8a3e3b588af",
+  "TemplateRegistered": "sha256:c73f079bd6250e0c2c6b109879f4a260a402c99ed2a7d11e3a4a7b8c34a3194a",
+  "TemplateSuperseded": "sha256:eba81deab756cda8ec64404b807ab34db772409df188bb486bad24e87f5c0dd9",
   "UpgradeCancelled": "sha256:f37b6e8e716733fe20e8a2dcba11444e9e1e842470b97f9b6d820f26db976523",
   "UpgradeProposed": "sha256:ab70c35bf98b5e08a1067687e23f361f518f99754db27f14f84208d543cce5ed",
   "Withdrawn": "sha256:f236ec39ef8dd77ec1e7b30edbfc08ea71734a2ddc55d234bc8e434f8dcf3277"

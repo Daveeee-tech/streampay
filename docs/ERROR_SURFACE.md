@@ -126,7 +126,7 @@ Every expected failure is a `StreamError` with a stable numeric code. This docum
 | 116 | `TemplateNotFound` | reachable (1 branch(es)) | `instantiate_template` | template id and version not found |
 | 117 | `TemplateAlreadyApproved` | reachable (1 branch(es)) | `approve_template` | template version has already been approved |
 | 118 | `TemplateVersionMismatch` | reachable (1 branch(es)) | `approve_template` | template version must be exactly next in sequence |
-| 119 | `TemplateValidationFailed` | reachable (1 branch(es)) | `approve_template` | template parameters fail validation against policy |
+| 119 | `TemplateValidationFailed` | reachable (2 branch(es)) | `approve_template`, `deprecate_template`, `register_template`, `supersede_template` | template parameters fail validation against policy; template registry state transition or version reference is invalid |
 | 120 | `TemplateRateInvalid` | reachable (1 branch(es)) | `approve_template` | template stream rate evaluates to zero or overflow |
 | 121 | `HookAlreadyRegistered` | reachable (1 branch(es)) | `register_hook` | a callback hook is already registered for this event class |
 | 122 | `HookNotFound` | reachable (1 branch(es)) | `unregister_hook` | no callback hook found to unregister |
@@ -377,6 +377,7 @@ Every expected failure is a `StreamError` with a stable numeric code. This docum
 | `StreamNotFound` | admin | `withdraw_many`, `raise_dispute`, `expire_dispute`, `resolve_dispute`, `required_dispute_bond`, `sponsored_withdraw`, `propose_ownership_transfer`, `accept_ownership_transfer`, `propose_rate_change`, `accept_rate_change`, `propose_sender_transfer`, `accept_sender_transfer`, `split_stream`, `merge_streams` | `StreamNotFound` | 1 | no stream is stored under the id | reachable |
 | `WithdrawManyNotStreamRecipient` | admin | `withdraw_many` | `NotAuthorized` | 12 | a stream in the batch belongs to a different recipient than the caller | reachable |
 | `WithdrawMaxNothingToWithdraw` | admin | `withdraw_many` | `NothingToWithdraw` | 13 | nothing has accrued yet, or everything accrued was already withdrawn | reachable |
+| `TemplateRegistryInvalid` | admin | `register_template`, `deprecate_template`, `supersede_template` | `TemplateValidationFailed` | 119 | template registry state transition or version reference is invalid | reachable |
 
 ## Retired codes
 

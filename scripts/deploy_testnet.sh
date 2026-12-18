@@ -157,6 +157,11 @@ else
   info "Admin Wasm binary ready at: $ADMIN_WASM"
 fi
 
+# Size gate for both artifacts (core budget mirrors CI; admin budget in
+# scripts/check_wasm_size.sh). An over-budget admin Wasm must fail here,
+# before anything is deployed, not at install time on-chain.
+bash "$REPO_ROOT/scripts/check_wasm_size.sh" "$WASM_ABS" "$ADMIN_WASM_ABS"
+
 # ---------------------------------------------------- 2b. verify before deploy
 # A public chain cannot un-deploy, so the bytes are proven *before* they go on,
 # never after. This runs the same check an independent auditor would: recompute

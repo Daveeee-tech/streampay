@@ -5,6 +5,16 @@
 `stream_admin.wasm` 98,564 bytes** — see
 [The split](#the-split-441-core--stream-admin-171161-b--126843-b) and
 `docs/SPLIT_DESIGN.md`.
+
+**Admin gate:** `stream_admin.wasm` is gated by
+`scripts/check_wasm_size.sh` (`npm run wasm:size`, also run by
+`scripts/deploy_testnet.sh` after building both artifacts) against the
+128 KiB protocol ceiling and a 112 KiB budget (103,430 B measured
+with the #788 template registry, 11,258 B headroom)
+(`ADMIN_WASM_SIZE_BUDGET_KB`). CI's contract job still builds and gates
+only the core Wasm inline; wiring the admin build + this script into
+that job needs a workflow edit, which is the remaining step to make the
+admin gate a merge gate rather than a deploy/local gate.
 Everything above that section is the history of how the gate got here, kept
 because each re-baseline records *why* the number moved, not just where it is.
 

@@ -67,3 +67,33 @@ export function saveStreamId(address: string, id: string): void {
     window.localStorage.setItem(keyFor(address), JSON.stringify(ids));
   }
 }
+
+/**
+ * Clears locally cached stream IDs for a specific address or all addresses on
+ * this network. Does not affect onchain state (which is immutable).
+ */
+export function clearLocalStreamCache(address?: string): number {
+  if (typeof window === "undefined") return 0;
+  try {
+    if (address) {
+      const key = keyFor(address);
+      const existed = window.localStorage.getItem(key) !== null;
+      window.localStorage.removeItem(key);
+      return existed ? 1 : 0;
+    }
+    const prefix = `streampay:${NETWORK_LABEL}:`;
+    const toRemove: string[] = [];
+    for (let i = 0; i < window.localStorage.length; i++) {
+      const k = window.localStorage.key(i);
+      if (k && k.startsWith(prefix) && k.endsWith(":streamIds")) {
+        toRemove.push(k);
+      }
+    }
+    for (const k of toRemove) {
+      window.localStorage.removeItem(k);
+    }
+    return toRemove.length;
+  } catch {
+    return 0;
+  }
+}

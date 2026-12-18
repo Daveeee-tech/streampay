@@ -302,8 +302,8 @@ export function describeMutation(mutation: GovernanceMutation, snapshot: Governa
     return {
       title,
       details: mutation.kind === "assetPropose"
-        ? ["This queues the change; it does not alter the allowlist immediately.", "Only new streams are affected; withdrawals and refunds remain available."]
-        : ["Execution is permissionless on-chain after the timelock; this console only offers it to the policy admin.", "The contract re-checks the queue and timelock before applying the change."],
+        ? ["This queues the change; it does not alter the allowlist immediately.", "Only new streams are affected; withdrawals and refunds remain available (anti-brick invariant)."]
+        : ["Execution is permissionless on-chain after the timelock expires and is available to any connected wallet.", "The contract re-checks the queue and timelock before applying the change."],
       delaySeconds: mutation.kind === "assetPropose" ? snapshot.policyTimelockDelay : 0n,
       requiredSignatures: 0,
     };
@@ -346,11 +346,13 @@ export function canReviewMutation(mutation: GovernanceMutation, snapshot: Govern
     case "execute":
       return snapshot.initialized && snapshot.signers.includes(address);
     case "assetPropose":
-    case "assetExecute":
     case "policySetDelay":
     case "policyProposeHandoff":
     case "policyCancelHandoff":
       return snapshot.policyAdmin === address;
+    case "assetExecute":
+      // Permissionless execution: any connected wallet can execute once timelock expires.
+      return true;
     case "policyAcceptHandoff":
       return snapshot.pendingPolicyAdmin === address;
     case "governorAccept":

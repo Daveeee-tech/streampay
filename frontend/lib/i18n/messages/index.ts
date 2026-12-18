@@ -100,6 +100,7 @@ export interface MessageParams {
   "timeline.segment": { amount: string; seconds: number };
   "timeline.page": { page: number; pages: number };
   "timeline.kind": { kind: string };
+  "onboarding.progress": { done: number; total: number };
 }
 
 export type ParamsOf<K extends MessageKey> = K extends keyof MessageParams
@@ -187,6 +188,7 @@ export const MESSAGE_SAMPLES: { [K in keyof MessageParams]: MessageParams[K] } =
   "timeline.segment": { amount: "0,5", seconds: 3600 },
   "timeline.page": { page: 1, pages: 3 },
   "timeline.kind": { kind: "withdrawn" },
+  "onboarding.progress": { done: 3, total: 6 },
 };
 
 /** Every key, in catalog order. Used by the snapshot suite and the CI check. */

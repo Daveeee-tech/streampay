@@ -17,6 +17,7 @@ const mocks = vi.hoisted(() => ({
   prepare: vi.fn(),
   submit: vi.fn(),
   readAsset: vi.fn(),
+  readImpact: vi.fn(),
   wallet: {
     address: "GCFIRY65OQE7DFP5KLNS2PF2LVZMUZYJX4OZIEQ36N2IQANUB5XVYOJR",
     walletName: "Freighter",
@@ -46,6 +47,7 @@ vi.mock("@/lib/governance-client", async (importOriginal) => {
     prepareGovernanceMutation: mocks.prepare,
     submitPreparedGovernanceMutation: mocks.submit,
     readAssetPolicy: mocks.readAsset,
+    readAssetImpactPreview: mocks.readImpact,
   };
 });
 
@@ -96,6 +98,7 @@ beforeEach(() => {
   mocks.wallet.address = SIGNER_A;
   mocks.wallet.connectionState = "connected";
   mocks.read.mockResolvedValue(fixture());
+  mocks.readImpact.mockResolvedValue({});
   mocks.prepare.mockResolvedValue({ xdr: "prepared-xdr", minFee: "123", preparedAt: Date.now() });
   mocks.submit.mockResolvedValue({ txHash: "txhash", result: null });
   HTMLDialogElement.prototype.showModal = function () { this.open = true; };

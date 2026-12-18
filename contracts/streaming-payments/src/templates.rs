@@ -155,3 +155,25 @@ pub fn get_stream_lineage(env: &Env, stream_id: u64) -> Option<TemplateLineage> 
         .persistent()
         .get(&DataKey::StreamTemplateLineage(stream_id))
 }
+
+/// Returns true when (`template_id`, `version`) has been marked deprecated/superseded.
+pub fn is_template_deprecated(env: &Env, template_id: u32, version: u32) -> bool {
+    env.storage()
+        .persistent()
+        .get(&DataKey::TemplateDeprecated(template_id, version))
+        .unwrap_or(false)
+}
+
+/// Marks (`template_id`, `version`) as deprecated/active.
+/// Existing streams' lineage and withdrawal/refund paths are untouched.
+pub fn set_template_deprecated(env: &Env, template_id: u32, version: u32, deprecated: bool) {
+    let key = DataKey::TemplateDeprecated(template_id, version);
+    if deprecated {
+        env.storage().persistent().set(&key, &true);
+        env.storage()
+            .persistent()
+            .extend_ttl(&key, TTL_THRESHOLD_LEDGERS, TTL_EXTEND_LEDGERS);
+    } else {
+        env.storage().persistent().remove(&key);
+    }
+}

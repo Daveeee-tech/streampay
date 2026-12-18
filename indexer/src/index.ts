@@ -15,6 +15,7 @@ import { TenantDirectory, directoryFromEnv, type Principal } from "./webhooks/te
 import { WebhookMetrics } from "./webhooks/metrics.js";
 import { SecretCipher } from "./webhooks/secrets.js";
 import { sanitizeAttributes, sanitizeError } from "./privacy.js";
+import { RetentionConfigError } from "./retention.js";
 import { OutboxDispatcher } from "./outbox/dispatcher.js";
 import { OutboxMetrics } from "./outbox/metrics.js";
 import { httpPushTransport } from "./outbox/http-transport.js";
@@ -1137,6 +1138,74 @@ export function createApp(
       return webhookApi!.registry.sla(principal);
     })
   );
+
+  // Offchain data-retention & privacy controls (#807). Operator surface:
+  // with API-key enforcement on, the scope map requires operator:admin.
+  // Enforcement is opt-in (INDEXER_API_KEYS_ENABLED), so when it is off the
+  // destructive routes fail closed instead of deleting/redacting records
+  // for any unauthenticated caller; the read-only report stays available
+  // like the other operator reads in that mode.
+  const retentionAuthEnforced = apiKeysApi !== undefined && apiKeysApi.enabled !== false;
+  const requireRetentionOperator: express.RequestHandler = (_req, res, next) => {
+    if (retentionAuthEnforced) return next();
+    return res.status(403).json({
+      code: "retention_auth_not_configured",
+      error:
+        "destructive retention routes require API-key enforcement: set INDEXER_API_KEYS_ENABLED=1 and present an operator:admin key",
+      required_scope: "operator:admin",
+    });
+  };
+
+  app.get("/api/privacy/retention", (_req, res) => {
+    res.json(store.retention.getOperatorReport());
+  });
+
+  app.put("/api/privacy/retention", requireRetentionOperator, (req, res) => {
+    try {
+      const updated = store.retention.updateConfig(req.body ?? {});
+      res.json({ config: updated });
+    } catch (err) {
+      if (err instanceof RetentionConfigError) {
+        res.status(400).json({ error: err.message, code: "invalid_retention_config" });
+        return;
+      }
+      throw err;
+    }
+  });
+
+  app.post("/api/privacy/retention/run", requireRetentionOperator, (req, res) => {
+    const dryRun = Boolean(req.body?.dryRun);
+    const report = store.retention.run({ dryRun });
+    res.json(report);
+  });
+
+  app.get("/api/privacy/retention/report", (req, res) => {
+    const limit = Number(req.query.limit || 50);
+    res.json({
+      auditLog: store.retention.getAuditLog(limit),
+      onchainImmutabilityNotice:
+        "Onchain Stellar ledger state is immutable and cannot be erased.",
+    });
+  });
+
+  // Aggregate active stream counts per asset for governance impact preview (#800).
+  // Intentionally returns aggregate counts only (no per-address lists).
+  app.get("/api/policy/asset-impact", (_req, res) => {
+    const rows = store.db
+      .prepare(
+        `SELECT token, COUNT(*) AS active_streams
+         FROM streams
+         WHERE status = 'active' AND token IS NOT NULL
+         GROUP BY token`
+      )
+      .all() as Array<{ token: string; active_streams: number }>;
+    res.json({
+      assets: rows.map((row) => ({
+        token: row.token,
+        activeStreams: row.active_streams,
+      })),
+    });
+  });
 
   app.post(
     "/api/webhooks/rotations/expire",

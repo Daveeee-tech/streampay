@@ -4350,6 +4350,9 @@ impl StreamingPayments {
         Self::require_not_frozen(&env)?;
         let template = templates::get_template(&env, template_id, version)
             .ok_or_else(|| surface::reject(Branch::TemplateNotFound))?;
+        if templates::is_template_deprecated(&env, template_id, version) {
+            return Err(surface::reject(Branch::TemplateValidationFailed));
+        }
 
         if deposit < template.min_deposit || deposit > template.max_deposit {
             return Err(surface::reject(Branch::TemplateValidationFailed));
@@ -4471,6 +4474,27 @@ impl StreamingPayments {
     )]
     pub fn get_stream_swap_id(env: Env, stream_id: u64) -> Option<u64> {
         swaps::get_stream_swap_id(&env, stream_id)
+    }
+
+    pub fn is_template_deprecated(env: Env, template_id: u32, version: u32) -> bool {
+        templates::is_template_deprecated(&env, template_id, version)
+    }
+
+    pub fn admin_set_template_deprecated(
+        env: Env,
+        admin: Address,
+        template_id: u32,
+        version: u32,
+        deprecated: bool,
+    ) -> Result<(), StreamError> {
+        let wired = stream::admin_contract(&env)
+            .ok_or_else(|| surface::reject(Branch::AdminApplyNotAdmin))?;
+        if admin != wired {
+            return Err(surface::reject(Branch::AdminApplyNotAdmin));
+        }
+        admin.require_auth();
+        templates::set_template_deprecated(&env, template_id, version, deprecated);
+        Ok(())
     }
 
     // ------------------------------------------------------ integrator hooks

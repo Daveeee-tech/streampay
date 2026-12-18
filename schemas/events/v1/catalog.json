@@ -404,10 +404,28 @@
       "struct": "TemplateApproved"
     },
     {
+      "event_key": "template_deprecated",
+      "fingerprint": "sha256:edf92e95779e6e3d6c4e39a7ac58dd1bc754ccba77aeefaaddeeff4131f4b0b6",
+      "schema": "events/template_deprecated.json",
+      "struct": "TemplateDeprecated"
+    },
+    {
       "event_key": "template_instantiated",
       "fingerprint": "sha256:63f92af80b873f8cd742077a72498031574d7aa73521cd714154b8a3e3b588af",
       "schema": "events/template_instantiated.json",
       "struct": "TemplateInstantiated"
+    },
+    {
+      "event_key": "template_registered",
+      "fingerprint": "sha256:c73f079bd6250e0c2c6b109879f4a260a402c99ed2a7d11e3a4a7b8c34a3194a",
+      "schema": "events/template_registered.json",
+      "struct": "TemplateRegistered"
+    },
+    {
+      "event_key": "template_superseded",
+      "fingerprint": "sha256:eba81deab756cda8ec64404b807ab34db772409df188bb486bad24e87f5c0dd9",
+      "schema": "events/template_superseded.json",
+      "struct": "TemplateSuperseded"
     },
     {
       "event_key": "upgrade_cancelled",

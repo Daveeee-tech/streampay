@@ -57,6 +57,7 @@ mod schedule;
 mod sponsor;
 pub mod surface;
 mod vesting;
+pub mod template_registry;
 
 #[cfg(any(test, feature = "testutils"))]
 pub mod test_client;
@@ -105,6 +106,7 @@ mod sponsor_test;
 
 #[cfg(test)]
 mod vesting_test;
+mod template_registry_test;
 
 #[cfg(test)]
 mod withdraw_many_test;
@@ -194,6 +196,16 @@ pub trait CoreApi {
         admin: Address,
         asset: Address,
         allowed: bool,
+    ) -> Result<(), StreamError>;
+
+    /// Marks a template version as deprecated/active in the core contract
+    /// so new instantiations are blocked without affecting existing streams.
+    fn admin_set_template_deprecated(
+        env: Env,
+        admin: Address,
+        template_id: u32,
+        version: u32,
+        deprecated: bool,
     ) -> Result<(), StreamError>;
 
     /// Reads a stream record (view on core state, used by the admin
@@ -2413,5 +2425,64 @@ impl StreamAdmin {
     )]
     pub fn get_latest_vesting_tpl_ver(env: Env, template_id: u32) -> u32 {
         vesting::get_latest_vesting_template_version(&env, template_id)
+    }
+
+    // ------------------------------------------------------ template registry (#788)
+
+    pub fn register_template(
+        env: Env,
+        caller: Address,
+        template_id: u32,
+        version: u32,
+    ) -> Result<template_registry::TemplateRegistryEntry, StreamError> {
+        Self::require_governor(&env, &caller)?;
+        Self::require_direct_call(&env)?;
+        template_registry::register_template(&env, template_id, version)
+    }
+
+    pub fn deprecate_template(
+        env: Env,
+        caller: Address,
+        template_id: u32,
+        version: u32,
+        reason_hash: Option<soroban_sdk::BytesN<32>>,
+    ) -> Result<template_registry::TemplateRegistryEntry, StreamError> {
+        Self::require_governor(&env, &caller)?;
+        Self::require_direct_call(&env)?;
+        let core = Self::core_contract(env.clone());
+        template_registry::deprecate_template(&env, &core, template_id, version, reason_hash)
+    }
+
+    pub fn supersede_template(
+        env: Env,
+        caller: Address,
+        template_id: u32,
+        version: u32,
+        superseded_by: u32,
+        reason_hash: Option<soroban_sdk::BytesN<32>>,
+    ) -> Result<template_registry::TemplateRegistryEntry, StreamError> {
+        Self::require_governor(&env, &caller)?;
+        Self::require_direct_call(&env)?;
+        let core = Self::core_contract(env.clone());
+        template_registry::supersede_template(
+            &env,
+            &core,
+            template_id,
+            version,
+            superseded_by,
+            reason_hash,
+        )
+    }
+
+    pub fn get_template_status(
+        env: Env,
+        template_id: u32,
+        version: u32,
+    ) -> Option<template_registry::TemplateRegistryEntry> {
+        template_registry::get_template_status(&env, template_id, version)
+    }
+
+    pub fn list_templates(env: Env, cursor: u32, limit: u32) -> template_registry::TemplatePage {
+        template_registry::list_templates(&env, cursor, limit)
     }
 }

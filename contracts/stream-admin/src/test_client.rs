@@ -18,6 +18,7 @@ use streampay_types::{
 };
 
 use crate::governance::{GovernanceAction, Proposal};
+use crate::template_registry::{TemplatePage, TemplateRegistryEntry};
 
 /// Interface of the StreamPay admin contract.
 #[contractclient(name = "StreamAdminClient")]
@@ -250,6 +251,35 @@ pub trait StreamAdminApi {
     ) -> Result<(), StreamError>;
     fn get_condition(env: Env, stream_id: u64) -> Option<StreamCondition>;
     fn is_release_gated(env: Env, stream_id: u64) -> bool;
+
+    // ------------------------------------------------------ template registry
+    fn register_template(
+        env: Env,
+        caller: Address,
+        template_id: u32,
+        version: u32,
+    ) -> Result<TemplateRegistryEntry, StreamError>;
+    fn deprecate_template(
+        env: Env,
+        caller: Address,
+        template_id: u32,
+        version: u32,
+        reason_hash: Option<BytesN<32>>,
+    ) -> Result<TemplateRegistryEntry, StreamError>;
+    fn supersede_template(
+        env: Env,
+        caller: Address,
+        template_id: u32,
+        version: u32,
+        superseded_by: u32,
+        reason_hash: Option<BytesN<32>>,
+    ) -> Result<TemplateRegistryEntry, StreamError>;
+    fn get_template_status(
+        env: Env,
+        template_id: u32,
+        version: u32,
+    ) -> Option<TemplateRegistryEntry>;
+    fn list_templates(env: Env, cursor: u32, limit: u32) -> TemplatePage;
 
     // ------------------------------------------------------- batch withdrawal
     fn withdraw_many(
