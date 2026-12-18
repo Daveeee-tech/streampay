@@ -68,7 +68,7 @@ fn setup_two_streams(
         client,
         sender_a,
         recipient_a,
-        sender_b,
+        _sender_b,
         recipient_b,
         token_id,
         token_client,
