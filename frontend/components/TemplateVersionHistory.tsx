@@ -12,7 +12,7 @@ type History = {
 };
 
 function duration(value: string) {
-  if (!/^\\d+$/.test(value)) return "Unavailable";
+  if (!/^\d+$/.test(value)) return "Unavailable";
   const seconds = BigInt(value);
   const days = seconds / 86400n;
   const hours = (seconds % 86400n) / 3600n;
@@ -27,7 +27,7 @@ function duration(value: string) {
 }
 
 function createdAt(value: string) {
-  if (!/^\\d+$/.test(value)) return "Unavailable";
+  if (!/^\d+$/.test(value)) return "Unavailable";
   const seconds = Number(value);
   if (!Number.isSafeInteger(seconds) || seconds < 0) return "Unavailable";
   const date = new Date(seconds * 1000);
