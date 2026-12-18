@@ -14,6 +14,7 @@ import type { StreamPolicyView } from "@/lib/stream-types";
 import { useLocale } from "@/lib/i18n/provider";
 import { parseTokenAmount } from "@/lib/i18n/amounts";
 import { durationSecondsFromDays } from "@/lib/duration";
+import RecipientBookPicker from "@/components/RecipientBookPicker";
 import {
   durationSeconds,
   mapCreationErrorToField,
@@ -241,6 +242,17 @@ export default function StreamForm({
       }
     };
 
+  // Picking an address-book entry only fills the field: the same validation,
+  // multisig hints and submit confirmation apply as when it is typed.
+  const selectRecipient = (recipient: string) => {
+    const next: StreamArgs = { ...args, recipient };
+    setArgs(next);
+    setFormError(null);
+    if (fieldErrors.recipient) {
+      setFieldError("recipient", issueForField("recipient", next, asset, policy));
+    }
+  };
+
   async function submit(e: React.FormEvent) {
     e.preventDefault();
     setFormError(null);
@@ -406,6 +418,12 @@ export default function StreamForm({
           )}
         </div>
       </div>
+
+      <RecipientBookPicker
+        sender={sender}
+        currentAddress={args.recipient}
+        onSelect={selectRecipient}
+      />
 
       {senderMultisig && (
         <p className="muted" role="status" data-testid="multisig-sender">
