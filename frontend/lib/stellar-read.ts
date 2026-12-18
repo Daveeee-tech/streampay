@@ -364,49 +364,103 @@ async function simulateReadStrict(
 }
 
 
-/** Read a bounded newest-first template history. Missing versions remain explicit gaps. */
+/** Read one bounded page of newest-first template history. */
 export interface TemplateVersionHistoryEntry {
-  id:number; version:number; token:string; durationSeconds:string; cancelable:boolean;
-  useOracle:boolean; minDeposit:string; maxDeposit:string; createdAt:string;
+  id: number;
+  version: number;
+  token: string;
+  durationSeconds: string;
+  cancelable: boolean;
+  useOracle: boolean;
+  minDeposit: string;
+  maxDeposit: string;
+  createdAt: string;
 }
-export async function readTemplateVersionHistory(templateId:number, limit=25):Promise<{latestVersion:number;entries:TemplateVersionHistoryEntry[];gaps:number[]}> {
-  if(!Number.isInteger(templateId)||templateId<0) throw new RangeError("Invalid template id");
-  const bounded=Math.max(1,Math.min(50,Math.floor(limit)));
-  const latestRet=await simulateReadStrict("get_latest_template_version",[u32(templateId)]);
-  if(!latestRet) return {latestVersion:0,entries:[],gaps:[]};
+
+export async function readTemplateVersionHistory(
+  templateId: number,
+  limit = 25,
+  beforeVersion?: number
+): Promise<{ latestVersion: number; entries: TemplateVersionHistoryEntry[]; gaps: number[] }> {
+  if (!Number.isInteger(templateId) || templateId < 0) {
+    throw new RangeError("Invalid template id");
+  }
+  if (beforeVersion !== undefined && (!Number.isSafeInteger(beforeVersion) || beforeVersion < 1)) {
+    throw new RangeError("Invalid history cursor");
+  }
+
+  const bounded = Number.isFinite(limit)
+    ? Math.max(1, Math.min(50, Math.floor(limit)))
+    : 25;
+  const latestRet = await simulateReadStrict("get_latest_template_version", [u32(templateId)]);
+  if (!latestRet) return { latestVersion: 0, entries: [], gaps: [] };
+
   const latestRaw = scValToNative(latestRet);
   const latestVersion = Number(latestRaw);
   if (!Number.isSafeInteger(latestVersion) || latestVersion < 0) {
     throw new Error("Contract returned an invalid latest template version.");
   }
-  const entries:TemplateVersionHistoryEntry[]=[];
-  const gaps:number[]=[];
-  const first=Math.max(1,latestVersion-bounded+1);
-  for(let version=latestVersion;version>=first;version--){
+
+  const upper = beforeVersion === undefined
+    ? latestVersion
+    : Math.min(latestVersion, beforeVersion);
+  const first = Math.max(1, upper - bounded + 1);
+  const entries: TemplateVersionHistoryEntry[] = [];
+  const gaps: number[] = [];
+
+  for (let version = upper; version >= first; version--) {
     try {
-      const retval=await simulateReadStrict("get_template",[u32(templateId),u32(version)]);
-      if(!retval){gaps.push(version);continue;}
+      const retval = await simulateReadStrict("get_template", [u32(templateId), u32(version)]);
+      if (!retval) {
+        gaps.push(version);
+        continue;
+      }
+
       const raw = scValToNative(retval) as Record<string, unknown> | null;
-      if (!raw || typeof raw !== "object") { gaps.push(version); continue; }
+      if (!raw || typeof raw !== "object") {
+        gaps.push(version);
+        continue;
+      }
+
       const id = Number(raw.id);
       const returnedVersion = Number(raw.version);
       const duration = raw.duration;
       const createdAt = raw.created_at;
+      const minDeposit = raw.min_deposit;
+      const maxDeposit = raw.max_deposit;
+      const integerLike = (value: unknown) =>
+        typeof value === "bigint" ||
+        (typeof value === "number" && Number.isSafeInteger(value)) ||
+        (typeof value === "string" && /^\\d+$/.test(value));
+
       if (
         !Number.isSafeInteger(id) || id < 0 ||
         returnedVersion !== version ||
         typeof raw.token !== "string" || !raw.token ||
-        (typeof duration !== "bigint" && typeof duration !== "number" && typeof duration !== "string") ||
-        (typeof createdAt !== "bigint" && typeof createdAt !== "number" && typeof createdAt !== "string") ||
-        typeof raw.cancelable !== "boolean" || typeof raw.use_oracle !== "boolean"
-      ) { gaps.push(version); continue; }
+        !integerLike(duration) || !integerLike(createdAt) ||
+        !integerLike(minDeposit) || !integerLike(maxDeposit) ||
+        typeof raw.cancelable !== "boolean" ||
+        typeof raw.use_oracle !== "boolean"
+      ) {
+        gaps.push(version);
+        continue;
+      }
+
       entries.push({
-        id, version: returnedVersion, token: raw.token,
-        durationSeconds: String(duration), cancelable: raw.cancelable,
-        useOracle: raw.use_oracle, minDeposit: String(raw.min_deposit),
-        maxDeposit: String(raw.max_deposit), createdAt: String(createdAt),
+        id,
+        version: returnedVersion,
+        token: raw.token,
+        durationSeconds: String(duration),
+        cancelable: raw.cancelable,
+        useOracle: raw.use_oracle,
+        minDeposit: String(minDeposit),
+        maxDeposit: String(maxDeposit),
+        createdAt: String(createdAt),
       });
-    } catch { gaps.push(version); }
+    } catch {
+      gaps.push(version);
+    }
   }
-  return {latestVersion,entries,gaps};
+
+  return { latestVersion, entries, gaps };
 }
