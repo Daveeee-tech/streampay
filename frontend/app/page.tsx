@@ -342,14 +342,14 @@ export default function Home() {
           />
           <Link
             href={`/templates/${templateHistoryId.trim()}/history`}
-            aria-disabled={!/^\\d+$/.test(templateHistoryId.trim())}
+            aria-disabled={!/^\d+$/.test(templateHistoryId.trim())}
             onClick={(event) => {
-              if (!/^\\d+$/.test(templateHistoryId.trim())) event.preventDefault();
+              if (!/^\d+$/.test(templateHistoryId.trim())) event.preventDefault();
             }}
             style={{
               color: "var(--accent2)",
-              pointerEvents: /^\\d+$/.test(templateHistoryId.trim()) ? "auto" : "none",
-              opacity: /^\\d+$/.test(templateHistoryId.trim()) ? 1 : 0.5,
+              pointerEvents: /^\d+$/.test(templateHistoryId.trim()) ? "auto" : "none",
+              opacity: /^\d+$/.test(templateHistoryId.trim()) ? 1 : 0.5,
               alignSelf: "end",
             }}
           >
