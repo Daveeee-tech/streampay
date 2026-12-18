@@ -333,7 +333,7 @@ describe("router operation builders", () => {
 describe("registerHookInstructions", () => {
   it("names every register_hook argument with the Revert policy", () => {
     const text = registerHookInstructions({
-      streamingId: streaming,
+      adminId: streaming,
       routerId: router,
       streamId: "42",
       recipient,

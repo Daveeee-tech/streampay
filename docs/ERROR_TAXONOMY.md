@@ -268,3 +268,11 @@ following behaviour/shape changes are breaking for strict consumers:
 | 153 | `MigrationRecordMismatch` | `contract.migration_record_mismatch` | validation | no | The imported record does not match the source record; re-export that record. |
 | 154 | `MigrationExportOrderViolation` | `contract.migration_export_order_violation` | validation | no | Import migration pages in export order. |
 | 155 | `MigrationPageTooLarge` | `contract.migration_page_too_large` | validation | no | Split the migration page so it holds at most the maximum records per page. |
+| 156 | `SwapNotFound` | `contract.swap_not_found` | state_conflict | no | Verify the swap ID from the `propose_swap` receipt before calling swap entrypoints; no swap exists for that id. |
+| 157 | `SwapAlreadyActive` | `contract.swap_already_active` | state_conflict | no | One or both streams are already linked to a proposed or active swap; unwind or let that swap expire before proposing another. |
+| 158 | `SwapIncompatibleStreams` | `contract.swap_incompatible_streams` | validation | no | Only two distinct, active streams of the same token can be rate-swapped; check both legs before calling `propose_swap`. |
+| 159 | `SwapNotProposed` | `contract.swap_not_proposed` | state_conflict | no | Only a swap still in the Proposed state can be accepted or cancelled; re-read it with `get_swap` to see its current status. |
+| 160 | `SwapProposalExpired` | `contract.swap_proposal_expired` | state_conflict | no | The proposal window (`SWAP_PROPOSAL_TTL_SECONDS`) has elapsed; propose a fresh swap instead of accepting the expired one. |
+| 161 | `SwapNotCounterparty` | `contract.swap_not_counterparty` | auth | no | Sign with the designated counterparty account for this swap; only that account can accept the proposal. |
+| 162 | `SwapAlreadyUnwound` | `contract.swap_already_unwound` | state_conflict | no | The swap has already been unwound and its original routing restored; propose a new swap if the pair should be linked again. |
+| 163 | `SwapInvariantViolation` | `contract.swap_invariant_violation` | validation | no | This is a conservation invariant failure on the swap pair. Do not retry; report the incident to the protocol security oncall immediately. |

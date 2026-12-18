@@ -8,21 +8,21 @@ Every expected failure is a `StreamError` with a stable numeric code. This docum
 
 | Code | Variant | Status | Processed by | Meaning |
 | ---: | --- | --- | --- | --- |
-| 1 | `StreamNotFound` | reachable (2 branch(es)) | `accept_ownership_transfer`, `accept_rate_change`, `accept_sender_transfer`, `available`, `cancel_stream`, `expire_dispute`, `get_stream`, `merge_streams`, `migrate_stream_version`, `pause_stream`, `propose_ownership_transfer`, `propose_rate_change`, `propose_sender_transfer`, `raise_dispute`, `refund_target`, `required_dispute_bond`, `resolve_dispute`, `resume_stream`, `sender_history`, `set_refund_target`, `split_stream`, `sponsored_withdraw`, `stream_record_version`, `sweep_stream`, `top_up`, `withdraw`, `withdraw_many`, `withdraw_max` | no stream is stored under the id |
+| 1 | `StreamNotFound` | reachable (2 branch(es)) | `accept_ownership_transfer`, `accept_rate_change`, `accept_sender_transfer`, `available`, `cancel_stream`, `expire_dispute`, `get_stream`, `merge_streams`, `migrate_stream_version`, `pause_stream`, `propose_ownership_transfer`, `propose_rate_change`, `propose_sender_transfer`, `raise_dispute`, `refund_target`, `register_hook`, `required_dispute_bond`, `resolve_dispute`, `resume_stream`, `sender_history`, `set_refund_target`, `split_stream`, `sponsored_withdraw`, `stream_record_version`, `sweep_stream`, `top_up`, `unregister_hook`, `withdraw`, `withdraw_many`, `withdraw_max` | no stream is stored under the id |
 | 2 | `NotStreamSender` | **retired** (unreachable) | — | Reserved role check from the original draft. The contract authorizes sender-only actions by comparing the caller address directly and uses `NotAuthorized` (#12) otherwise, so this variant is never returned. Retained for wire compatibility. |
 | 3 | `NotStreamRecipient` | **retired** (unreachable) | — | Reserved role check from the original draft. Recipient-only actions require the recipient's authorization (`require_auth`) and use `NotAuthorized` (#12) for business-rule rejections, so this variant is never returned. Retained for wire compatibility. |
 | 4 | `StreamNotCancellable` | reachable (1 branch(es)) | `cancel_stream` | the recipient calls cancel_stream on a stream created non-cancelable |
 | 5 | `StreamNotActive` | reachable (2 branch(es)) | `accept_ownership_transfer`, `accept_rate_change`, `accept_sender_transfer`, `cancel_stream`, `merge_streams`, `pause_stream`, `propose_ownership_transfer`, `propose_rate_change`, `propose_sender_transfer`, `raise_dispute`, `resume_stream`, `set_refund_target`, `split_stream`, `sponsored_withdraw`, `top_up`, `withdraw`, `withdraw_many`, `withdraw_max` | the stream status is Cancelled or Depleted |
-| 6 | `StartTimeInPast` | reachable (1 branch(es)) | `create_stream`, `create_streams` | start_time is before the current ledger timestamp |
-| 7 | `InvalidTimeRange` | reachable (2 branch(es)) | `accept_rate_change`, `create_stream`, `create_streams`, `propose_rate_change` | end_time is not strictly after start_time (zero or negative duration); the stream's end_time is at or before the current time, so no window is left to re-rate |
-| 8 | `DurationTooLong` | reachable (2 branch(es)) | `create_stream`, `create_streams`, `split_stream` | duration exceeds MAX_DURATION_SECONDS (100 years); a child window exceeds MAX_DURATION_SECONDS (100 years) |
-| 9 | `ZeroAmount` | reachable (7 branch(es)) | `create_stream`, `create_streams`, `propose_rate_change`, `register_sponsor`, `sponsored_withdraw`, `top_up`, `withdraw`, `withdraw_treasury` | deposit_amount is zero or negative; withdraw amount is zero or negative; top-up amount is zero or negative; a sponsor budget cap (per-period or per-beneficiary) is zero or negative; a sponsored claim requests a zero or negative payout; the proposed amount_per_second is zero or negative; treasury withdrawal amount is zero or negative |
+| 6 | `StartTimeInPast` | reachable (1 branch(es)) | `create_stream` | start_time is before the current ledger timestamp |
+| 7 | `InvalidTimeRange` | reachable (2 branch(es)) | `accept_rate_change`, `create_stream`, `propose_rate_change` | end_time is not strictly after start_time (zero or negative duration); the stream's end_time is at or before the current time, so no window is left to re-rate |
+| 8 | `DurationTooLong` | reachable (3 branch(es)) | `create_stream`, `instantiate_template`, `split_stream` | duration exceeds MAX_DURATION_SECONDS (100 years); a child window exceeds MAX_DURATION_SECONDS (100 years) |
+| 9 | `ZeroAmount` | reachable (7 branch(es)) | `create_stream`, `propose_rate_change`, `register_sponsor`, `sponsored_withdraw`, `top_up`, `withdraw`, `withdraw_treasury` | deposit_amount is zero or negative; withdraw amount is zero or negative; top-up amount is zero or negative; a sponsor budget cap (per-period or per-beneficiary) is zero or negative; a sponsored claim requests a zero or negative payout; the proposed amount_per_second is zero or negative; treasury withdrawal amount is zero or negative |
 | 10 | `AmountExceedsAvailable` | reachable (2 branch(es)) | `sponsored_withdraw`, `withdraw` | amount exceeds the accrued-but-unwithdrawn balance; a sponsored claim exceeds the stream's accrued-but-unwithdrawn balance |
 | 11 | `MathOverflow` | reachable (16 branch(es)) | `accept_rate_change`, `available`, `cancel_stream`, `create_stream`, `merge_streams`, `split_stream`, `sponsored_withdraw`, `streamed_at`, `top_up`, `withdraw`, `withdraw_many`, `withdraw_max` | deposit + amount would overflow i128; deposit * duration would overflow u128; deposit * elapsed would overflow u128; withdrawn exceeds streamed (an invariant-violating stored stream); the cancel pro-rata split would underflow; withdrawn + amount would overflow i128; adding a per-segment term would overflow i128 (accrual sum, or a top-up onto a segment's allocation); split/merge outputs do not carry exactly the inputs' withdrawn, claimable and refundable value; summing the batch's per-stream payouts into the summary total would overflow; amount_per_second * remaining_seconds (or owed + that reserve) would overflow i128; deposit - owed would underflow (an invariant-violating stored stream) |
 | 12 | `NotAuthorized` | reachable (13 branch(es)) | `accept_ownership_transfer`, `accept_rate_change`, `admin_apply`, `admin_consume_legacy_intent`, `cancel_ownership_transfer`, `cancel_rate_change`, `cancel_stream`, `pause_stream`, `propose_ownership_transfer`, `propose_rate_change`, `propose_sender_transfer`, `register_condition`, `resolve_dispute`, `resume_stream`, `withdraw_many` | the caller is neither the sender nor the recipient; the caller is not the wired admin contract; the caller is not the stream's sender; resolve_dispute called by a non-sender; the caller is not the proposal's named new owner; the caller did not create the pending ownership proposal; the caller is neither the current sender nor the current recipient; the caller is not the proposal's named counterparty; the caller did not create the pending rate-change proposal; the caller is neither the stream's sender nor its recipient; the proposal's proposer or counterparty no longer holds a role on the stream; a stream in the batch belongs to a different recipient than the caller |
 | 13 | `NothingToWithdraw` | reachable (2 branch(es)) | `withdraw_many`, `withdraw_max` | nothing has accrued yet, or everything accrued was already withdrawn |
 | 14 | `FeeRateTooHigh` | reachable (1 branch(es)) | `set_fee_bps` | new_fee_bps exceeds MAX_FEE_BPS (the protocol cap) |
-| 15 | `NotGovernor` | reachable (3 branch(es)) | `accept_governor`, `cancel_upgrade`, `execute_upgrade`, `governance_bootstrap`, `import_legacy_intent`, `migrate_storage`, `nominate_governor`, `policy_init`, `propose_upgrade`, `set_fee_bps`, `set_frozen`, `set_stream_policy`, `withdraw_treasury` | the caller is not the treasury governor; the caller is not the nominated governor |
+| 15 | `NotGovernor` | reachable (3 branch(es)) | `accept_governor`, `approve_template`, `cancel_upgrade`, `execute_upgrade`, `governance_bootstrap`, `import_legacy_intent`, `migrate_storage`, `nominate_governor`, `policy_init`, `propose_upgrade`, `set_fee_bps`, `set_frozen`, `set_stream_policy`, `withdraw_treasury` | the caller is not the treasury governor; the caller is not the nominated governor |
 | 16 | `NoPendingGovernor` | reachable (1 branch(es)) | `accept_governor` | accept_governor with no nomination pending |
 | 17 | `InsufficientTreasuryBalance` | reachable (1 branch(es)) | `withdraw_treasury` | amount exceeds fees collected minus fees already withdrawn |
 | 18 | `IntentNotFound` | reachable (2 branch(es)) | `admin_consume_legacy_intent`, `cancel_scheduled`, `execute_scheduled`, `get_intent`, `import_legacy_intent`, `reclaim_expired` | no scheduled intent is stored under the id |
@@ -33,27 +33,27 @@ Every expected failure is a `StreamError` with a stable numeric code. This docum
 | 23 | `InvalidScheduleParameters` | reachable (1 branch(es)) | `schedule_stream` | schedule parameters are inconsistent or out of bounds |
 | 24 | `IntentParamsMismatch` | reachable (1 branch(es)) | `execute_scheduled` | stored parameters do not match the authorization commitment |
 | 25 | `IntentNotExpired` | reachable (1 branch(es)) | `reclaim_expired` | the intent has not reached expires_at |
-| 26 | `DepositTransferFailed` | reachable (1 branch(es)) | `create_stream`, `create_streams` | the token refuses the deposit (+fee) pull (allowance, balance, or a non-compliant token) |
+| 26 | `DepositTransferFailed` | reachable (1 branch(es)) | `create_stream` | the token refuses the deposit (+fee) pull (allowance, balance, or a non-compliant token) |
 | 27 | `TopUpTransferFailed` | reachable (2 branch(es)) | `accept_rate_change`, `top_up` | the token refuses the pull of the added funds; the token refuses the pull of the shortfall a rate increase requires |
 | 28 | `RecipientPayoutFailed` | reachable (2 branch(es)) | `cancel_stream`, `withdraw`, `withdraw_many`, `withdraw_max` | the token refuses a payout to the recipient |
 | 29 | `SenderRefundFailed` | reachable (2 branch(es)) | `accept_rate_change`, `cancel_stream` | the token refuses the refund to the sender; the token refuses the refund of the escrow a rate decrease frees |
 | 30 | `TreasuryPayoutFailed` | reachable (1 branch(es)) | `withdraw_treasury` | the token refuses the payout of collected protocol fees |
-| 31 | `PolicyAssetNotAllowed` | reachable (1 branch(es)) | `create_stream`, `create_streams` | the asset is not permitted by the policy module allowlist |
+| 31 | `PolicyAssetNotAllowed` | reachable (1 branch(es)) | `create_stream` | the asset is not permitted by the policy module allowlist |
 | 32 | `PolicyTimelockNotElapsed` | reachable (1 branch(es)) | `policy_execute_asset` | the timelock delay has not elapsed for this queued policy change |
 | 33 | `PolicyNoQueuedChange` | reachable (1 branch(es)) | `policy_execute_asset` | no policy change is queued for the specified asset |
 | 34 | `PolicyNotInitialized` | reachable (1 branch(es)) | `policy_accept_handoff`, `policy_cancel_handoff`, `policy_execute_asset`, `policy_propose_asset`, `policy_propose_handoff`, `policy_set_timelock_delay` | the policy module has not been initialized |
 | 35 | `PolicyNoPendingHandoff` | reachable (1 branch(es)) | `policy_accept_handoff`, `policy_cancel_handoff` | no admin handoff proposal is pending |
-| 36 | `ContractFrozen` | reachable (2 branch(es)) | `accept_ownership_transfer`, `accept_rate_change`, `accept_sender_transfer`, `cancel_ownership_transfer`, `cancel_rate_change`, `cancel_stream`, `create_stream`, `create_stream_with_refund`, `create_streams`, `expire_sender_transfer`, `migrate_stream_version`, `propose_ownership_transfer`, `propose_rate_change`, `propose_sender_transfer`, `set_refund_target`, `sweep_stream`, `top_up`, `withdraw`, `withdraw_many`, `withdraw_max` | the contract is frozen for maintenance or upgrade |
+| 36 | `ContractFrozen` | reachable (2 branch(es)) | `accept_ownership_transfer`, `accept_rate_change`, `accept_sender_transfer`, `approve_template`, `cancel_ownership_transfer`, `cancel_rate_change`, `cancel_stream`, `create_stream`, `create_stream_with_refund`, `create_streams`, `expire_sender_transfer`, `instantiate_template`, `migrate_stream_version`, `propose_ownership_transfer`, `propose_rate_change`, `propose_sender_transfer`, `register_hook`, `set_refund_target`, `sweep_stream`, `top_up`, `unregister_hook`, `withdraw`, `withdraw_many`, `withdraw_max` | the contract is frozen for maintenance or upgrade |
 | 37 | `ContractNotFrozen` | reachable (1 branch(es)) | `migrate_storage` | storage migration requires the contract to be frozen |
 | 38 | `NoPendingUpgrade` | reachable (2 branch(es)) | `cancel_upgrade`, `execute_upgrade` | execute_upgrade called with no upgrade pending; cancel_upgrade called with no upgrade pending |
 | 39 | `TimelockNotExpired` | reachable (1 branch(es)) | `execute_upgrade` | upgrade timelock delay has not yet expired |
 | 40 | `UpgradeDelayTooShort` | reachable (1 branch(es)) | `propose_upgrade` | proposed upgrade delay is shorter than MIN_UPGRADE_DELAY_SECONDS |
 | 41 | `AlreadyMigrated` | reachable (1 branch(es)) | `migrate_storage` | storage has already been migrated to the target schema version |
-| 42 | `PolicyRateBelowFloor` | reachable (2 branch(es)) | `accept_rate_change`, `create_stream`, `create_streams`, `top_up` | stream rate is below the governance policy floor; the new rate is below the governance policy rate floor |
-| 43 | `PolicyRateAboveCeiling` | reachable (2 branch(es)) | `accept_rate_change`, `create_stream`, `create_streams`, `top_up` | stream rate exceeds the governance policy ceiling; the new rate exceeds the governance policy rate ceiling |
-| 44 | `PolicyDurationBelowFloor` | reachable (1 branch(es)) | `create_stream`, `create_streams` | stream duration is below the governance policy floor |
-| 45 | `PolicyDurationAboveCeiling` | reachable (1 branch(es)) | `create_stream`, `create_streams` | stream duration exceeds the governance policy ceiling |
-| 46 | `PolicyDepositBelowFloor` | reachable (1 branch(es)) | `create_stream`, `create_streams`, `top_up` | stream deposit is below the governance policy floor |
+| 42 | `PolicyRateBelowFloor` | reachable (3 branch(es)) | `accept_rate_change`, `approve_template`, `create_stream`, `top_up` | stream rate is below the governance policy floor; the new rate is below the governance policy rate floor |
+| 43 | `PolicyRateAboveCeiling` | reachable (3 branch(es)) | `accept_rate_change`, `approve_template`, `create_stream`, `top_up` | stream rate exceeds the governance policy ceiling; the new rate exceeds the governance policy rate ceiling |
+| 44 | `PolicyDurationBelowFloor` | reachable (2 branch(es)) | `approve_template`, `create_stream` | stream duration is below the governance policy floor |
+| 45 | `PolicyDurationAboveCeiling` | reachable (2 branch(es)) | `approve_template`, `create_stream` | stream duration exceeds the governance policy ceiling |
+| 46 | `PolicyDepositBelowFloor` | reachable (2 branch(es)) | `approve_template`, `create_stream`, `top_up` | stream deposit is below the governance policy floor |
 | 47 | `BatchEmpty` | reachable (1 branch(es)) | `create_streams_batch` | entries is empty |
 | 48 | `BatchTooLarge` | reachable (1 branch(es)) | `create_streams_batch` | entries length exceeds MAX_BATCH |
 | 49 | `SponsorNotFound` | reachable (1 branch(es)) | `sponsored_withdraw` | no sponsor budget is registered for the address |
@@ -126,7 +126,7 @@ Every expected failure is a `StreamError` with a stable numeric code. This docum
 | 116 | `TemplateNotFound` | reachable (1 branch(es)) | `instantiate_template` | template id and version not found |
 | 117 | `TemplateAlreadyApproved` | reachable (1 branch(es)) | `approve_template` | template version has already been approved |
 | 118 | `TemplateVersionMismatch` | reachable (1 branch(es)) | `approve_template` | template version must be exactly next in sequence |
-| 119 | `TemplateValidationFailed` | reachable (2 branch(es)) | `approve_template`, `deprecate_template`, `register_template`, `supersede_template` | template parameters fail validation against policy; template registry state transition or version reference is invalid |
+| 119 | `TemplateValidationFailed` | reachable (2 branch(es)) | `approve_template`, `deprecate_template`, `instantiate_template`, `register_template`, `supersede_template` | template registry state transition or version reference is invalid; template parameters fail validation against policy |
 | 120 | `TemplateRateInvalid` | reachable (1 branch(es)) | `approve_template` | template stream rate evaluates to zero or overflow |
 | 121 | `HookAlreadyRegistered` | reachable (1 branch(es)) | `register_hook` | a callback hook is already registered for this event class |
 | 122 | `HookNotFound` | reachable (1 branch(es)) | `unregister_hook` | no callback hook found to unregister |
@@ -137,7 +137,7 @@ Every expected failure is a `StreamError` with a stable numeric code. This docum
 | 127 | `AgentExpired` | **retired** (unreachable) | — | — |
 | 128 | `CapExceededPeriod` | **retired** (unreachable) | — | — |
 | 129 | `CapExceededStream` | **retired** (unreachable) | — | — |
-| 130 | `DepositBelowMinimum` | reachable (2 branch(es)) | `create_stream`, `create_streams`, `create_streams_batch`, `schedule_stream` | deposit_amount is below MIN_STREAM_DEPOSIT (the dust floor); the per-occurrence deposit_amount is below MIN_STREAM_DEPOSIT (the dust floor) |
+| 130 | `DepositBelowMinimum` | reachable (2 branch(es)) | `create_stream`, `schedule_stream` | deposit_amount is below MIN_STREAM_DEPOSIT (the dust floor); the per-occurrence deposit_amount is below MIN_STREAM_DEPOSIT (the dust floor) |
 | 131 | `ClaimBelowMinimum` | reachable (2 branch(es)) | `withdraw`, `withdraw_max` | amount is below MIN_CLAIM_AMOUNT while the stream is still accruing; the accrued balance is below MIN_CLAIM_AMOUNT while the stream is still accruing |
 | 132 | `StreamNotSweepable` | reachable (3 branch(es)) | `sweep_stream` | the stream is still Active; the ledger time is before end_time + SWEEP_GRACE_SECONDS; the stream is disputed, has a pending proposal, an outstanding advance, an unmet condition, a hook or a held lock |
 | 133 | `StreamEncumbered` | reachable (1 branch(es)) | `merge_streams`, `split_stream` | an input stream is paused, disputed, hook-bound, release-gated, has an outstanding advance or a pending proposal |
@@ -176,10 +176,10 @@ Every expected failure is a `StreamError` with a stable numeric code. This docum
 
 | Branch | Contract | Entrypoint(s) | Error | Code | Condition | Reachability |
 | --- | --- | --- | --- | ---: | --- | --- |
-| `CreateDepositNonPositive` | core | `create_stream`, `create_streams` | `ZeroAmount` | 9 | deposit_amount is zero or negative | reachable |
-| `CreateStartTimeInPast` | core | `create_stream`, `create_streams` | `StartTimeInPast` | 6 | start_time is before the current ledger timestamp | reachable |
-| `CreateInvalidTimeRange` | core | `create_stream`, `create_streams` | `InvalidTimeRange` | 7 | end_time is not strictly after start_time (zero or negative duration) | reachable |
-| `CreateDurationTooLong` | core | `create_stream`, `create_streams` | `DurationTooLong` | 8 | duration exceeds MAX_DURATION_SECONDS (100 years) | reachable |
+| `CreateDepositNonPositive` | core | `create_stream` | `ZeroAmount` | 9 | deposit_amount is zero or negative | reachable |
+| `CreateStartTimeInPast` | core | `create_stream` | `StartTimeInPast` | 6 | start_time is before the current ledger timestamp | reachable |
+| `CreateInvalidTimeRange` | core | `create_stream` | `InvalidTimeRange` | 7 | end_time is not strictly after start_time (zero or negative duration) | reachable |
+| `CreateDurationTooLong` | core | `create_stream` | `DurationTooLong` | 8 | duration exceeds MAX_DURATION_SECONDS (100 years) | reachable |
 | `WithdrawAmountNonPositive` | core | `withdraw` | `ZeroAmount` | 9 | withdraw amount is zero or negative | reachable |
 | `WithdrawAmountExceedsAvailable` | core | `withdraw` | `AmountExceedsAvailable` | 10 | amount exceeds the accrued-but-unwithdrawn balance | reachable |
 | `WithdrawMaxNothingToWithdraw` | core | `withdraw_max` | `NothingToWithdraw` | 13 | nothing has accrued yet, or everything accrued was already withdrawn | reachable |
@@ -199,14 +199,12 @@ Every expected failure is a `StreamError` with a stable numeric code. This docum
 | `GovernorNotAllowed` | core | `migrate_storage` | `NotGovernor` | 15 | the caller is not the treasury governor | reachable |
 | `IntentNotFound` | core | `admin_consume_legacy_intent` | `IntentNotFound` | 18 | no scheduled intent is stored under the id | reachable |
 | `IntentNotPending` | core | `admin_consume_legacy_intent` | `IntentNotPending` | 19 | the intent is already executed, cancelled, or expired | reachable |
-| `CreateDepositTransferFailed` | core | `create_stream`, `create_streams` | `DepositTransferFailed` | 26 | the token refuses the deposit (+fee) pull (allowance, balance, or a non-compliant token) | reachable |
+| `CreateDepositTransferFailed` | core | `create_stream` | `DepositTransferFailed` | 26 | the token refuses the deposit (+fee) pull (allowance, balance, or a non-compliant token) | reachable |
 | `TopUpTransferFailed` | core | `top_up` | `TopUpTransferFailed` | 27 | the token refuses the pull of the added funds | reachable |
 | `RecipientPayoutFailed` | core | `withdraw`, `withdraw_max`, `cancel_stream` | `RecipientPayoutFailed` | 28 | the token refuses a payout to the recipient | reachable |
 | `SenderRefundFailed` | core | `cancel_stream` | `SenderRefundFailed` | 29 | the token refuses the refund to the sender | reachable |
-| `PolicyAssetNotAllowed` | core | `create_stream`, `create_streams` | `PolicyAssetNotAllowed` | 31 | the asset is not permitted by the policy module allowlist | reachable |
-| `CreateBatchEmpty` | core | `create_streams_batch` | `BatchEmpty` | 47 | entries is empty | reachable |
-| `CreateBatchTooLarge` | core | `create_streams_batch` | `BatchTooLarge` | 48 | entries length exceeds MAX_BATCH | reachable |
-| `ContractFrozen` | core | `create_stream`, `create_streams`, `withdraw`, `withdraw_max`, `cancel_stream`, `top_up`, `set_refund_target`, `create_stream_with_refund`, `migrate_stream_version`, `sweep_stream` | `ContractFrozen` | 36 | the contract is frozen for maintenance or upgrade | reachable |
+| `PolicyAssetNotAllowed` | core | `create_stream` | `PolicyAssetNotAllowed` | 31 | the asset is not permitted by the policy module allowlist | reachable |
+| `ContractFrozen` | core | `create_stream`, `withdraw`, `withdraw_max`, `cancel_stream`, `top_up`, `set_refund_target`, `create_stream_with_refund`, `migrate_stream_version`, `sweep_stream` | `ContractFrozen` | 36 | the contract is frozen for maintenance or upgrade | reachable |
 | `MigrationNotFrozen` | core | `migrate_storage` | `ContractNotFrozen` | 37 | storage migration requires the contract to be frozen | reachable |
 | `AlreadyMigrated` | core | `migrate_storage` | `AlreadyMigrated` | 41 | storage has already been migrated to the target schema version | reachable |
 | `MigrationBeginSessionActive` | core | `migration_begin_export`, `migration_begin_import` | `MigrationSessionActive` | 142 | a migration session is already active or finalized on this instance | reachable |
@@ -223,11 +221,11 @@ Every expected failure is a `StreamError` with a stable numeric code. This docum
 | `MigrationExportRecordMismatch` | core | `migration_export_page` | `MigrationRecordMismatch` | 153 | an export record does not match the record stored on this instance | reachable |
 | `MigrationExportPageOutOfOrder` | core | `migration_export_page` | `MigrationExportOrderViolation` | 154 | export page records are not in strictly increasing record-key order | reachable |
 | `MigrationPageTooLarge` | core | `migration_export_page`, `migration_import_page` | `MigrationPageTooLarge` | 155 | a migration page is empty or exceeds the maximum record count | reachable |
-| `PolicyRateBelowFloor` | core | `create_stream`, `create_streams`, `top_up` | `PolicyRateBelowFloor` | 42 | stream rate is below the governance policy floor | reachable |
-| `PolicyRateAboveCeiling` | core | `create_stream`, `create_streams`, `top_up` | `PolicyRateAboveCeiling` | 43 | stream rate exceeds the governance policy ceiling | reachable |
-| `PolicyDurationBelowFloor` | core | `create_stream`, `create_streams` | `PolicyDurationBelowFloor` | 44 | stream duration is below the governance policy floor | reachable |
-| `PolicyDurationAboveCeiling` | core | `create_stream`, `create_streams` | `PolicyDurationAboveCeiling` | 45 | stream duration exceeds the governance policy ceiling | reachable |
-| `PolicyDepositBelowFloor` | core | `create_stream`, `create_streams`, `top_up` | `PolicyDepositBelowFloor` | 46 | stream deposit is below the governance policy floor | reachable |
+| `PolicyRateBelowFloor` | core | `create_stream`, `top_up` | `PolicyRateBelowFloor` | 42 | stream rate is below the governance policy floor | reachable |
+| `PolicyRateAboveCeiling` | core | `create_stream`, `top_up` | `PolicyRateAboveCeiling` | 43 | stream rate exceeds the governance policy ceiling | reachable |
+| `PolicyDurationBelowFloor` | core | `create_stream` | `PolicyDurationBelowFloor` | 44 | stream duration is below the governance policy floor | reachable |
+| `PolicyDurationAboveCeiling` | core | `create_stream` | `PolicyDurationAboveCeiling` | 45 | stream duration exceeds the governance policy ceiling | reachable |
+| `PolicyDepositBelowFloor` | core | `create_stream`, `top_up` | `PolicyDepositBelowFloor` | 46 | stream deposit is below the governance policy floor | reachable |
 | `GovernanceAlreadyInitialized` | core | `set_admin_contract` | `GovernanceAlreadyInitialized` | 65 | set_admin_contract was called but an admin contract is already wired | reachable |
 | `GovernanceTimelockRequired` | core | `migrate_storage`, `migration_begin_export`, `migration_begin_import` | `GovernanceTimelockRequired` | 79 | the action requires an executed governance proposal now that the admin contract is wired | reachable |
 | `AdminApplyNotAdmin` | core | `admin_apply`, `admin_consume_legacy_intent` | `NotAuthorized` | 12 | the caller is not the wired admin contract | reachable |
@@ -247,17 +245,9 @@ Every expected failure is a `StreamError` with a stable numeric code. This docum
 | `InvalidLtvBps` | core | `set_receivables_config`, `draw_advance` | `InvalidLtvBps` | 106 | receivables configuration or repayment basis points exceed bounds | reachable |
 | `StreamNotEligibleForAdvance` | core | `draw_advance` | `StreamNotEligibleForAdvance` | 107 | stream is paused, cancelled, or not active for advance draw | reachable |
 | `ConditionNotMet` | core | `withdraw`, `withdraw_max` | `ConditionNotMet` | 108 | release condition has not been attested as met by oracle quorum | reachable |
-| `TemplateNotFound` | core | `instantiate_template` | `TemplateNotFound` | 116 | template id and version not found | reachable |
-| `TemplateAlreadyApproved` | core | `approve_template` | `TemplateAlreadyApproved` | 117 | template version has already been approved | reachable |
-| `TemplateVersionMismatch` | core | `approve_template` | `TemplateVersionMismatch` | 118 | template version must be exactly next in sequence | reachable |
-| `TemplateValidationFailed` | core | `approve_template` | `TemplateValidationFailed` | 119 | template parameters fail validation against policy | reachable |
-| `TemplateRateInvalid` | core | `approve_template` | `TemplateRateInvalid` | 120 | template stream rate evaluates to zero or overflow | reachable |
-| `HookAlreadyRegistered` | core | `register_hook` | `HookAlreadyRegistered` | 121 | a callback hook is already registered for this event class | reachable |
-| `HookNotFound` | core | `unregister_hook` | `HookNotFound` | 122 | no callback hook found to unregister | reachable |
 | `HookReentrancyBlocked` | core | `dispatch_hook` | `HookReentrancyBlocked` | 123 | nested contract entry into stream blocked by reentrancy lock | reachable |
 | `HookExecutionFailed` | core | `dispatch_hook` | `HookExecutionFailed` | 124 | callback contract invocation failed or reverted under Revert failure policy | reachable |
-| `InvalidHookSelector` | core | `register_hook` | `InvalidHookSelector` | 125 | callback selector is invalid | reachable |
-| `CreateDepositBelowMinimum` | core | `create_stream`, `create_streams`, `create_streams_batch` | `DepositBelowMinimum` | 130 | deposit_amount is below MIN_STREAM_DEPOSIT (the dust floor) | reachable |
+| `CreateDepositBelowMinimum` | core | `create_stream` | `DepositBelowMinimum` | 130 | deposit_amount is below MIN_STREAM_DEPOSIT (the dust floor) | reachable |
 | `WithdrawBelowMinimum` | core | `withdraw` | `ClaimBelowMinimum` | 131 | amount is below MIN_CLAIM_AMOUNT while the stream is still accruing | reachable |
 | `WithdrawMaxBelowMinimum` | core | `withdraw_max` | `ClaimBelowMinimum` | 131 | the accrued balance is below MIN_CLAIM_AMOUNT while the stream is still accruing | reachable |
 | `SweepStreamActive` | core | `sweep_stream` | `StreamNotSweepable` | 132 | the stream is still Active | reachable |
@@ -356,7 +346,7 @@ Every expected failure is a `StreamError` with a stable numeric code. This docum
 | `ConditionAttestationStale` | admin | `attest_condition` | `ConditionAttestationStale` | 115 | condition attestation timestamp is too old | reachable |
 | `ConditionExpired` | admin | `register_condition`, `attest_condition` | `ConditionExpired` | 109 | release condition has passed its timeout without satisfaction | reachable |
 | `ConditionRegisterNotAuthorized` | admin | `register_condition` | `NotAuthorized` | 12 | the caller is neither the stream's sender nor its recipient | reachable |
-| `ContractFrozen` | admin | `withdraw_many`, `propose_ownership_transfer`, `accept_ownership_transfer`, `cancel_ownership_transfer`, `propose_rate_change`, `accept_rate_change`, `cancel_rate_change`, `propose_sender_transfer`, `accept_sender_transfer`, `expire_sender_transfer` | `ContractFrozen` | 36 | the contract is frozen for maintenance or upgrade | reachable |
+| `ContractFrozen` | admin | `withdraw_many`, `propose_ownership_transfer`, `accept_ownership_transfer`, `cancel_ownership_transfer`, `propose_rate_change`, `accept_rate_change`, `cancel_rate_change`, `propose_sender_transfer`, `accept_sender_transfer`, `expire_sender_transfer`, `create_streams`, `approve_template`, `instantiate_template`, `register_hook`, `unregister_hook` | `ContractFrozen` | 36 | the contract is frozen for maintenance or upgrade | reachable |
 | `WithdrawManyEmpty` | admin | `withdraw_many` | `WithdrawBatchEmpty` | 96 | the batch withdraw was requested with zero stream ids | reachable |
 | `WithdrawManyTooLarge` | admin | `withdraw_many` | `WithdrawBatchTooLarge` | 97 | the batch withdraw exceeds MAX_WITHDRAW_BATCH stream ids | reachable |
 | `WithdrawManyDuplicateIds` | admin | `withdraw_many` | `WithdrawDuplicateStreamIds` | 98 | the same stream id appears more than once in the batch | reachable |
@@ -386,14 +376,30 @@ Every expected failure is a `StreamError` with a stable numeric code. This docum
 | `RateRefundFailed` | admin | `accept_rate_change` | `SenderRefundFailed` | 29 | the token refuses the refund of the escrow a rate decrease frees | reachable |
 | `LineageStreamEncumbered` | admin | `split_stream`, `merge_streams` | `StreamEncumbered` | 133 | an input stream is paused, disputed, hook-bound, release-gated, has an outstanding advance or a pending proposal | reachable |
 | `AvailableBalanceOverflow` | admin | `withdraw_many` | `MathOverflow` | 11 | withdrawn exceeds streamed (an invariant-violating stored stream) | defensive (unreachable) |
-| `GovernorNotAllowed` | admin | `set_fee_bps`, `nominate_governor`, `withdraw_treasury`, `set_frozen`, `propose_upgrade`, `cancel_upgrade`, `execute_upgrade`, `set_stream_policy`, `governance_bootstrap`, `policy_init`, `import_legacy_intent` | `NotGovernor` | 15 | the caller is not the treasury governor | reachable |
+| `GovernorNotAllowed` | admin | `set_fee_bps`, `nominate_governor`, `withdraw_treasury`, `set_frozen`, `propose_upgrade`, `cancel_upgrade`, `execute_upgrade`, `set_stream_policy`, `governance_bootstrap`, `policy_init`, `import_legacy_intent`, `approve_template` | `NotGovernor` | 15 | the caller is not the treasury governor | reachable |
 | `PayoutOverflow` | admin | `withdraw_many`, `sponsored_withdraw` | `MathOverflow` | 11 | withdrawn + amount would overflow i128 | defensive (unreachable) |
 | `RecipientPayoutFailed` | admin | `withdraw_many` | `RecipientPayoutFailed` | 28 | the token refuses a payout to the recipient | reachable |
 | `SchemaVersionUnsupported` | admin | `withdraw_many`, `sponsored_withdraw` | `SchemaVersionUnsupported` | 87 | the stored record carries a layout version this build does not understand | reachable |
-| `StreamNotFound` | admin | `withdraw_many`, `raise_dispute`, `expire_dispute`, `resolve_dispute`, `required_dispute_bond`, `sponsored_withdraw`, `propose_ownership_transfer`, `accept_ownership_transfer`, `propose_rate_change`, `accept_rate_change`, `propose_sender_transfer`, `accept_sender_transfer`, `split_stream`, `merge_streams` | `StreamNotFound` | 1 | no stream is stored under the id | reachable |
+| `StreamNotFound` | admin | `withdraw_many`, `raise_dispute`, `expire_dispute`, `resolve_dispute`, `required_dispute_bond`, `sponsored_withdraw`, `propose_ownership_transfer`, `accept_ownership_transfer`, `propose_rate_change`, `accept_rate_change`, `propose_sender_transfer`, `accept_sender_transfer`, `split_stream`, `merge_streams`, `register_hook`, `unregister_hook` | `StreamNotFound` | 1 | no stream is stored under the id | reachable |
 | `WithdrawManyNotStreamRecipient` | admin | `withdraw_many` | `NotAuthorized` | 12 | a stream in the batch belongs to a different recipient than the caller | reachable |
 | `WithdrawMaxNothingToWithdraw` | admin | `withdraw_many` | `NothingToWithdraw` | 13 | nothing has accrued yet, or everything accrued was already withdrawn | reachable |
 | `TemplateRegistryInvalid` | admin | `register_template`, `deprecate_template`, `supersede_template` | `TemplateValidationFailed` | 119 | template registry state transition or version reference is invalid | reachable |
+| `CreateBatchEmpty` | admin | `create_streams_batch` | `BatchEmpty` | 47 | entries is empty | reachable |
+| `CreateBatchTooLarge` | admin | `create_streams_batch` | `BatchTooLarge` | 48 | entries length exceeds MAX_BATCH | reachable |
+| `TemplateNotFound` | admin | `instantiate_template` | `TemplateNotFound` | 116 | template id and version not found | reachable |
+| `TemplateAlreadyApproved` | admin | `approve_template` | `TemplateAlreadyApproved` | 117 | template version has already been approved | reachable |
+| `TemplateVersionMismatch` | admin | `approve_template` | `TemplateVersionMismatch` | 118 | template version must be exactly next in sequence | reachable |
+| `TemplateValidationFailed` | admin | `approve_template`, `instantiate_template` | `TemplateValidationFailed` | 119 | template parameters fail validation against policy | reachable |
+| `TemplateRateInvalid` | admin | `approve_template` | `TemplateRateInvalid` | 120 | template stream rate evaluates to zero or overflow | reachable |
+| `CreateDurationTooLong` | admin | `instantiate_template` | `DurationTooLong` | 8 | duration exceeds MAX_DURATION_SECONDS (100 years) | reachable |
+| `HookAlreadyRegistered` | admin | `register_hook` | `HookAlreadyRegistered` | 121 | a callback hook is already registered for this event class | reachable |
+| `HookNotFound` | admin | `unregister_hook` | `HookNotFound` | 122 | no callback hook found to unregister | reachable |
+| `InvalidHookSelector` | admin | `register_hook` | `InvalidHookSelector` | 125 | callback selector is invalid | reachable |
+| `PolicyDepositBelowFloor` | admin | `approve_template` | `PolicyDepositBelowFloor` | 46 | stream deposit is below the governance policy floor | reachable |
+| `PolicyDurationBelowFloor` | admin | `approve_template` | `PolicyDurationBelowFloor` | 44 | stream duration is below the governance policy floor | reachable |
+| `PolicyDurationAboveCeiling` | admin | `approve_template` | `PolicyDurationAboveCeiling` | 45 | stream duration exceeds the governance policy ceiling | reachable |
+| `PolicyRateBelowFloor` | admin | `approve_template` | `PolicyRateBelowFloor` | 42 | stream rate is below the governance policy floor | reachable |
+| `PolicyRateAboveCeiling` | admin | `approve_template` | `PolicyRateAboveCeiling` | 43 | stream rate exceeds the governance policy ceiling | reachable |
 
 ## Retired codes
 
