@@ -167,10 +167,24 @@ To uphold the protocol's strict CEI security model, each `withdraw_many` chunk:
 ## 6. Frontend Integration
 
 The dashboard provides a dedicated **⚡ Claim all** button in the "Your streams" card:
-- Executes `withdrawAllFromStreams(address, signTransaction)` (`frontend/lib/stellar.ts`).
-- Pages the recipient index, settles each chunk through the stream-admin
-  contract (`NEXT_PUBLIC_STREAM_ADMIN_CONTRACT_ID`), and aggregates
-  multi-asset balances, notifying the user with formatted token amounts and
-  asset symbols.
+- Plans the claim from the recipient index (`frontend/lib/claim-all-runner.ts`):
+  pages `recipient_streams` in windows of up to 50 ids, snapshots the ids into
+  `withdraw_many` chunks of at most 20 streams (one transaction per chunk), and
+  estimates claimable amounts per asset before the first signature.
+- For multi-transaction runs (more than one chunk), shows a pre-flight summary
+  (stream count, transaction count, estimated claimable per asset) and requires
+  explicit confirmation that each transaction needs its own wallet signature.
+  Single-chunk runs execute directly without multi-transaction chrome.
+- Shows live per-chunk progress (pending, signing, submitted, confirmed,
+  failed), settled/skipped counts, and per-stream skipped reasons mapped from
+  `StreamError` codes with the retryable subset tagged.
+- Persists the run in localStorage scoped by network and wallet address. A
+  rejected signature, RPC error, reload or wallet disconnect/account switch
+  pauses the run; **Resume claim** continues from the failed chunk and never
+  resubmits confirmed chunks.
+- Uses `claimWithdrawManyChunk` (`frontend/lib/stellar.ts`) against the
+  stream-admin contract (`NEXT_PUBLIC_STREAM_ADMIN_CONTRACT_ID`), keeping the
+  same non-strict settlement semantics, and formats all amounts with the
+  asset's decimals.
 - Displays continuation token notices if `nextOffset !== null`, prompting the user to claim subsequent pages.
 - Automatically refreshes all updated streams in the UI.

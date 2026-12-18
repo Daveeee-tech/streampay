@@ -51,6 +51,25 @@ export interface MessageParams {
   "home.claimAllSuccess": { amounts: string; count: number };
   "home.claimAllSkipped": { count: number };
   "home.claimAllMore": { offset: number };
+  "claimAll.buttonRunning": { current: number; total: number };
+  "claimAll.preflight.summary": { streams: number; transactions: number };
+  "claimAll.preflight.confirmLabel": { count: number };
+  "claimAll.progress.transactions": { confirmed: number; total: number };
+  "claimAll.progress.settled": { count: number };
+  "claimAll.progress.skipped": { count: number };
+  "claimAll.chunk.label": { index: number; total: number };
+  "claimAll.chunk.streams": { count: number };
+  "claimAll.chunk.status": { status: string };
+  "claimAll.chunk.outcome": { settled: number; skipped: number };
+  "claimAll.chunk.failure": { kind: string };
+  "claimAll.paused.body": { confirmed: number; total: number; next: number };
+  "claimAll.paused.noProgress": { next: number };
+  "claimAll.failures.line": { id: StreamId; reason: string };
+  "claimAll.failures.retryableSummary": { count: number };
+  "claimAll.reason.unknown": { code: number };
+  "claimAll.completed.summary": { settled: number; confirmed: number; total: number };
+  "claimAll.toast.paused": { next: number; total: number };
+  "claimAll.toast.singleFailed": { reason: string };
   "home.withdrew": { amount: string; id: StreamId };
   "home.claimed": { amount: string; id: StreamId };
   "home.toppedUp": { amount: string; id: StreamId };
@@ -136,6 +155,25 @@ export const MESSAGE_SAMPLES: { [K in keyof MessageParams]: MessageParams[K] } =
   "home.claimAllSuccess": { amounts: "1,5 XLM", count: 2 },
   "home.claimAllSkipped": { count: 1 },
   "home.claimAllMore": { offset: 20 },
+  "claimAll.buttonRunning": { current: 2, total: 3 },
+  "claimAll.preflight.summary": { streams: 25, transactions: 2 },
+  "claimAll.preflight.confirmLabel": { count: 2 },
+  "claimAll.progress.transactions": { confirmed: 1, total: 2 },
+  "claimAll.progress.settled": { count: 18 },
+  "claimAll.progress.skipped": { count: 2 },
+  "claimAll.chunk.label": { index: 1, total: 2 },
+  "claimAll.chunk.streams": { count: 20 },
+  "claimAll.chunk.status": { status: "confirmed" },
+  "claimAll.chunk.outcome": { settled: 18, skipped: 2 },
+  "claimAll.chunk.failure": { kind: "signatureRejected" },
+  "claimAll.paused.body": { confirmed: 1, total: 2, next: 2 },
+  "claimAll.paused.noProgress": { next: 1 },
+  "claimAll.failures.line": { id: 42, reason: "Nothing was claimable on this stream." },
+  "claimAll.failures.retryableSummary": { count: 1 },
+  "claimAll.reason.unknown": { code: 99 },
+  "claimAll.completed.summary": { settled: 18, confirmed: 2, total: 2 },
+  "claimAll.toast.paused": { next: 2, total: 3 },
+  "claimAll.toast.singleFailed": { reason: "Signature was rejected in the wallet." },
   "home.withdrew": { amount: "1,5", id: 42 },
   "home.claimed": { amount: "1,5", id: 42 },
   "home.toppedUp": { amount: "1,5", id: 42 },

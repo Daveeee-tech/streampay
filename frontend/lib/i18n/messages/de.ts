@@ -99,6 +99,67 @@ export const de: Record<MessageKey, string> = {
     "{count, plural, one {# Stream wurde} other {# Streams wurden}} übersprungen oder war nicht abhebbar.",
   "home.claimAllMore":
     "Weitere Streams sind verfügbar (Fortsetzungsoffset {offset, number}). Wähle erneut „Alle abheben“, um die nächste Seite zu verarbeiten.",
+  "claimAll.button": "⚡ Alle abheben",
+  "claimAll.buttonTitle":
+    "Alle aufgelaufenen Mittel über deine Streams in Transaktionen mit bis zu 20 Streams abheben",
+  "claimAll.preparing": "Abhebung wird vorbereitet …",
+  "claimAll.buttonRunning": "Abheben {current}/{total} …",
+  "claimAll.buttonAwaitingConfirm": "Unten bestätigen",
+  "claimAll.resumeButton": "Abhebung fortsetzen",
+  "claimAll.cancel": "Abbrechen",
+  "claimAll.done": "Fertig",
+  "claimAll.title": "Fortschritt „Alle abheben“",
+  "claimAll.preflight.heading": "Vor dem Abheben",
+  "claimAll.preflight.summary":
+    "Diese Abhebung umfasst {streams, plural, one {# Stream} other {# Streams}} in {transactions, plural, one {# Transaktion} other {# Transaktionen}}. Jede Transaktion braucht eine eigene Wallet-Signatur.",
+  "claimAll.preflight.estimated": "Geschätzter abhebbarer Betrag",
+  "claimAll.preflight.noEstimate": "Abhebbare Beträge konnten nicht geschätzt werden.",
+  "claimAll.preflight.confirmLabel":
+    "Mir ist klar, dass {count, plural, one {# separate Transaktion} other {# separate Transaktionen}} gesendet werden und jede eine Wallet-Signatur braucht.",
+  "claimAll.preflight.confirmButton": "Abheben starten",
+  "claimAll.progress.transactions":
+    "Transaktion {confirmed} von {total} bestätigt.",
+  "claimAll.progress.settled":
+    "{count, plural, one {# Stream abgerechnet} other {# Streams abgerechnet}}.",
+  "claimAll.progress.skipped":
+    "{count, plural, one {# Stream übersprungen} other {# Streams übersprungen}}.",
+  "claimAll.chunk.label": "Transaktion {index} von {total}",
+  "claimAll.chunk.streams":
+    "{count, plural, one {# Stream in diesem Block} other {# Streams in diesem Block}}",
+  "claimAll.chunk.status":
+    "{status, select, pending {Ausstehend} signing {Wartet auf Signatur} submitted {Gesendet} confirmed {Bestätigt} failed {Fehlgeschlagen} other {{status}}}",
+  "claimAll.chunk.outcome":
+    "{settled, plural, =0 {keine abgerechnet} one {# abgerechnet} other {# abgerechnet}}, {skipped, plural, =0 {keine übersprungen} one {# übersprungen} other {# übersprungen}}",
+  "claimAll.chunk.failure":
+    "{kind, select, signatureRejected {Die Signatur wurde im Wallet abgelehnt.} rpc {Netzwerk- oder RPC-Fehler.} walletChanged {Das Wallet-Konto wurde gewechselt.} walletDisconnected {Das Wallet wurde getrennt.} interrupted {Durch Neuladen der Seite unterbrochen.} unknown {Transaktion fehlgeschlagen.} other {{kind}}}",
+  "claimAll.paused.heading": "Abhebung pausiert",
+  "claimAll.paused.body":
+    "{confirmed} von {total} Transaktionen bestätigt. Abgeschlossene Abhebungen bleiben abgerechnet; setze bei Transaktion {next} fort.",
+  "claimAll.paused.noProgress":
+    "Noch keine Transaktion bestätigt. Setze bei Transaktion {next} fort.",
+  "claimAll.failures.heading": "Übersprungene Streams",
+  "claimAll.failures.line": "{reason} (Stream #{id})",
+  "claimAll.failures.retryableTag": "Später wiederholbar",
+  "claimAll.failures.nonRetryableTag": "Nicht wiederholbar",
+  "claimAll.failures.retryableSummary":
+    "{count, plural, one {# übersprungener Stream kann später wiederholt werden} other {# übersprungene Streams können später wiederholt werden}}.",
+  "claimAll.reason.streamNotFound": "Stream wurde nicht gefunden.",
+  "claimAll.reason.streamNotActive": "Stream ist nicht mehr aktiv.",
+  "claimAll.reason.mathOverflow": "Der Stream-Saldo ist übergelaufen.",
+  "claimAll.reason.notAuthorized":
+    "Dieses Wallet ist für den Stream nicht berechtigt.",
+  "claimAll.reason.nothingToWithdraw":
+    "Für diesen Stream war nichts abhebbar.",
+  "claimAll.reason.unknown": "Vertragsfehlercode {code}.",
+  "claimAll.completed.heading": "Abhebung abgeschlossen",
+  "claimAll.completed.totals": "Abgehobene Summen",
+  "claimAll.completed.summary":
+    "{settled, plural, one {# Stream abgerechnet} other {# Streams abgerechnet}} in {confirmed} von {total} Transaktionen.",
+  "claimAll.toast.paused":
+    "Abhebung bei Transaktion {next} von {total} pausiert. Abgeschlossene Transaktionen bleiben abgerechnet.",
+  "claimAll.toast.singleFailed": "Abhebung fehlgeschlagen: {reason}",
+  "claimAll.walletMismatch":
+    "Das verbundene Wallet passt nicht zu dem Wallet, das diese Abhebung gestartet hat. Verbinde dieses Wallet erneut, um fortzusetzen.",
   "home.withdrew": "{amount} aus Stream #{id} abgehoben.",
   "home.claimed": "{amount} aus Stream #{id} beansprucht.",
   "home.toppedUp": "Stream #{id} um {amount} aufgestockt.",

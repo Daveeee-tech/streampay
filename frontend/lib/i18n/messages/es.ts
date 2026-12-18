@@ -105,6 +105,67 @@ export const es: Record<MessageKey, string> = {
     "{count, plural, one {# stream fue} other {# streams fueron}} omitido o no era reclamable.",
   "home.claimAllMore":
     "Quedan más streams (desplazamiento de continuación {offset, number}). Selecciona «Reclamar todo» de nuevo para procesar la siguiente página.",
+  "claimAll.button": "⚡ Reclamar todo",
+  "claimAll.buttonTitle":
+    "Reclamar todos los fondos acumulados de tus streams en transacciones de hasta 20 streams",
+  "claimAll.preparing": "Preparando la reclamación…",
+  "claimAll.buttonRunning": "Reclamando {current}/{total}…",
+  "claimAll.buttonAwaitingConfirm": "Confirma abajo",
+  "claimAll.resumeButton": "Reanudar reclamación",
+  "claimAll.cancel": "Cancelar",
+  "claimAll.done": "Listo",
+  "claimAll.title": "Progreso de reclamar todo",
+  "claimAll.preflight.heading": "Antes de reclamar",
+  "claimAll.preflight.summary":
+    "Esta reclamación cubre {streams, plural, one {# stream} other {# streams}} en {transactions, plural, one {# transacción} other {# transacciones}}. Cada transacción necesita su propia firma de billetera.",
+  "claimAll.preflight.estimated": "Importe reclamable estimado",
+  "claimAll.preflight.noEstimate": "No se pudieron estimar los importes reclamables.",
+  "claimAll.preflight.confirmLabel":
+    "Entiendo que esto envía {count, plural, one {# transacción separada} other {# transacciones separadas}} y necesita una firma de billetera para cada una.",
+  "claimAll.preflight.confirmButton": "Empezar a reclamar",
+  "claimAll.progress.transactions":
+    "Transacción {confirmed} de {total} confirmada.",
+  "claimAll.progress.settled":
+    "{count, plural, one {# stream liquidado} other {# streams liquidados}}.",
+  "claimAll.progress.skipped":
+    "{count, plural, one {# stream omitido} other {# streams omitidos}}.",
+  "claimAll.chunk.label": "Transacción {index} de {total}",
+  "claimAll.chunk.streams":
+    "{count, plural, one {# stream en este bloque} other {# streams en este bloque}}",
+  "claimAll.chunk.status":
+    "{status, select, pending {Pendiente} signing {Esperando la firma} submitted {Enviada} confirmed {Confirmada} failed {Fallida} other {{status}}}",
+  "claimAll.chunk.outcome":
+    "{settled, plural, =0 {ninguno liquidado} one {# liquidado} other {# liquidados}}, {skipped, plural, =0 {ninguno omitido} one {# omitido} other {# omitidos}}",
+  "claimAll.chunk.failure":
+    "{kind, select, signatureRejected {La billetera rechazó la firma.} rpc {Error de red o RPC.} walletChanged {Cambió la cuenta de la billetera.} walletDisconnected {La billetera se desconectó.} interrupted {Interrumpido al recargar la página.} unknown {La transacción falló.} other {{kind}}}",
+  "claimAll.paused.heading": "Reclamación pausada",
+  "claimAll.paused.body":
+    "{confirmed} de {total} transacciones confirmadas. Las reclamaciones completadas siguen liquidadas; reanuda desde la transacción {next}.",
+  "claimAll.paused.noProgress":
+    "Todavía no se confirmó ninguna transacción. Reanuda desde la transacción {next}.",
+  "claimAll.failures.heading": "Streams omitidos",
+  "claimAll.failures.line": "{reason} (stream #{id})",
+  "claimAll.failures.retryableTag": "Se puede reintentar después",
+  "claimAll.failures.nonRetryableTag": "No se puede reintentar",
+  "claimAll.failures.retryableSummary":
+    "{count, plural, one {# stream omitido se puede reintentar después} other {# streams omitidos se pueden reintentar después}}.",
+  "claimAll.reason.streamNotFound": "No se encontró el stream.",
+  "claimAll.reason.streamNotActive": "El stream ya no está activo.",
+  "claimAll.reason.mathOverflow": "El saldo del stream desbordó.",
+  "claimAll.reason.notAuthorized":
+    "Esta billetera no está autorizada para el stream.",
+  "claimAll.reason.nothingToWithdraw":
+    "No había nada reclamable en este stream.",
+  "claimAll.reason.unknown": "Código de error del contrato {code}.",
+  "claimAll.completed.heading": "Reclamación completada",
+  "claimAll.completed.totals": "Totales reclamados",
+  "claimAll.completed.summary":
+    "{settled, plural, one {# stream liquidado} other {# streams liquidados}} en {confirmed} de {total} transacciones.",
+  "claimAll.toast.paused":
+    "Reclamación pausada en la transacción {next} de {total}. Las transacciones completadas siguen liquidadas.",
+  "claimAll.toast.singleFailed": "La reclamación falló: {reason}",
+  "claimAll.walletMismatch":
+    "La billetera conectada no coincide con la que inició esta reclamación. Vuelve a conectar esa billetera para reanudar.",
   "home.withdrew": "Se retiraron {amount} del stream #{id}.",
   "home.claimed": "Se reclamaron {amount} del stream #{id}.",
   "home.toppedUp": "Stream #{id} recargado con {amount}.",

@@ -10,6 +10,16 @@ interface: they are only ever appended to, never renumbered or reused.
 ## [Unreleased]
 
 ### Added
+- Frontend: multi-transaction claim-all progress and resume UX (#839). The
+  dashboard plans the recipient index into `withdraw_many` chunks of at most 20
+  streams, shows a pre-flight summary (streams, transactions, estimated
+  claimable per asset) with explicit confirmation before the first signature,
+  tracks each chunk (pending, signing, submitted, confirmed, failed) with
+  settled/skipped counts, lists per-stream skipped reasons mapped from
+  `StreamError` codes and tags retryable ones. A rejected signature, RPC error,
+  reload or wallet disconnect/account switch pauses the run; resuming continues
+  from the failed chunk without resubmitting confirmed chunks. All new strings
+  are in the English, German and Spanish catalogs.
 - Reference K-of-N multisig, `contracts/multisig` (`streampay-multisig`) (#50):
   an ed25519 custom account (`__check_auth`) plus an on-chain
   propose / approve / revoke / execute flow with per-function thresholds (e.g.
