@@ -53,7 +53,6 @@ test = false
 doc = false
 bench = false
 
-
 [[bin]]
 name = "rate_schedule"
 path = "fuzz_targets/rate_schedule.rs"
@@ -79,6 +78,13 @@ required-features = ["wasm"]
 [[bin]]
 name = "passkey_cbor"
 path = "fuzz_targets/passkey_cbor.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "cross_contract_conservation"
+path = "fuzz_targets/cross_contract_conservation.rs"
 test = false
 doc = false
 bench = false
