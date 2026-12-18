@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import SettingsNav from "@/components/SettingsNav";
+import { useT } from "@/lib/i18n/provider";
 import { useState, useEffect, useCallback } from "react";
 import { isConnected, requestAccess, signMessage } from "@stellar/freighter-api";
 import { checkWalletNetwork } from "@/lib/network";
@@ -13,6 +14,7 @@ import type {
 } from "@/lib/notifications/types";
 
 export default function NotificationsSettingsPage() {
+  const t = useT();
   const [address, setAddress] = useState<string | null>(null);
   const [challengeText, setChallengeText] = useState<string | null>(null);
   const [signature, setSignature] = useState<string | null>(null);
@@ -372,8 +374,8 @@ export default function NotificationsSettingsPage() {
               <option value="webhook">Webhook (HTTP POST with HMAC)</option>
               <option value="email">Email (Transactional Alert / Digest)</option>
               <option value="telegram">Telegram Bot Alert</option>
-              <option value="sms">SMS (Verified Phone + STOP)</option>
-              <option value="web_push">Web Push (VAPID Subscription)</option>
+              <option value="sms">{t("notifications.smsOption")}</option>
+              <option value="web_push">{t("notifications.webPushOption")}</option>
             </select>
 
             {channel === "webhook" ? (
@@ -429,7 +431,7 @@ export default function NotificationsSettingsPage() {
 
             {channel === "sms" ? (
               <>
-                <label htmlFor="sms-phone">Phone Number (E.164)</label>
+                <label htmlFor="sms-phone">{t("notifications.phone")}</label>
                 <input
                   id="sms-phone"
                   type="text"
@@ -466,12 +468,12 @@ export default function NotificationsSettingsPage() {
                       }
                     }}
                   >
-                    Send Code
+                    {t("notifications.sendCode")}
                   </button>
                   <input
-                    aria-label="SMS verification code"
+                    aria-label={t("notifications.smsCodeAria")}
                     type="text"
-                    placeholder="6-digit code"
+                    placeholder={t("notifications.smsCodePlaceholder")}
                     value={smsCode}
                     onChange={(e) => setSmsCode(e.target.value)}
                     style={{ maxWidth: 140, margin: 0 }}
@@ -497,7 +499,7 @@ export default function NotificationsSettingsPage() {
                       setStatusMsg(res.ok ? "✓ Phone destination verified." : data.error || "Invalid code.");
                     }}
                   >
-                    Verify Code
+                    {t("notifications.verifyCode")}
                   </button>
                 </div>
               </>
@@ -505,16 +507,16 @@ export default function NotificationsSettingsPage() {
 
             {channel === "web_push" ? (
               <>
-                <label htmlFor="push-endpoint">Web Push Endpoint (HTTPS)</label>
+                <label htmlFor="push-endpoint">{t("notifications.pushEndpoint")}</label>
                 <input
                   id="push-endpoint"
                   type="text"
-                  placeholder="https://fcm.googleapis.com/fcm/send/..."
+                  placeholder={t("notifications.pushEndpointPlaceholder")}
                   value={pushEndpoint}
                   onChange={(e) => setPushEndpoint(e.target.value)}
                   required
                 />
-                <label htmlFor="push-p256dh">Subscription p256dh Key (base64url)</label>
+                <label htmlFor="push-p256dh">{t("notifications.pushP256dh")}</label>
                 <input
                   id="push-p256dh"
                   type="text"
@@ -522,7 +524,7 @@ export default function NotificationsSettingsPage() {
                   onChange={(e) => setPushP256dh(e.target.value)}
                   required
                 />
-                <label htmlFor="push-auth">Subscription Auth Key (base64url)</label>
+                <label htmlFor="push-auth">{t("notifications.pushAuth")}</label>
                 <input
                   id="push-auth"
                   type="text"
@@ -565,7 +567,7 @@ export default function NotificationsSettingsPage() {
                   checked={selectedEvents.includes("created")}
                   onChange={() => toggleEvent("created")}
                 />
-                Created
+                {t("notifications.created")}
               </label>
               <label style={{ textTransform: "none", display: "inline-flex", alignItems: "center", gap: 6, margin: 0 }}>
                 <input
@@ -593,15 +595,15 @@ export default function NotificationsSettingsPage() {
               </label>
             </div>
 
-            <label htmlFor="digest-select">Frequency / Digest</label>
+            <label htmlFor="digest-select">{t("notifications.frequency")}</label>
             <select
               id="digest-select"
               value={digest}
               onChange={(e) => setDigest(e.target.value as NotificationDigestOption)}
             >
-              <option value="instant">Instant (Per Event)</option>
-              <option value="hourly_digest">Hourly Digest</option>
-              <option value="daily_digest">Daily Digest</option>
+              <option value="instant">{t("notifications.instant")}</option>
+              <option value="hourly_digest">{t("notifications.hourly")}</option>
+              <option value="daily_digest">{t("notifications.daily")}</option>
             </select>
 
             <div style={{ margin: "12px 0" }}>
@@ -611,12 +613,12 @@ export default function NotificationsSettingsPage() {
                   checked={quietEnabled}
                   onChange={(e) => setQuietEnabled(e.target.checked)}
                 />
-                Enable Quiet Hours
+                {t("notifications.quietEnable")}
               </label>
               {quietEnabled ? (
                 <div style={{ display: "flex", gap: 8, marginTop: 8, flexWrap: "wrap" }}>
                   <input
-                    aria-label="Quiet hours start"
+                    aria-label={t("notifications.quietStart")}
                     type="number"
                     min={0}
                     max={23}
@@ -625,7 +627,7 @@ export default function NotificationsSettingsPage() {
                     style={{ maxWidth: 80 }}
                   />
                   <input
-                    aria-label="Quiet hours end"
+                    aria-label={t("notifications.quietEnd")}
                     type="number"
                     min={0}
                     max={23}
@@ -634,7 +636,7 @@ export default function NotificationsSettingsPage() {
                     style={{ maxWidth: 80 }}
                   />
                   <input
-                    aria-label="Quiet hours timezone"
+                    aria-label={t("notifications.quietTimezone")}
                     type="text"
                     value={quietTz}
                     onChange={(e) => setQuietTz(e.target.value)}

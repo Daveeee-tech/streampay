@@ -656,6 +656,9 @@ export class AnalyticsStore {
     return [...grouped.values()].sort(
       (a, b) => a.period_start_ms - b.period_start_ms || a.token.localeCompare(b.token)
     );
+  }
+
+  /**
    * Read per-(template_id, template_version, token) adoption & outcome aggregates.
    * Enforces small-cohort suppression (`cohortMinSize`): cohorts below the threshold
    * return an explicit suppression marker instead of counts or zeroes.

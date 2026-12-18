@@ -424,13 +424,22 @@ pub enum Branch {
     /// `create_stream_with_nft`: re-entered while an atomic mint linkage
     /// was already in flight.
     CreateWithNftReentrancyBlocked,
+    // ------------------------------------------------------ stream swaps
+    SwapNotFound,
+    SwapAlreadyActive,
+    SwapIncompatibleStreams,
+    SwapNotProposed,
+    SwapProposalExpired,
+    SwapNotCounterparty,
+    SwapAlreadyUnwound,
+    SwapInvariantViolation,
 }
 
 impl Branch {
     /// Every branch, in declaration order. The matrix test walks this list and
     /// the coverage test requires each [`StreamError`] variant to be produced by
     /// one of these (or retired).
-    pub const ALL: [Branch; 174] = [
+    pub const ALL: [Branch; 182] = [
         Branch::CreateDepositNonPositive,
         Branch::CreateStartTimeInPast,
         Branch::CreateInvalidTimeRange,
@@ -605,6 +614,14 @@ impl Branch {
         Branch::CreateWithNftMintFailed,
         Branch::CreateWithNftLinkMismatch,
         Branch::CreateWithNftReentrancyBlocked,
+        Branch::SwapNotFound,
+        Branch::SwapAlreadyActive,
+        Branch::SwapIncompatibleStreams,
+        Branch::SwapNotProposed,
+        Branch::SwapProposalExpired,
+        Branch::SwapNotCounterparty,
+        Branch::SwapAlreadyUnwound,
+        Branch::SwapInvariantViolation,
     ];
 
     /// The entrypoint(s) through which this branch can fire. Shared helpers
@@ -951,6 +968,20 @@ impl Branch {
             Branch::CreateWithNftMintFailed
             | Branch::CreateWithNftLinkMismatch
             | Branch::CreateWithNftReentrancyBlocked => &["create_stream_with_nft"],
+            Branch::SwapNotFound => &[
+                "accept_swap",
+                "cancel_swap_proposal",
+                "settle_swap",
+                "unwind_swap",
+            ],
+            Branch::SwapAlreadyActive | Branch::SwapIncompatibleStreams => &["propose_swap"],
+            Branch::SwapNotProposed | Branch::SwapProposalExpired | Branch::SwapNotCounterparty => {
+                &["accept_swap"]
+            }
+            Branch::SwapAlreadyUnwound => &["unwind_swap"],
+            Branch::SwapInvariantViolation => {
+                &["propose_swap", "accept_swap", "settle_swap", "unwind_swap"]
+            }
         }
     }
 
@@ -1148,6 +1179,14 @@ impl Branch {
             Branch::CreateWithNftMintFailed => StreamError::NftMintFailed,
             Branch::CreateWithNftLinkMismatch => StreamError::NftLinkMismatch,
             Branch::CreateWithNftReentrancyBlocked => StreamError::AtomicMintReentrancyBlocked,
+            Branch::SwapNotFound => StreamError::SwapNotFound,
+            Branch::SwapAlreadyActive => StreamError::SwapAlreadyActive,
+            Branch::SwapIncompatibleStreams => StreamError::SwapIncompatibleStreams,
+            Branch::SwapNotProposed => StreamError::SwapNotProposed,
+            Branch::SwapProposalExpired => StreamError::SwapProposalExpired,
+            Branch::SwapNotCounterparty => StreamError::SwapNotCounterparty,
+            Branch::SwapAlreadyUnwound => StreamError::SwapAlreadyUnwound,
+            Branch::SwapInvariantViolation => StreamError::SwapInvariantViolation,
         }
     }
 
@@ -1542,6 +1581,14 @@ impl Branch {
                 "atomic create+mint re-entered while a mint linkage was in flight"
 
             }
+            Branch::SwapNotFound => "swap rejected: SwapNotFound",
+            Branch::SwapAlreadyActive => "swap rejected: SwapAlreadyActive",
+            Branch::SwapIncompatibleStreams => "swap rejected: SwapIncompatibleStreams",
+            Branch::SwapNotProposed => "swap rejected: SwapNotProposed",
+            Branch::SwapProposalExpired => "swap rejected: SwapProposalExpired",
+            Branch::SwapNotCounterparty => "swap rejected: SwapNotCounterparty",
+            Branch::SwapAlreadyUnwound => "swap rejected: SwapAlreadyUnwound",
+            Branch::SwapInvariantViolation => "swap rejected: SwapInvariantViolation",
         }
     }
 

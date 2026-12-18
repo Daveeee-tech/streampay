@@ -248,7 +248,7 @@ export default function AnalyticsPage() {
 
       {/* Payroll reporting (#802): indexer aggregates + client-side export */}
       <section style={{ marginTop: "2.5rem" }}>
-        <h2 style={{ fontSize: "1.1rem", marginBottom: "0.75rem" }}>Payroll Report</h2>
+        <h2 style={{ fontSize: "1.1rem", marginBottom: "0.75rem" }}>{t("analytics.payrollTitle")}</h2>
         <div style={{ display: "flex", gap: "0.5rem", marginBottom: "1rem" }}>
           {(["day", "week", "month"] as PayrollPeriod[]).map((p) => (
             <button
@@ -273,15 +273,15 @@ export default function AnalyticsPage() {
             </button>
           ))}
         </div>
-        {payrollLoading && <p aria-busy="true">Loading payroll aggregates…</p>}
+        {payrollLoading && <p aria-busy="true">{t("analytics.payrollLoading")}</p>}
         {payrollError && (
           <p role="alert" style={{ color: "var(--status-danger)" }}>
-            Payroll report unavailable: {payrollError}
+            {t("analytics.payrollUnavailable", { error: payrollError })}
           </p>
         )}
         {!payrollLoading && !payrollError && payrollRows.length === 0 && (
           <p style={{ color: "var(--foreground-muted)" }}>
-            No payroll aggregates for this period yet.
+            {t("analytics.payrollEmpty")}
           </p>
         )}
         {payrollRows.length > 0 && (

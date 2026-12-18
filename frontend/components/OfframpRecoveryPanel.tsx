@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useRef, useState } from "react";
+import { useT } from "../lib/i18n/provider";
 import {
   classifyOfframpFailure,
   OfframpSessionManager,
@@ -48,6 +49,7 @@ export default function OfframpRecoveryPanel({
   amount,
   streamWithdrawn = false,
 }: OfframpRecoveryPanelProps) {
+  const t = useT();
   const managerRef = useRef<OfframpSessionManager | null>(null);
   if (managerRef.current === null) {
     managerRef.current = new OfframpSessionManager();
@@ -174,20 +176,11 @@ export default function OfframpRecoveryPanel({
       aria-labelledby="offramp-recovery-title"
       style={{ marginTop: "2rem" }}
     >
-      <h2 id="offramp-recovery-title">Anchor Off-Ramp Recovery</h2>
+      <h2 id="offramp-recovery-title">{t("offramp.title")}</h2>
       <p className="muted">
-        Cashing out stream <code>{streamId}</code>
-        {amount ? (
-          <>
-            {" "}
-            ({amount} {asset} available)
-          </>
-        ) : null}{" "}
-        through a SEP-24 anchor? Register the session here so retries cannot
-        double-pay, and get a plain explanation of where your money is if the
-        anchor flow fails. StreamPay has no live anchor connection yet — enter
-        the status from your own anchor session. StreamPay never holds fiat,
-        KYC, or bank details and cannot force an anchor payout.
+        {amount
+          ? t("offramp.introWithAmount", { streamId, amount, asset })
+          : t("offramp.intro", { streamId })}
       </p>
 
       <div
@@ -195,14 +188,14 @@ export default function OfframpRecoveryPanel({
         style={{ gap: "0.75rem", flexWrap: "wrap", marginTop: "1rem" }}
       >
         <label>
-          Anchor transaction id (SEP-24)
+          {t("offramp.anchorTxId")}
           <input
             value={anchorTxId}
             onChange={(e) => setAnchorTxId(e.target.value)}
           />
         </label>
         <label>
-          SEP-24 status from anchor
+          {t("offramp.status")}
           <select
             value={sep24Status}
             onChange={(e) => setSep24Status(e.target.value)}
@@ -215,11 +208,11 @@ export default function OfframpRecoveryPanel({
           </select>
         </label>
         <label>
-          Anchor error code (if any)
+          {t("offramp.errorCode")}
           <input
             value={errorCode}
             onChange={(e) => setErrorCode(e.target.value)}
-            placeholder="e.g. kyc_rejected"
+            placeholder={t("offramp.errorCodePlaceholder")}
           />
         </label>
         <label style={{ display: "flex", alignItems: "center", gap: "0.5rem" }}>
@@ -228,24 +221,24 @@ export default function OfframpRecoveryPanel({
             checked={paymentSubmitted}
             onChange={(e) => setPaymentSubmitted(e.target.checked)}
           />
-          Stellar payment already sent to anchor
+          {t("offramp.paymentSent")}
         </label>
         <label>
-          Stellar payment tx hash
+          {t("offramp.paymentTxHash")}
           <input
             value={paymentTxHash}
             onChange={(e) => setPaymentTxHash(e.target.value)}
           />
         </label>
         <label>
-          Refund tx hash (if refunded)
+          {t("offramp.refundTxHash")}
           <input
             value={refundTxHash}
             onChange={(e) => setRefundTxHash(e.target.value)}
           />
         </label>
         <label>
-          Refund amount ({asset})
+          {t("offramp.refundAmount", { asset })}
           <input
             value={refundAmount}
             onChange={(e) => setRefundAmount(e.target.value)}
@@ -262,13 +255,13 @@ export default function OfframpRecoveryPanel({
         }}
       >
         <button type="button" onClick={handleClassify}>
-          Explain My Session Status
+          {t("offramp.explain")}
         </button>
         <button type="button" onClick={handleRecordPayment}>
-          Record Payment Submission
+          {t("offramp.recordPayment")}
         </button>
         <button type="button" onClick={handleReconcileRefund}>
-          Reconcile Refund
+          {t("offramp.reconcileRefund")}
         </button>
       </div>
 
@@ -297,22 +290,28 @@ export default function OfframpRecoveryPanel({
           }}
         >
           <p>
-            <strong>{recovery.headline}</strong> — money is:{" "}
-            <code>{recovery.moneyLocation}</code>
-            {recovery.retryable ? " · safe to retry" : " · do not re-pay"}
+            {t("offramp.moneyIs", {
+              headline: recovery.headline,
+              location: recovery.moneyLocation,
+            })}
+            {" "}
+            {recovery.retryable ? t("offramp.safeRetry") : t("offramp.doNotRepay")}
           </p>
           <p>{recovery.explanation}</p>
           <p>
-            <strong>What happens next:</strong> {recovery.nextSteps}
+            <strong>{t("offramp.whatNext")}</strong> {recovery.nextSteps}
           </p>
           <p>
-            <strong>Your action:</strong> {recovery.userAction}
+            <strong>{t("offramp.yourAction")}</strong> {recovery.userAction}
           </p>
           {recovery.refundDetails && (
             <p>
-              Refunded total: {recovery.refundDetails.totalRefunded} {asset}{" "}
-              across {recovery.refundDetails.payments.length} payment(s) for
-              off-ramp <code>{recovery.refundDetails.originalOfframpId}</code>.
+              {t("offramp.refundedTotal", {
+                total: recovery.refundDetails.totalRefunded,
+                asset,
+                count: recovery.refundDetails.payments.length,
+                offrampId: recovery.refundDetails.originalOfframpId,
+              })}
             </p>
           )}
         </div>

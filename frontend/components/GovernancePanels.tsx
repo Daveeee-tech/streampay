@@ -16,6 +16,7 @@ import {
   type StreamPolicy,
 } from "@/lib/governance";
 import { validateGovernanceAddress } from "@/lib/governance-client";
+import { useT } from "@/lib/i18n/provider";
 
 interface PanelProps {
   snapshot: GovernanceSnapshot;
@@ -141,6 +142,7 @@ interface AssetPanelProps extends PanelProps {
 }
 
 export function AssetAllowlistPanel({ snapshot, assetImpact = {}, address, now, busy, onReview, onInspect }: AssetPanelProps) {
+  const t = useT();
   const [asset, setAsset] = useState("");
   const [error, setError] = useState<string | null>(null);
   const allowed = snapshot.policyAdmin !== null && snapshot.policyAdmin === address;
@@ -161,16 +163,16 @@ export function AssetAllowlistPanel({ snapshot, assetImpact = {}, address, now, 
     <section className="card governance-panel" aria-labelledby="allowlist-title">
       <h2 id="allowlist-title">Asset allowlist</h2>
       <p className="muted">The contract has no allowlist enumeration read. Inspect a token contract to load its current and queued state. Execution is permissionless: any connected wallet can execute a queued change once its timelock countdown reaches zero.</p>
-      <p className="muted" role="note"><strong>Anti-brick invariant:</strong> existing streams remain fully withdrawable and refundable even after an asset is delisted; only new stream creation is restricted.</p>
+      <p className="muted" role="note"><strong>{t("governance.antiBrickTitle")}</strong> {t("governance.antiBrickBody")}</p>
       <dl className="governance-facts">
-        <div><dt>Policy admin</dt><dd>{snapshot.policyAdmin ? shortAddress(snapshot.policyAdmin) : "Uninitialized"}</dd></div>
-        <div><dt>Pending policy admin</dt><dd>{snapshot.pendingPolicyAdmin ? shortAddress(snapshot.pendingPolicyAdmin) : "None"}</dd></div>
-        <div><dt>Timelock delay</dt><dd>{snapshot.policyTimelockDelay.toString()}s</dd></div>
+        <div><dt>{t("governance.policyAdmin")}</dt><dd>{snapshot.policyAdmin ? shortAddress(snapshot.policyAdmin) : t("governance.uninitialized")}</dd></div>
+        <div><dt>{t("governance.pendingPolicyAdmin")}</dt><dd>{snapshot.pendingPolicyAdmin ? shortAddress(snapshot.pendingPolicyAdmin) : t("governance.none")}</dd></div>
+        <div><dt>{t("governance.timelockDelay")}</dt><dd>{t("governance.timelockSeconds", { seconds: snapshot.policyTimelockDelay.toString() })}</dd></div>
       </dl>
       {snapshot.pendingPolicyAdmin && (
         <div className="row" style={{ marginBottom: 12 }}>
-          {allowed && <button type="button" className="btn-secondary" disabled={busy} onClick={() => onReview({ kind: "policyCancelHandoff" })}>Cancel handoff</button>}
-          {pendingNominee && <button type="button" disabled={busy} onClick={() => onReview({ kind: "policyAcceptHandoff" })}>Accept handoff</button>}
+          {allowed && <button type="button" className="btn-secondary" disabled={busy} onClick={() => onReview({ kind: "policyCancelHandoff" })}>{t("governance.cancelHandoff")}</button>}
+          {pendingNominee && <button type="button" disabled={busy} onClick={() => onReview({ kind: "policyAcceptHandoff" })}>{t("governance.acceptHandoff")}</button>}
         </div>
       )}
       <ReadOnlyNotice snapshot={snapshot} address={address} />
@@ -180,7 +182,7 @@ export function AssetAllowlistPanel({ snapshot, assetImpact = {}, address, now, 
       </div>
       {error && <p className="err" role="alert">{error}</p>}
       {snapshot.assets.length === 0 ? <p className="muted">No assets inspected yet.</p> : (
-        <div className="table-responsive"><table><thead><tr><th scope="col">Asset</th><th scope="col">Current</th><th scope="col">Active streams (impact)</th><th scope="col">Queued</th><th scope="col">Actions</th></tr></thead><tbody>
+        <div className="table-responsive"><table><thead><tr><th scope="col">Asset</th><th scope="col">Current</th><th scope="col">{t("governance.activeStreams")}</th><th scope="col">Queued</th><th scope="col">Actions</th></tr></thead><tbody>
           {snapshot.assets.map((item) => {
             const remaining = item.queued ? (item.queued.executableAfter > now ? item.queued.executableAfter - now : 0n) : 0n;
             const matured = Boolean(item.queued && item.queued.executableAfter <= now);
@@ -189,7 +191,7 @@ export function AssetAllowlistPanel({ snapshot, assetImpact = {}, address, now, 
             <tr key={item.asset}>
               <td><code>{shortAddress(item.asset)}</code></td>
               <td>{item.allowed ? "Allowed" : "Blocked"}</td>
-              <td>{activeCount} active</td>
+              <td>{t("governance.activeCount", { count: activeCount })}</td>
               <td>{item.queued ? <>{item.queued.allowed ? "Allow" : "Remove"} · {matured ? "Ready to execute" : formatCountdown(remaining)}</> : "None"}</td>
               <td><div className="governance-actions">
                 {allowed && <><button type="button" className="btn-secondary" disabled={busy} onClick={() => onReview({ kind: "assetPropose", asset: item.asset, allowed: true })}>Queue allow</button><button type="button" className="btn-secondary governance-danger" disabled={busy} onClick={() => onReview({ kind: "assetPropose", asset: item.asset, allowed: false })}>Queue removal</button></>}
@@ -218,8 +220,8 @@ export function AssetAllowlistPanel({ snapshot, assetImpact = {}, address, now, 
           }}>Review handoff</button>
         </>}
         {snapshot.pendingPolicyAdmin && <div className="row">
-          {allowed && <button type="button" className="btn-secondary" disabled={busy} onClick={() => onReview({ kind: "policyCancelHandoff" })}>Cancel handoff</button>}
-          {pendingNominee && <button type="button" disabled={busy} onClick={() => onReview({ kind: "policyAcceptHandoff" })}>Accept handoff</button>}
+          {allowed && <button type="button" className="btn-secondary" disabled={busy} onClick={() => onReview({ kind: "policyCancelHandoff" })}>{t("governance.cancelHandoff")}</button>}
+          {pendingNominee && <button type="button" disabled={busy} onClick={() => onReview({ kind: "policyAcceptHandoff" })}>{t("governance.acceptHandoff")}</button>}
         </div>}
       </details>}
     </section>

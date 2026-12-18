@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useEffect, useRef, useState } from "react";
+import { useT } from "../lib/i18n/provider";
 import {
   checkSlippageAtSigning,
   confirmSlippagePreview,
@@ -41,6 +42,7 @@ export default function FxSlippageGuardPanel({
   sendAssetCode,
   sendAmount,
 }: FxSlippageGuardPanelProps) {
+  const t = useT();
   const [flowType, setFlowType] = useState<ConversionFlowType>("path_payment");
   const [receiveAsset, setReceiveAsset] = useState("");
   const [sendAmountInput, setSendAmountInput] = useState(
@@ -172,21 +174,11 @@ export default function FxSlippageGuardPanel({
       aria-labelledby="fx-slippage-title"
       style={{ marginTop: "2rem" }}
     >
-      <h2 id="fx-slippage-title">FX Slippage Guard</h2>
+      <h2 id="fx-slippage-title">{t("fx.title")}</h2>
       <p className="muted">
-        Converting this stream&apos;s payout
-        {streamId ? (
-          <>
-            {" "}
-            (stream <code>{streamId}</code>, sending {sendAsset})
-          </>
-        ) : null}{" "}
-        through a path payment or SEP-38 anchor quote? The send amount below
-        follows the stream&apos;s live available balance. Enter the receive
-        amounts from the quote you obtained — StreamPay has no quote feed of
-        its own yet. The guard derives your on-chain <code>minReceived</code>{" "}
-        bound and re-checks the fresh quote before signing; it enforces your
-        bound, it is not a price guarantee.
+        {t("fx.introLead")}
+        {streamId ? <> {t("fx.introStream", { streamId, sendAsset })}</> : null}{" "}
+        {t("fx.introRest")}
       </p>
 
       <div
@@ -194,7 +186,7 @@ export default function FxSlippageGuardPanel({
         style={{ gap: "0.75rem", flexWrap: "wrap", marginTop: "1rem" }}
       >
         <label>
-          Flow type
+          {t("fx.flowType")}
           <select
             value={flowType}
             onChange={(e) => {
@@ -206,27 +198,27 @@ export default function FxSlippageGuardPanel({
               setCheckResult(null);
             }}
           >
-            <option value="path_payment">Path payment</option>
-            <option value="sep38_quote">SEP-38 quote</option>
+            <option value="path_payment">{t("fx.pathPayment")}</option>
+            <option value="sep38_quote">{t("fx.sep38Quote")}</option>
           </select>
         </label>
 
         <label>
-          Send asset
+          {t("fx.sendAsset")}
           <input value={sendAsset} readOnly aria-readonly="true" />
         </label>
 
         <label>
-          Receive asset (from your quote)
+          {t("fx.receiveAsset")}
           <input
             value={receiveAsset}
             onChange={(e) => setReceiveAsset(e.target.value)}
-            placeholder="e.g. EURC"
+            placeholder={t("fx.receiveAssetPlaceholder")}
           />
         </label>
 
         <label>
-          Send amount (smallest units, from stream balance)
+          {t("fx.sendAmount")}
           <input
             value={sendAmountInput}
             onChange={(e) => {
@@ -234,13 +226,13 @@ export default function FxSlippageGuardPanel({
               setSendAmountInput(e.target.value);
             }}
             placeholder={
-              sendAmount == null ? "loading stream balance…" : "0"
+              sendAmount == null ? t("fx.loadingBalance") : "0"
             }
           />
         </label>
 
         <label>
-          Previewed receive (smallest units, from your quote)
+          {t("fx.previewedReceive")}
           <input
             value={previewReceiveInput}
             onChange={(e) => setPreviewReceiveInput(e.target.value)}
@@ -248,7 +240,7 @@ export default function FxSlippageGuardPanel({
         </label>
 
         <label>
-          Tolerance (bps, default 50 = 0.50%)
+          {t("fx.tolerance")}
           <input
             value={toleranceInput}
             onChange={(e) => handleToleranceChange(e.target.value)}
@@ -256,7 +248,7 @@ export default function FxSlippageGuardPanel({
         </label>
 
         <label>
-          Fresh executable quote at signing (smallest units)
+          {t("fx.freshQuote")}
           <input
             value={executableReceiveInput}
             onChange={(e) => setExecutableReceiveInput(e.target.value)}
@@ -273,29 +265,29 @@ export default function FxSlippageGuardPanel({
         }}
       >
         <button type="button" onClick={handleRePreview}>
-          Load / Re-preview Quote
+          {t("fx.loadQuote")}
         </button>
         <button type="button" onClick={handleConfirmBounds} disabled={!guard}>
           {guard?.confirmed
-            ? "Bounds Confirmed ✓"
-            : "Confirm Min-Received Bound"}
+            ? t("fx.boundsConfirmed")
+            : t("fx.confirmBound")}
         </button>
         <button type="button" onClick={handleSimulateSigning} disabled={!guard}>
-          Check at Signing
+          {t("fx.checkSigning")}
         </button>
       </div>
 
       {guard ? (
         <div style={{ marginTop: "1rem", fontSize: "0.9rem" }}>
-          <strong>Derived on-chain min-received:</strong>{" "}
-          <code>{guard.minReceived.toString()}</code> smallest units
-          (tolerance: <code>{guard.toleranceBps.toString()}</code> bps) —{" "}
-          <span>{guard.confirmed ? "Confirmed" : "Needs confirmation"}</span>
+          {t("fx.derived", {
+            minReceived: guard.minReceived.toString(),
+            tolerance: guard.toleranceBps.toString(),
+            status: guard.confirmed ? t("fx.confirmed") : t("fx.needsConfirmation"),
+          })}
         </div>
       ) : (
         <p className="muted" style={{ marginTop: "1rem" }}>
-          No quote loaded yet. Enter your previewed receive amount and load the
-          quote to derive the min-received bound.
+          {t("fx.noQuote")}
         </p>
       )}
 
@@ -320,15 +312,15 @@ export default function FxSlippageGuardPanel({
         >
           {checkResult.allowed ? (
             <p>
-              <strong>Signing allowed.</strong> Unfavorable deviation:{" "}
-              <code>{checkResult.unfavorableDeviationBps.toString()}</code> bps.
-              Bound <code>minReceived={checkResult.minReceived.toString()}</code>
-              .
+              {t("fx.signingAllowed", {
+                deviation: checkResult.unfavorableDeviationBps.toString(),
+                minReceived: checkResult.minReceived.toString(),
+              })}
             </p>
           ) : (
             <div>
               <p>
-                <strong>Signing blocked ({checkResult.reason}):</strong>{" "}
+                <strong>{t("fx.signingBlocked", { reason: checkResult.reason })}</strong>{" "}
                 {checkResult.message}
               </p>
               {checkResult.requiresRePreview && (
@@ -337,13 +329,13 @@ export default function FxSlippageGuardPanel({
                   onClick={handleAcceptFreshRate}
                   style={{ marginTop: "0.5rem" }}
                 >
-                  Re-preview with Fresh Quote ({executableReceiveInput})
+                  {t("fx.repreview", { amount: executableReceiveInput })}
                 </button>
               )}
             </div>
           )}
           <details style={{ marginTop: "0.5rem" }}>
-            <summary>Audit-friendly summary (no PII)</summary>
+            <summary>{t("fx.auditSummary")}</summary>
             <pre style={{ fontSize: "0.8rem", overflowX: "auto" }}>
               {JSON.stringify(checkResult.auditSummary, null, 2)}
             </pre>

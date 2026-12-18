@@ -163,6 +163,14 @@ Every expected failure is a `StreamError` with a stable numeric code. This docum
 | 153 | `MigrationRecordMismatch` | reachable (1 branch(es)) | `migration_export_page` | an export record does not match the record stored on this instance |
 | 154 | `MigrationExportOrderViolation` | reachable (1 branch(es)) | `migration_export_page` | export page records are not in strictly increasing record-key order |
 | 155 | `MigrationPageTooLarge` | reachable (1 branch(es)) | `migration_export_page`, `migration_import_page` | a migration page is empty or exceeds the maximum record count |
+| 156 | `SwapNotFound` | reachable (1 branch(es)) | `accept_swap`, `cancel_swap_proposal`, `settle_swap`, `unwind_swap` | swap rejected: SwapNotFound |
+| 157 | `SwapAlreadyActive` | reachable (1 branch(es)) | `propose_swap` | swap rejected: SwapAlreadyActive |
+| 158 | `SwapIncompatibleStreams` | reachable (1 branch(es)) | `propose_swap` | swap rejected: SwapIncompatibleStreams |
+| 159 | `SwapNotProposed` | reachable (1 branch(es)) | `accept_swap` | swap rejected: SwapNotProposed |
+| 160 | `SwapProposalExpired` | reachable (1 branch(es)) | `accept_swap` | swap rejected: SwapProposalExpired |
+| 161 | `SwapNotCounterparty` | reachable (1 branch(es)) | `accept_swap` | swap rejected: SwapNotCounterparty |
+| 162 | `SwapAlreadyUnwound` | reachable (1 branch(es)) | `unwind_swap` | swap rejected: SwapAlreadyUnwound |
+| 163 | `SwapInvariantViolation` | reachable (1 branch(es)) | `accept_swap`, `propose_swap`, `settle_swap`, `unwind_swap` | swap rejected: SwapInvariantViolation |
 
 ## Branch matrix (entrypoint × condition → error)
 
@@ -258,6 +266,14 @@ Every expected failure is a `StreamError` with a stable numeric code. This docum
 | `CreateWithNftMintFailed` | core | `create_stream_with_nft` | `NftMintFailed` | 139 | the linked stream-NFT mint invocation failed; the atomic transaction rolls back | reachable |
 | `CreateWithNftLinkMismatch` | core | `create_stream_with_nft` | `NftLinkMismatch` | 140 | the NFT contract is bound to a different stream id than the one just created | reachable |
 | `CreateWithNftReentrancyBlocked` | core | `create_stream_with_nft` | `AtomicMintReentrancyBlocked` | 141 | atomic create+mint re-entered while a mint linkage was in flight | reachable |
+| `SwapNotFound` | core | `accept_swap`, `cancel_swap_proposal`, `settle_swap`, `unwind_swap` | `SwapNotFound` | 156 | swap rejected: SwapNotFound | reachable |
+| `SwapAlreadyActive` | core | `propose_swap` | `SwapAlreadyActive` | 157 | swap rejected: SwapAlreadyActive | reachable |
+| `SwapIncompatibleStreams` | core | `propose_swap` | `SwapIncompatibleStreams` | 158 | swap rejected: SwapIncompatibleStreams | reachable |
+| `SwapNotProposed` | core | `accept_swap` | `SwapNotProposed` | 159 | swap rejected: SwapNotProposed | reachable |
+| `SwapProposalExpired` | core | `accept_swap` | `SwapProposalExpired` | 160 | swap rejected: SwapProposalExpired | reachable |
+| `SwapNotCounterparty` | core | `accept_swap` | `SwapNotCounterparty` | 161 | swap rejected: SwapNotCounterparty | reachable |
+| `SwapAlreadyUnwound` | core | `unwind_swap` | `SwapAlreadyUnwound` | 162 | swap rejected: SwapAlreadyUnwound | reachable |
+| `SwapInvariantViolation` | core | `propose_swap`, `accept_swap`, `settle_swap`, `unwind_swap` | `SwapInvariantViolation` | 163 | swap rejected: SwapInvariantViolation | reachable |
 | `GovernanceNotInitialized` | admin | `governance_propose`, `governance_sign`, `governance_veto`, `governance_execute` | `GovernanceNotInitialized` | 64 | the governance signer set has not been bootstrapped | reachable |
 | `GovernanceAlreadyInitialized` | admin | `governance_bootstrap` | `GovernanceAlreadyInitialized` | 65 | governance_bootstrap was called but a signer set already exists | reachable |
 | `NotGovernanceSigner` | admin | `governance_propose`, `governance_sign`, `governance_veto` | `NotGovernanceSigner` | 66 | the caller is not a member of the signer set | reachable |

@@ -1,0 +1,64 @@
+{
+  "$defs": {},
+  "$id": "https://streampay.dev/schemas/events/v1/events/swap_proposed.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "Emitted when one party proposes a stream rate swap linking two sibling streams.",
+  "properties": {
+    "counterparty": {
+      "description": "Stellar account or contract address (StrKey).",
+      "type": "string",
+      "x-soroban-type": "Address"
+    },
+    "expires_at": {
+      "minimum": 0,
+      "type": "integer",
+      "x-soroban-type": "u64"
+    },
+    "leg_a_id": {
+      "minimum": 0,
+      "type": "integer",
+      "x-soroban-type": "u64"
+    },
+    "leg_b_id": {
+      "minimum": 0,
+      "type": "integer",
+      "x-soroban-type": "u64"
+    },
+    "proposed_by": {
+      "description": "Stellar account or contract address (StrKey).",
+      "type": "string",
+      "x-soroban-type": "Address"
+    }
+  },
+  "required": [
+    "leg_a_id",
+    "leg_b_id",
+    "proposed_by",
+    "counterparty",
+    "expires_at"
+  ],
+  "title": "SwapProposed",
+  "type": "object",
+  "x-streampay": {
+    "event_key": "swap_proposed",
+    "fingerprint": "sha256:e78ac93796bc52900b4dc55dce76613fa460880914c8d7742f637ad062ba144c",
+    "registry_version": 1,
+    "topicSchema": {
+      "items": [
+        {
+          "minimum": 0,
+          "type": "integer",
+          "x-soroban-type": "u64"
+        }
+      ],
+      "type": "array"
+    },
+    "topics": [
+      {
+        "name": "swap_id",
+        "type": "u64"
+      }
+    ]
+  }
+}

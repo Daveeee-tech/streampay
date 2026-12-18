@@ -989,6 +989,62 @@
       "retired": false
     },
     {
+      "code": 157,
+      "enum": "StreamError",
+      "name": "SwapAlreadyActive",
+      "owner": "shared",
+      "retired": false
+    },
+    {
+      "code": 162,
+      "enum": "StreamError",
+      "name": "SwapAlreadyUnwound",
+      "owner": "shared",
+      "retired": false
+    },
+    {
+      "code": 158,
+      "enum": "StreamError",
+      "name": "SwapIncompatibleStreams",
+      "owner": "shared",
+      "retired": false
+    },
+    {
+      "code": 163,
+      "enum": "StreamError",
+      "name": "SwapInvariantViolation",
+      "owner": "shared",
+      "retired": false
+    },
+    {
+      "code": 161,
+      "enum": "StreamError",
+      "name": "SwapNotCounterparty",
+      "owner": "shared",
+      "retired": false
+    },
+    {
+      "code": 156,
+      "enum": "StreamError",
+      "name": "SwapNotFound",
+      "owner": "shared",
+      "retired": false
+    },
+    {
+      "code": 159,
+      "enum": "StreamError",
+      "name": "SwapNotProposed",
+      "owner": "shared",
+      "retired": false
+    },
+    {
+      "code": 160,
+      "enum": "StreamError",
+      "name": "SwapProposalExpired",
+      "owner": "shared",
+      "retired": false
+    },
+    {
       "code": 117,
       "enum": "StreamError",
       "name": "TemplateAlreadyApproved",
@@ -2745,6 +2801,98 @@
     {
       "data": [
         {
+          "name": "executed_at",
+          "type": "u64"
+        },
+        {
+          "name": "executed_by",
+          "type": "Address"
+        },
+        {
+          "name": "leg_a_id",
+          "type": "u64"
+        },
+        {
+          "name": "leg_b_id",
+          "type": "u64"
+        }
+      ],
+      "name": "SwapExecuted",
+      "owner": "core",
+      "topics": [
+        {
+          "name": "swap_id",
+          "type": "u64"
+        }
+      ]
+    },
+    {
+      "data": [
+        {
+          "name": "counterparty",
+          "type": "Address"
+        },
+        {
+          "name": "expires_at",
+          "type": "u64"
+        },
+        {
+          "name": "leg_a_id",
+          "type": "u64"
+        },
+        {
+          "name": "leg_b_id",
+          "type": "u64"
+        },
+        {
+          "name": "proposed_by",
+          "type": "Address"
+        }
+      ],
+      "name": "SwapProposed",
+      "owner": "core",
+      "topics": [
+        {
+          "name": "swap_id",
+          "type": "u64"
+        }
+      ]
+    },
+    {
+      "data": [
+        {
+          "name": "leg_a_id",
+          "type": "u64"
+        },
+        {
+          "name": "leg_b_id",
+          "type": "u64"
+        },
+        {
+          "name": "reason",
+          "type": "Symbol"
+        },
+        {
+          "name": "total_net_to_a",
+          "type": "i128"
+        },
+        {
+          "name": "total_net_to_b",
+          "type": "i128"
+        }
+      ],
+      "name": "SwapUnwound",
+      "owner": "core",
+      "topics": [
+        {
+          "name": "swap_id",
+          "type": "u64"
+        }
+      ]
+    },
+    {
+      "data": [
+        {
           "name": "duration",
           "type": "u64"
         },
@@ -2859,7 +3007,7 @@
       ]
     }
   ],
-  "fingerprint": "3529ca6a5f81403435807269baf312d72ffaeff63fd609b1fccfc51a00cd689b",
+  "fingerprint": "af503979f529b8c18a85fef972b1f9355808b5bf688be40fe9c476e8f5373dca",
   "storage_keys": [
     {
       "kind": "enum",
@@ -3061,6 +3209,28 @@
           "index": 2,
           "name": "At",
           "payload": [
+            "u32"
+          ]
+        }
+      ]
+    },
+    {
+      "kind": "enum",
+      "name": "VestingDataKey",
+      "owner": "admin",
+      "variants": [
+        {
+          "index": 0,
+          "name": "LatestVestingTemplateVersion",
+          "payload": [
+            "u32"
+          ]
+        },
+        {
+          "index": 1,
+          "name": "VestingTemplate",
+          "payload": [
+            "u32",
             "u32"
           ]
         }
@@ -3293,6 +3463,24 @@
         },
         {
           "index": 37,
+          "name": "NextSwapId"
+        },
+        {
+          "index": 38,
+          "name": "Swap",
+          "payload": [
+            "u64"
+          ]
+        },
+        {
+          "index": 39,
+          "name": "StreamSwap",
+          "payload": [
+            "u64"
+          ]
+        },
+        {
+          "index": 40,
           "name": "TemplateDeprecated",
           "payload": [
             "u32",
@@ -5143,6 +5331,111 @@
     {
       "fields": [
         {
+          "name": "counterparty",
+          "type": "Address"
+        },
+        {
+          "name": "executed_at",
+          "type": "u64"
+        },
+        {
+          "name": "expires_at",
+          "type": "u64"
+        },
+        {
+          "name": "id",
+          "type": "u64"
+        },
+        {
+          "name": "last_settled_at",
+          "type": "u64"
+        },
+        {
+          "name": "last_streamed_a",
+          "type": "i128"
+        },
+        {
+          "name": "last_streamed_b",
+          "type": "i128"
+        },
+        {
+          "name": "last_withdrawn_a",
+          "type": "i128"
+        },
+        {
+          "name": "last_withdrawn_b",
+          "type": "i128"
+        },
+        {
+          "name": "leg_a_id",
+          "type": "u64"
+        },
+        {
+          "name": "leg_b_id",
+          "type": "u64"
+        },
+        {
+          "name": "netted_a",
+          "type": "i128"
+        },
+        {
+          "name": "netted_b",
+          "type": "i128"
+        },
+        {
+          "name": "proposed_at",
+          "type": "u64"
+        },
+        {
+          "name": "proposed_by",
+          "type": "Address"
+        },
+        {
+          "name": "status",
+          "type": "SwapStatus"
+        },
+        {
+          "name": "token",
+          "type": "Address"
+        },
+        {
+          "name": "total_net_to_a",
+          "type": "i128"
+        },
+        {
+          "name": "total_net_to_b",
+          "type": "i128"
+        }
+      ],
+      "kind": "struct",
+      "name": "StreamSwap",
+      "owner": "shared"
+    },
+    {
+      "kind": "enum",
+      "name": "SwapStatus",
+      "owner": "shared",
+      "variants": [
+        {
+          "discriminant": 0,
+          "index": 0,
+          "name": "Proposed"
+        },
+        {
+          "discriminant": 1,
+          "index": 1,
+          "name": "Active"
+        },
+        {
+          "discriminant": 2,
+          "index": 2,
+          "name": "Unwound"
+        }
+      ]
+    },
+    {
+      "fields": [
+        {
           "name": "charged_total",
           "type": "i128"
         },
@@ -5153,6 +5446,102 @@
       ],
       "kind": "struct",
       "name": "Treasury",
+      "owner": "shared"
+    },
+    {
+      "kind": "enum",
+      "name": "VestingKind",
+      "owner": "shared",
+      "variants": [
+        {
+          "discriminant": 0,
+          "index": 0,
+          "name": "CliffLinear"
+        },
+        {
+          "discriminant": 1,
+          "index": 1,
+          "name": "Graded"
+        },
+        {
+          "discriminant": 2,
+          "index": 2,
+          "name": "SteppedTranche"
+        }
+      ]
+    },
+    {
+      "fields": [
+        {
+          "name": "cliff_seconds",
+          "type": "u64"
+        },
+        {
+          "name": "cliff_weight_bps",
+          "type": "u32"
+        },
+        {
+          "name": "interval_seconds",
+          "type": "u64"
+        },
+        {
+          "name": "kind",
+          "type": "VestingKind"
+        },
+        {
+          "name": "step_count",
+          "type": "u32"
+        },
+        {
+          "name": "tranche_weights",
+          "type": "Vec<u32>"
+        }
+      ],
+      "kind": "struct",
+      "name": "VestingScheduleDescriptor",
+      "owner": "shared"
+    },
+    {
+      "fields": [
+        {
+          "name": "cancelable",
+          "type": "bool"
+        },
+        {
+          "name": "created_at",
+          "type": "u64"
+        },
+        {
+          "name": "duration",
+          "type": "u64"
+        },
+        {
+          "name": "id",
+          "type": "u32"
+        },
+        {
+          "name": "max_deposit",
+          "type": "i128"
+        },
+        {
+          "name": "min_deposit",
+          "type": "i128"
+        },
+        {
+          "name": "schedule",
+          "type": "VestingScheduleDescriptor"
+        },
+        {
+          "name": "token",
+          "type": "Address"
+        },
+        {
+          "name": "version",
+          "type": "u32"
+        }
+      ],
+      "kind": "struct",
+      "name": "VestingTemplate",
       "owner": "shared"
     },
     {

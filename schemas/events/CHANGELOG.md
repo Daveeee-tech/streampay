@@ -6,6 +6,17 @@ be mentioned here — by event struct name and field name — before the PR can
 merge. Breaking changes are rejected outright; they need a governed
 v1 → v2 migration (see [README.md](README.md#versioning-v1--v2-coexistence)).
 
+## v1.0.13 — 2026-12-18 (stream rate swaps, #932)
+
+Three additive events; no existing event changed shape (entry count 74 → 77).
+All three carry the positional topic `swap_id:u64`. They landed in the contract
+with #932, but the registry regeneration was lost in the integration merges
+that followed, so this entry records them as the registry catches up.
+
+- `SwapProposed`: added event (topic `swap_id`, data `leg_a_id`, `leg_b_id`, `proposed_by`, `counterparty`, `expires_at`) — emitted when one party proposes a stream rate swap linking two sibling streams.
+- `SwapExecuted`: added event (topic `swap_id`, data `leg_a_id`, `leg_b_id`, `executed_by`, `executed_at`) — emitted when the counterparty accepts and activates a stream rate swap.
+- `SwapUnwound`: added event (topic `swap_id`, data `leg_a_id`, `leg_b_id`, `reason`, `total_net_to_b`, `total_net_to_a`) — emitted when a stream rate swap is unwound on cancel, expiry, or explicit unwind.
+
 ## v1.0.12 — 2026-12-18 (versioned template registry, #788)
 
 Three additive events; no existing event changed shape (entry count 71 → 74).

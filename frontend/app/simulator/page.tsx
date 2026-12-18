@@ -8,6 +8,7 @@ import {
   computeVestingReleaseAt,
 } from "@/lib/vesting-templates";
 import TemplatePreflightPanel from "@/components/TemplatePreflightPanel";
+import { useT } from "@/lib/i18n/provider";
 
 interface SegmentInput {
   duration: number;
@@ -15,6 +16,7 @@ interface SegmentInput {
 }
 
 export default function SimulatorPage() {
+  const t = useT();
   const [totalDeposit, setTotalDeposit] = useState<number>(10000);
   const [totalDuration, setTotalDuration] = useState<number>(3600); // 1 hour in seconds
   const [cliffDuration, setCliffDuration] = useState<number>(600); // 10 minutes
@@ -165,14 +167,14 @@ export default function SimulatorPage() {
       <section className="card" aria-labelledby={paramsHeadingId}>
         <h2 id={paramsHeadingId}>Schedule Parameters</h2>
         <div style={{ marginBottom: "16px" }}>
-          <label htmlFor={`${uid}-preset`}>Vesting Template Preset (#790)</label>
+          <label htmlFor={`${uid}-preset`}>{t("simulator.preset")}</label>
           <select
             id={`${uid}-preset`}
             value={selectedPresetId}
             onChange={(e) => setSelectedPresetId(e.target.value)}
             style={{ marginLeft: "8px", padding: "4px 8px" }}
           >
-            <option value="custom">Custom Schedule</option>
+            <option value="custom">{t("simulator.customSchedule")}</option>
             {VESTING_PRESETS.map((p) => (
               <option key={p.id} value={p.id}>
                 {p.label}

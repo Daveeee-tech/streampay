@@ -56,8 +56,8 @@ mod rate;
 mod schedule;
 mod sponsor;
 pub mod surface;
-mod vesting;
 pub mod template_registry;
+mod vesting;
 
 #[cfg(any(test, feature = "testutils"))]
 pub mod test_client;
@@ -104,9 +104,9 @@ mod schedule_test;
 #[cfg(test)]
 mod sponsor_test;
 
+mod template_registry_test;
 #[cfg(test)]
 mod vesting_test;
-mod template_registry_test;
 
 #[cfg(test)]
 mod withdraw_many_test;

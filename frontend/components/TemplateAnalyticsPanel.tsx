@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
+import { useT } from "../lib/i18n/provider";
 
 export type TemplateAnalyticsItem =
   | {
@@ -43,6 +44,7 @@ interface TemplateAnalyticsResponse {
 }
 
 export default function TemplateAnalyticsPanel() {
+  const t = useT();
   const [rows, setRows] = useState<TemplateAnalyticsItem[]>([]);
   const [staleness, setStaleness] = useState<TemplateAnalyticsStaleness | null>(null);
   const [loading, setLoading] = useState(false);
@@ -88,26 +90,30 @@ export default function TemplateAnalyticsPanel() {
     >
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", flexWrap: "wrap", gap: "0.5rem" }}>
         <h2 id="template-analytics-title" style={{ fontSize: "1.15rem" }}>
-          Template Adoption &amp; Outcome Aggregates
+          {t("templateAnalytics.title")}
         </h2>
         {staleness && (
           <span
             role="status"
             style={{ fontSize: "0.8rem", color: "var(--foreground-muted)" }}
           >
-            Data freshness: ledger #{staleness.watermark_ledger} · lag{" "}
-            {Math.round(staleness.lag_ms / 1000)}s ({staleness.lag_events} events) ·{" "}
-            {staleness.in_slo ? "In SLO" : "Stale"}
+            {t("templateAnalytics.freshness", {
+              ledger: staleness.watermark_ledger,
+              lagSeconds: Math.round(staleness.lag_ms / 1000),
+              events: staleness.lag_events,
+              status: staleness.in_slo
+                ? t("templateAnalytics.inSlo")
+                : t("templateAnalytics.stale"),
+            })}
           </span>
         )}
       </div>
 
       <p className="muted" style={{ fontSize: "0.85rem", marginTop: "0.35rem" }}>
-        Per-template, per-token aggregates only (no sender/recipient profiling; amounts are never
-        summed across tokens; small cohorts below the privacy threshold are suppressed).
+        {t("templateAnalytics.note")}
       </p>
 
-      {loading && <p aria-busy="true">Loading template analytics…</p>}
+      {loading && <p aria-busy="true">{t("templateAnalytics.loading")}</p>}
       {error && (
         <p role="status" style={{ color: "var(--foreground-muted)", fontSize: "0.85rem" }}>
           {error}
@@ -116,7 +122,7 @@ export default function TemplateAnalyticsPanel() {
 
       {!loading && !error && rows.length === 0 && (
         <p className="muted" style={{ fontSize: "0.85rem" }}>
-          No template instantiations indexed yet.
+          {t("templateAnalytics.empty")}
         </p>
       )}
 
@@ -125,17 +131,17 @@ export default function TemplateAnalyticsPanel() {
           <table style={{ width: "100%", borderCollapse: "collapse", fontSize: "0.85rem" }}>
             <thead>
               <tr>
-                <th align="left">Template</th>
-                <th align="left">Token</th>
-                <th align="right">Instantiations</th>
-                <th align="right">Active</th>
-                <th align="right">Completed</th>
-                <th align="right">Cancelled</th>
-                <th align="right">Funded</th>
-                <th align="right">Claimed</th>
-                <th align="right">Settled</th>
-                <th align="right">Refunded</th>
-                <th align="right">Median Cancel</th>
+                <th align="left">{t("templateAnalytics.template")}</th>
+                <th align="left">{t("templateAnalytics.token")}</th>
+                <th align="right">{t("templateAnalytics.instantiations")}</th>
+                <th align="right">{t("templateAnalytics.active")}</th>
+                <th align="right">{t("templateAnalytics.completed")}</th>
+                <th align="right">{t("templateAnalytics.cancelled")}</th>
+                <th align="right">{t("templateAnalytics.funded")}</th>
+                <th align="right">{t("templateAnalytics.claimed")}</th>
+                <th align="right">{t("templateAnalytics.settled")}</th>
+                <th align="right">{t("templateAnalytics.refunded")}</th>
+                <th align="right">{t("templateAnalytics.medianCancel")}</th>
               </tr>
             </thead>
             <tbody>
@@ -145,13 +151,18 @@ export default function TemplateAnalyticsPanel() {
                   return (
                     <tr key={key}>
                       <td>
-                        #{row.template_id} v{row.template_version}
+                        {t("templateAnalytics.version", {
+                          id: row.template_id,
+                          version: row.template_version,
+                        })}
                       </td>
                       <td>
                         <code>{row.token.slice(0, 10)}…</code>
                       </td>
                       <td colSpan={9} style={{ color: "var(--foreground-muted)" }}>
-                        Suppressed for privacy (cohort &lt; {row.min_cohort_size} streams)
+                        {t("templateAnalytics.suppressed", {
+                          minCohort: row.min_cohort_size,
+                        })}
                       </td>
                     </tr>
                   );
@@ -159,7 +170,10 @@ export default function TemplateAnalyticsPanel() {
                 return (
                   <tr key={key}>
                     <td>
-                      #{row.template_id} v{row.template_version}
+                      {t("templateAnalytics.version", {
+                        id: row.template_id,
+                        version: row.template_version,
+                      })}
                     </td>
                     <td>
                       <code>{row.token.slice(0, 10)}…</code>

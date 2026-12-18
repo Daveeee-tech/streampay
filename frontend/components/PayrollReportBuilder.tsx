@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { useT } from "@/lib/i18n/provider";
 import {
   buildPayrollReport,
   serializePayrollReportCsv,
@@ -14,6 +15,7 @@ interface PayrollReportBuilderProps {
 }
 
 export default function PayrollReportBuilder({ rows }: PayrollReportBuilderProps) {
+  const t = useT();
   const tokens = [...new Set(rows.map((r) => r.token))];
   const [valuations, setValuations] = useState<Record<string, AssetValuationInput>>(() =>
     Object.fromEntries(
@@ -46,10 +48,10 @@ export default function PayrollReportBuilder({ rows }: PayrollReportBuilderProps
   return (
     <section className="card" style={{ marginTop: 20 }}>
       <h2 style={{ fontSize: 18, margin: "0 0 8px 0" }}>
-        Multi-Currency Payroll Report (UTC Periods, Client-Side Export)
+        {t("payrollReport.title")}
       </h2>
       <p className="muted" style={{ fontSize: 13 }}>
-        Per-asset totals are never summed across assets without explicit user-supplied valuations.
+        {t("payrollReport.note")}
       </p>
 
       {tokens.map((token) => {
@@ -65,34 +67,34 @@ export default function PayrollReportBuilder({ rows }: PayrollReportBuilderProps
           <div key={token} style={{ display: "flex", gap: 8, marginBottom: 8, flexWrap: "wrap" }}>
             <span className="mono" style={{ minWidth: 100 }}>{token}</span>
             <input
-              aria-label={`${token} valuation currency`}
+              aria-label={t("payrollReport.currencyAria", { token })}
               value={v.currency}
               onChange={(e) =>
                 setValuations((prev) => ({ ...prev, [token]: { ...v, currency: e.target.value } }))
               }
-              placeholder="USD"
+              placeholder={t("payrollReport.currencyPlaceholder")}
               style={{ maxWidth: 80 }}
             />
             <input
-              aria-label={`${token} unit price`}
+              aria-label={t("payrollReport.unitPriceAria", { token })}
               value={v.unitPrice}
               onChange={(e) =>
                 setValuations((prev) => ({ ...prev, [token]: { ...v, unitPrice: e.target.value } }))
               }
-              placeholder="Unit price"
+              placeholder={t("payrollReport.unitPricePlaceholder")}
               style={{ maxWidth: 120 }}
             />
             <input
-              aria-label={`${token} valuation source`}
+              aria-label={t("payrollReport.sourceAria", { token })}
               value={v.source}
               onChange={(e) =>
                 setValuations((prev) => ({ ...prev, [token]: { ...v, source: e.target.value } }))
               }
-              placeholder="Source"
+              placeholder={t("payrollReport.sourcePlaceholder")}
               style={{ maxWidth: 140 }}
             />
             <input
-              aria-label={`${token} as-of date`}
+              aria-label={t("payrollReport.asOfAria", { token })}
               type="date"
               value={v.asOfDate}
               onChange={(e) =>
@@ -106,14 +108,20 @@ export default function PayrollReportBuilder({ rows }: PayrollReportBuilderProps
 
       {report.combined ? (
         <div className="ok" style={{ margin: "12px 0" }}>
-          Combined ({report.combined.currency}, {report.combined.source_summary} as of{" "}
-          {report.combined.as_of_date}): Funded {report.combined.total_funded} | Claimed{" "}
-          {report.combined.total_claimed} | Refunded {report.combined.total_refunded}
+          {t("payrollReport.combined", {
+            currency: report.combined.currency,
+            source: report.combined.source_summary,
+            date: report.combined.as_of_date,
+            funded: report.combined.total_funded,
+            claimed: report.combined.total_claimed,
+            refunded: report.combined.total_refunded,
+          })}
         </div>
       ) : (
         <div className="muted" style={{ margin: "12px 0", fontSize: 13 }}>
-          Combined total withheld until all assets have valuations (missing:{" "}
-          {report.missing_valuations.join(", ") || "none"}).
+          {t("payrollReport.missing", {
+            missing: report.missing_valuations.join(", ") || t("payrollReport.none"),
+          })}
         </div>
       )}
 
@@ -128,7 +136,7 @@ export default function PayrollReportBuilder({ rows }: PayrollReportBuilderProps
             )
           }
         >
-          Export CSV
+          {t("payrollReport.exportCsv")}
         </button>
         <button
           type="button"
@@ -140,7 +148,7 @@ export default function PayrollReportBuilder({ rows }: PayrollReportBuilderProps
             )
           }
         >
-          Export JSON
+          {t("payrollReport.exportJson")}
         </button>
       </div>
     </section>

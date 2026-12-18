@@ -15,6 +15,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import axe from "axe-core";
 import { LocaleProvider } from "@/lib/i18n/provider";
 import { ThemeProvider } from "@/components/ThemeProvider";
+import { WalletProvider } from "@/lib/wallet-context";
 import SettingsPage from "@/app/settings/page";
 import TelemetrySettingsPage from "@/app/settings/telemetry/page";
 import RumPage from "@/app/rum/page";
@@ -66,7 +67,9 @@ async function renderPage(page: ReactElement): Promise<void> {
   await act(async () => {
     root.render(
       <LocaleProvider locale="en">
-        <ThemeProvider>{page}</ThemeProvider>
+        <ThemeProvider>
+          <WalletProvider>{page}</WalletProvider>
+        </ThemeProvider>
       </LocaleProvider>
     );
   });

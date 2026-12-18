@@ -101,6 +101,29 @@ export interface MessageParams {
   "timeline.page": { page: number; pages: number };
   "timeline.kind": { kind: string };
   "onboarding.progress": { done: number; total: number };
+  "fx.introStream": { streamId: string; sendAsset: string };
+  "fx.derived": { minReceived: string; tolerance: string; status: string };
+  "fx.signingAllowed": { deviation: string; minReceived: string };
+  "fx.signingBlocked": { reason: string };
+  "fx.repreview": { amount: string };
+  "offramp.intro": { streamId: string };
+  "offramp.introWithAmount": { streamId: string; amount: string; asset: string };
+  "offramp.refundAmount": { asset: string };
+  "offramp.moneyIs": { headline: string; location: string };
+  "offramp.refundedTotal": { total: string; asset: string; count: number; offrampId: string };
+  "travel.status": { status: string };
+  "templateAnalytics.freshness": { ledger: number; lagSeconds: number; events: number; status: string };
+  "templateAnalytics.version": { id: number; version: number };
+  "templateAnalytics.suppressed": { minCohort: number };
+  "payrollReport.currencyAria": { token: string };
+  "payrollReport.unitPriceAria": { token: string };
+  "payrollReport.sourceAria": { token: string };
+  "payrollReport.asOfAria": { token: string };
+  "payrollReport.combined": { currency: string; source: string; date: string; funded: string; claimed: string; refunded: string };
+  "payrollReport.missing": { missing: string };
+  "analytics.payrollUnavailable": { error: string };
+  "governance.timelockSeconds": { seconds: string };
+  "governance.activeCount": { count: number };
 }
 
 export type ParamsOf<K extends MessageKey> = K extends keyof MessageParams
@@ -189,6 +212,29 @@ export const MESSAGE_SAMPLES: { [K in keyof MessageParams]: MessageParams[K] } =
   "timeline.page": { page: 1, pages: 3 },
   "timeline.kind": { kind: "withdrawn" },
   "onboarding.progress": { done: 3, total: 6 },
+  "fx.introStream": { streamId: "42", sendAsset: "USDC" },
+  "fx.derived": { minReceived: "900", tolerance: "50", status: "Confirmed" },
+  "fx.signingAllowed": { deviation: "12", minReceived: "900" },
+  "fx.signingBlocked": { reason: "deviation" },
+  "fx.repreview": { amount: "1000" },
+  "offramp.intro": { streamId: "42" },
+  "offramp.introWithAmount": { streamId: "42", amount: "12.5", asset: "USDC" },
+  "offramp.refundAmount": { asset: "USDC" },
+  "offramp.moneyIs": { headline: "Refunded", location: "wallet" },
+  "offramp.refundedTotal": { total: "12.5", asset: "USDC", count: 1, offrampId: "anchor-1" },
+  "travel.status": { status: "Below operator threshold" },
+  "templateAnalytics.freshness": { ledger: 123456, lagSeconds: 5, events: 2, status: "In SLO" },
+  "templateAnalytics.version": { id: 3, version: 2 },
+  "templateAnalytics.suppressed": { minCohort: 5 },
+  "payrollReport.currencyAria": { token: "USDC" },
+  "payrollReport.unitPriceAria": { token: "USDC" },
+  "payrollReport.sourceAria": { token: "USDC" },
+  "payrollReport.asOfAria": { token: "USDC" },
+  "payrollReport.combined": { currency: "USD", source: "Manual", date: "2026-01-01", funded: "100", claimed: "40", refunded: "5" },
+  "payrollReport.missing": { missing: "EURC" },
+  "analytics.payrollUnavailable": { error: "indexer down" },
+  "governance.timelockSeconds": { seconds: "86400" },
+  "governance.activeCount": { count: 3 },
 };
 
 /** Every key, in catalog order. Used by the snapshot suite and the CI check. */

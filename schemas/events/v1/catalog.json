@@ -398,6 +398,24 @@
       "struct": "StreamsCreated"
     },
     {
+      "event_key": "swap_executed",
+      "fingerprint": "sha256:50728405d42194c1cd118501b96344ed477e77cb132decd5ed59282e6569a389",
+      "schema": "events/swap_executed.json",
+      "struct": "SwapExecuted"
+    },
+    {
+      "event_key": "swap_proposed",
+      "fingerprint": "sha256:e78ac93796bc52900b4dc55dce76613fa460880914c8d7742f637ad062ba144c",
+      "schema": "events/swap_proposed.json",
+      "struct": "SwapProposed"
+    },
+    {
+      "event_key": "swap_unwound",
+      "fingerprint": "sha256:8b8b84a5cf3829aa14f813f77e2d8a99bd0b2ec16ad108c1f526ac339dc7a126",
+      "schema": "events/swap_unwound.json",
+      "struct": "SwapUnwound"
+    },
+    {
       "event_key": "template_approved",
       "fingerprint": "sha256:2556ce26fef265a2d6a39bec5ffe01924ad60ca4e3bd4f96310ad439fb6f0b3b",
       "schema": "events/template_approved.json",
