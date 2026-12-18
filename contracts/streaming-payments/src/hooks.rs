@@ -3,59 +3,25 @@
 //! Integrator contracts register callbacks invoked on stream lifecycle transitions
 //! (withdraw, cancel, complete) so external systems react atomically. Cross-contract
 //! calls are guarded by a mechanical reentrancy lock and strict CEI ordering.
+//!
+//! Registration (`register_hook` / `unregister_hook` / `get_hook`) lives in
+//! the admin contract, which forwards to this contract's admin-gated
+//! `admin_set_hook` / `admin_unset_hook` / `admin_get_hook` setters; the
+//! hook records and the dispatch logic stay here, next to the lifecycle
+//! transitions that fire them.
 
-use soroban_sdk::{contracttype, Address, Env, IntoVal, Symbol, Val, Vec};
+use soroban_sdk::{Address, Env, IntoVal, Symbol, Val, Vec};
 
 use crate::events::{HookFailed, HookInvoked, HookRegistered};
 use crate::stream::{DataKey, TTL_EXTEND_LEDGERS, TTL_THRESHOLD_LEDGERS};
 use crate::surface::{self, Branch};
 use streampay_types::StreamError;
 
-#[cfg_attr(
-    not(target_family = "wasm"),
-    doc = " Lifecycle transition event classes supported for callbacks."
-)]
-#[contracttype]
-#[derive(Copy, Clone, Debug, Eq, PartialEq)]
-pub enum HookEventClass {
-    Withdraw = 1,
-    Cancel = 2,
-    Complete = 3,
-}
-
-impl HookEventClass {
-    pub fn as_symbol(self, env: &Env) -> Symbol {
-        match self {
-            HookEventClass::Withdraw => Symbol::new(env, "on_withdraw"),
-            HookEventClass::Cancel => Symbol::new(env, "on_cancel"),
-            HookEventClass::Complete => Symbol::new(env, "on_complete"),
-        }
-    }
-}
-
-#[cfg_attr(
-    not(target_family = "wasm"),
-    doc = " Failure policy for a callback invocation."
-)]
-#[contracttype]
-#[derive(Copy, Clone, Debug, Eq, PartialEq)]
-pub enum HookFailurePolicy {
-    EmitAndContinue = 0,
-    Revert = 1,
-}
-
-#[cfg_attr(
-    not(target_family = "wasm"),
-    doc = " Registered callback hook definition."
-)]
-#[contracttype]
-#[derive(Clone, Debug, Eq, PartialEq)]
-pub struct StreamHook {
-    pub callback_contract: Address,
-    pub selector: Symbol,
-    pub failure_policy: HookFailurePolicy,
-    pub registered_by: Address,
-}
+// The hook shapes live in `streampay-types`: registration moved to the
+// admin contract (core Wasm-size budget), which passes them back into the
+// core's admin-gated `admin_set_hook` / `admin_unset_hook` /
+// `admin_get_hook` setters. Storage and dispatch stay here.
+pub use streampay_types::{HookEventClass, HookFailurePolicy, StreamHook};
 
 /// Returns whether stream `stream_id` is currently locked against reentrancy.
 pub fn is_stream_locked(env: &Env, stream_id: u64) -> bool {

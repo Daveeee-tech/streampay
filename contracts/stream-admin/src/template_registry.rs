@@ -3,11 +3,12 @@
 //! Stores lifecycle metadata (`active`, `deprecated`, `superseded`, `superseded_by`,
 //! `deprecated_at`, `reason_hash`) in `contracts/stream-admin` to keep the core
 //! `contracts/streaming-payments` contract within its Wasm size budget.
-//! Deprecation/supersession updates core's minimal `TemplateDeprecated` flag so
-//! new instantiations are blocked while existing streams and their lineage
-//! remain completely untouched (anti-brick invariant).
+//! Deprecation/supersession sets the template surface's `TemplateDeprecated`
+//! flag (also in this contract, see `templates.rs`) so new instantiations
+//! are blocked while existing streams and their lineage remain completely
+//! untouched (anti-brick invariant).
 
-use soroban_sdk::{contracttype, Address, BytesN, Env, Vec};
+use soroban_sdk::{contracttype, BytesN, Env, Vec};
 
 use crate::events::{TemplateDeprecated, TemplateRegistered, TemplateSuperseded};
 use crate::surface::{self, Branch};
@@ -123,30 +124,8 @@ pub fn register_template(
     Ok(entry)
 }
 
-fn mark_core_deprecated(
-    env: &Env,
-    core: &Address,
-    template_id: u32,
-    version: u32,
-    deprecated: bool,
-) -> Result<(), StreamError> {
-    let admin_address = env.current_contract_address();
-    match crate::CoreClient::new(env, core).try_admin_set_template_deprecated(
-        &admin_address,
-        &template_id,
-        &version,
-        &deprecated,
-    ) {
-        Ok(Ok(())) => Ok(()),
-        Ok(Err(_)) => panic!("core admin_set_template_deprecated return conversion failed"),
-        Err(Ok(e)) => Err(e),
-        Err(Err(_)) => panic!("core admin_set_template_deprecated invocation failed"),
-    }
-}
-
 pub fn deprecate_template(
     env: &Env,
-    core: &Address,
     template_id: u32,
     version: u32,
     reason_hash: Option<BytesN<32>>,
@@ -168,7 +147,7 @@ pub fn deprecate_template(
         return Err(surface::reject(Branch::TemplateRegistryInvalid));
     }
 
-    mark_core_deprecated(env, core, template_id, version, true)?;
+    crate::templates::set_template_deprecated(env, template_id, version, true);
 
     let now = env.ledger().timestamp();
     entry.status = TemplateStatus::Deprecated;
@@ -191,7 +170,6 @@ pub fn deprecate_template(
 
 pub fn supersede_template(
     env: &Env,
-    core: &Address,
     template_id: u32,
     version: u32,
     superseded_by: u32,
@@ -234,7 +212,7 @@ pub fn supersede_template(
         extend_persistent(env, &target_key);
     }
 
-    mark_core_deprecated(env, core, template_id, version, true)?;
+    crate::templates::set_template_deprecated(env, template_id, version, true);
 
     let now = env.ledger().timestamp();
     entry.status = TemplateStatus::Superseded;

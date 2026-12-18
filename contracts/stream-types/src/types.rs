@@ -1390,3 +1390,120 @@ pub struct VestingTemplate {
     pub schedule: VestingScheduleDescriptor,
     pub created_at: u64,
 }
+
+// --- Batch creation, stream templates, integrator hooks -------------------
+//
+// These shapes cross the core <-> admin boundary now that `create_streams`,
+// `create_streams_batch`, the template surface, and the hook registration
+// surface live in the admin contract (core Wasm-size budget): the admin
+// contract takes them as entrypoint arguments and passes the hook shapes
+// back into the core's admin-gated hook setters. Field order and variant
+// discriminants are the wire format and are unchanged from their original
+// definitions in the core crate.
+
+#[cfg_attr(
+    not(target_family = "wasm"),
+    doc = " Parameters for one stream in a `create_streams` call (admin contract)."
+)]
+#[contracttype]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct StreamInput {
+    pub recipient: Address,
+    pub token: Address,
+    pub deposit_amount: i128,
+    pub start_time: u64,
+    pub end_time: u64,
+    pub cancelable: bool,
+}
+
+#[cfg_attr(
+    not(target_family = "wasm"),
+    doc = " Parameters for creating a single stream within a batch creation call."
+)]
+#[contracttype]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct BatchEntry {
+    pub sender: Address,
+    pub recipient: Address,
+    pub token: Address,
+    pub deposit: i128,
+    pub start_time: u64,
+    pub end_time: u64,
+    pub cancelable: bool,
+}
+
+#[cfg_attr(
+    not(target_family = "wasm"),
+    doc = " Immutable, versioned stream template preset."
+)]
+#[contracttype]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct StreamTemplate {
+    pub id: u32,
+    pub version: u32,
+    pub token: Address,
+    pub duration: u64,
+    pub cancelable: bool,
+    pub use_oracle: bool,
+    pub min_deposit: i128,
+    pub max_deposit: i128,
+    pub created_at: u64,
+}
+
+#[cfg_attr(
+    not(target_family = "wasm"),
+    doc = " Lineage linking an instantiated stream to its template preset."
+)]
+#[contracttype]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct TemplateLineage {
+    pub template_id: u32,
+    pub version: u32,
+}
+
+#[cfg_attr(
+    not(target_family = "wasm"),
+    doc = " Lifecycle transition event classes supported for callbacks."
+)]
+#[contracttype]
+#[derive(Copy, Clone, Debug, Eq, PartialEq)]
+pub enum HookEventClass {
+    Withdraw = 1,
+    Cancel = 2,
+    Complete = 3,
+}
+
+impl HookEventClass {
+    /// The storage-key / event symbol for this class (`on_withdraw`, …).
+    pub fn as_symbol(self, env: &soroban_sdk::Env) -> soroban_sdk::Symbol {
+        match self {
+            HookEventClass::Withdraw => soroban_sdk::Symbol::new(env, "on_withdraw"),
+            HookEventClass::Cancel => soroban_sdk::Symbol::new(env, "on_cancel"),
+            HookEventClass::Complete => soroban_sdk::Symbol::new(env, "on_complete"),
+        }
+    }
+}
+
+#[cfg_attr(
+    not(target_family = "wasm"),
+    doc = " Failure policy for a callback invocation."
+)]
+#[contracttype]
+#[derive(Copy, Clone, Debug, Eq, PartialEq)]
+pub enum HookFailurePolicy {
+    EmitAndContinue = 0,
+    Revert = 1,
+}
+
+#[cfg_attr(
+    not(target_family = "wasm"),
+    doc = " Registered callback hook definition."
+)]
+#[contracttype]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct StreamHook {
+    pub callback_contract: Address,
+    pub selector: soroban_sdk::Symbol,
+    pub failure_policy: HookFailurePolicy,
+    pub registered_by: Address,
+}

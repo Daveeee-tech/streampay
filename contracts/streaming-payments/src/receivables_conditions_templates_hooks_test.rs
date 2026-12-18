@@ -160,20 +160,23 @@ fn test_template_versioning_and_instantiation() {
     };
 
     // Governor approves template version 1
-    f.client
+    f.admin_client
         .mock_all_auths()
         .approve_template(&f.governor, &1, &1, &template_v1);
 
     // Retrieve approved template
-    let stored = f.client.get_template(&1, &1).expect("template v1 stored");
+    let stored = f
+        .admin_client
+        .get_template(&1, &1)
+        .expect("template v1 stored");
     assert_eq!(stored.duration, 30 * DAY);
     assert_eq!(stored.version, 1);
 
     // Duplicate version 1 approval fails
-    let dup_res = f
-        .client
-        .mock_all_auths()
-        .try_approve_template(&f.governor, &1, &1, &template_v1);
+    let dup_res =
+        f.admin_client
+            .mock_all_auths()
+            .try_approve_template(&f.governor, &1, &1, &template_v1);
     assert_eq!(
         dup_res.unwrap_err().unwrap(),
         StreamError::TemplateAlreadyApproved
@@ -185,7 +188,7 @@ fn test_template_versioning_and_instantiation() {
         ..template_v1.clone()
     };
     let mis_res = f
-        .client
+        .admin_client
         .mock_all_auths()
         .try_approve_template(&f.governor, &1, &3, &v3);
     assert_eq!(
@@ -197,7 +200,7 @@ fn test_template_versioning_and_instantiation() {
     let mut template_v2 = template_v1.clone();
     template_v2.version = 2;
     template_v2.duration = 60 * DAY;
-    f.client
+    f.admin_client
         .mock_all_auths()
         .approve_template(&f.governor, &1, &2, &template_v2);
 
@@ -207,7 +210,7 @@ fn test_template_versioning_and_instantiation() {
 
     // Instantiate stream from template v2
     let now = f.env.ledger().timestamp();
-    let stream_id = f.client.mock_all_auths().instantiate_template(
+    let stream_id = f.admin_client.mock_all_auths().instantiate_template(
         &1,
         &2,
         &f.sender,
@@ -224,7 +227,7 @@ fn test_template_versioning_and_instantiation() {
 
     // Verify lineage record
     let lineage = f
-        .client
+        .admin_client
         .get_stream_lineage(&stream_id)
         .expect("lineage exists");
     assert_eq!(lineage.template_id, 1);
@@ -244,7 +247,7 @@ fn test_hook_registration_and_revocation() {
     let selector = Symbol::new(&f.env, "on_withdraw");
 
     // Register hook
-    f.client.mock_all_auths().register_hook(
+    f.admin_client.mock_all_auths().register_hook(
         &f.sender,
         &id,
         &HookEventClass::Withdraw,
@@ -255,14 +258,14 @@ fn test_hook_registration_and_revocation() {
 
     // Hook exists
     let hook = f
-        .client
+        .admin_client
         .get_hook(&id, &HookEventClass::Withdraw)
         .expect("hook exists");
     assert_eq!(hook.callback_contract, callback_contract);
     assert_eq!(hook.selector, selector);
 
     // Duplicate registration for same event class fails
-    let dup_res = f.client.mock_all_auths().try_register_hook(
+    let dup_res = f.admin_client.mock_all_auths().try_register_hook(
         &f.sender,
         &id,
         &HookEventClass::Withdraw,
@@ -276,18 +279,22 @@ fn test_hook_registration_and_revocation() {
     );
 
     // Unregister hook
-    f.client
+    f.admin_client
         .mock_all_auths()
         .unregister_hook(&f.sender, &id, &HookEventClass::Withdraw);
 
     // Hook is gone
-    assert!(f.client.get_hook(&id, &HookEventClass::Withdraw).is_none());
+    assert!(f
+        .admin_client
+        .get_hook(&id, &HookEventClass::Withdraw)
+        .is_none());
 
     // Unregistering again fails with HookNotFound
-    let not_found =
-        f.client
-            .mock_all_auths()
-            .try_unregister_hook(&f.sender, &id, &HookEventClass::Withdraw);
+    let not_found = f.admin_client.mock_all_auths().try_unregister_hook(
+        &f.sender,
+        &id,
+        &HookEventClass::Withdraw,
+    );
     assert_eq!(not_found.unwrap_err().unwrap(), StreamError::HookNotFound);
 }
 
@@ -300,7 +307,7 @@ fn test_hook_failure_policies() {
     let selector = Symbol::new(&f.env, "notify");
 
     // Register with EmitAndContinue
-    f.client.mock_all_auths().register_hook(
+    f.admin_client.mock_all_auths().register_hook(
         &f.sender,
         &id,
         &HookEventClass::Withdraw,
@@ -319,11 +326,11 @@ fn test_hook_failure_policies() {
     assert!(ok_res.is_ok());
 
     // Unregister and re-register with Revert policy
-    f.client
+    f.admin_client
         .mock_all_auths()
         .unregister_hook(&f.sender, &id, &HookEventClass::Withdraw);
 
-    f.client.mock_all_auths().register_hook(
+    f.admin_client.mock_all_auths().register_hook(
         &f.sender,
         &id,
         &HookEventClass::Withdraw,

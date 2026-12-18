@@ -1532,7 +1532,7 @@ fn create_streams_charges_fees_for_each_stream() {
         ],
     );
 
-    let ids = f.core.mock_all_auths().create_streams(&f.sender, &inputs);
+    let ids = f.admin.mock_all_auths().create_streams(&f.sender, &inputs);
     assert_eq!(
         f.core.mock_all_auths().stream_fee(&ids.get(0).unwrap()),
         DEPOSIT / 200
@@ -2802,7 +2802,7 @@ fn run_value_conservation_property(seed: u64, steps: usize) {
                         cancelable,
                     });
                 }
-                let ids = core.mock_all_auths().create_streams(&sender, &inputs);
+                let ids = admin.mock_all_auths().create_streams(&sender, &inputs);
                 for id in ids.iter() {
                     stream_ids.push(id);
                 }

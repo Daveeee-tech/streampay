@@ -208,21 +208,10 @@ pub struct StreamVersionReport {
     pub migrated: bool,
 }
 
-#[cfg_attr(
-    not(target_family = "wasm"),
-    doc = " Parameters for creating a single stream within a batch creation call."
-)]
-#[contracttype]
-#[derive(Clone, Debug, Eq, PartialEq)]
-pub struct BatchEntry {
-    pub sender: Address,
-    pub recipient: Address,
-    pub token: Address,
-    pub deposit: i128,
-    pub start_time: u64,
-    pub end_time: u64,
-    pub cancelable: bool,
-}
+// `BatchEntry` lives in `streampay-types` now that `create_streams_batch`
+// is an admin-contract entrypoint; re-exported so `crate::stream::BatchEntry`
+// keeps resolving for the baseline test client and existing tests.
+pub use streampay_types::BatchEntry;
 
 #[cfg_attr(
     not(target_family = "wasm"),

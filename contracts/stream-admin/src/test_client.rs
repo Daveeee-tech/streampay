@@ -10,11 +10,12 @@
 //! move in. Signatures must match `lib.rs` exactly.
 #![cfg(any(test, feature = "testutils"))]
 
-use soroban_sdk::{contractclient, Address, BytesN, Env, Vec};
+use soroban_sdk::{contractclient, Address, BytesN, Env, Symbol, Vec};
 use streampay_types::{
-    ConditionPredicate, Dispute, PendingOwnership, PendingRateChange, PendingSenderTransfer,
-    PeriodSpend, QueuedAssetChange, ScheduledIntent, SponsorConfig, StreamCondition, StreamError,
-    StreamPolicy, VestingTemplate, WithdrawEntry,
+    BatchEntry, ConditionPredicate, Dispute, HookEventClass, HookFailurePolicy, PendingOwnership,
+    PendingRateChange, PendingSenderTransfer, PeriodSpend, QueuedAssetChange, ScheduledIntent,
+    SponsorConfig, StreamCondition, StreamError, StreamHook, StreamInput, StreamPolicy,
+    StreamTemplate, TemplateLineage, VestingTemplate, WithdrawEntry,
 };
 
 use crate::governance::{GovernanceAction, Proposal};
@@ -308,4 +309,55 @@ pub trait StreamAdminApi {
     ) -> Result<u64, StreamError>;
     fn get_vesting_template(env: Env, template_id: u32, version: u32) -> Option<VestingTemplate>;
     fn get_latest_vesting_tpl_ver(env: Env, template_id: u32) -> u32;
+
+    // ------------------------------------------------------ batch creation
+    fn create_streams(
+        env: Env,
+        sender: Address,
+        inputs: Vec<StreamInput>,
+    ) -> Result<Vec<u64>, StreamError>;
+    fn create_streams_batch(
+        env: Env,
+        entries: Vec<BatchEntry>,
+    ) -> Result<Vec<Result<u64, StreamError>>, StreamError>;
+
+    // ------------------------------------------------------ stream templates
+    fn approve_template(
+        env: Env,
+        caller: Address,
+        template_id: u32,
+        version: u32,
+        template: StreamTemplate,
+    ) -> Result<(), StreamError>;
+    fn instantiate_template(
+        env: Env,
+        template_id: u32,
+        version: u32,
+        sender: Address,
+        recipient: Address,
+        deposit: i128,
+        start_time: u64,
+    ) -> Result<u64, StreamError>;
+    fn get_template(env: Env, template_id: u32, version: u32) -> Option<StreamTemplate>;
+    fn get_stream_lineage(env: Env, stream_id: u64) -> Option<TemplateLineage>;
+    fn is_template_deprecated(env: Env, template_id: u32, version: u32) -> bool;
+
+    // ------------------------------------------------------ integrator hooks
+    #[allow(clippy::too_many_arguments)]
+    fn register_hook(
+        env: Env,
+        caller: Address,
+        stream_id: u64,
+        event_class: HookEventClass,
+        callback_contract: Address,
+        selector: Symbol,
+        failure_policy: HookFailurePolicy,
+    ) -> Result<(), StreamError>;
+    fn unregister_hook(
+        env: Env,
+        caller: Address,
+        stream_id: u64,
+        event_class: HookEventClass,
+    ) -> Result<(), StreamError>;
+    fn get_hook(env: Env, stream_id: u64, event_class: HookEventClass) -> Option<StreamHook>;
 }

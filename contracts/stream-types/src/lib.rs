@@ -30,6 +30,10 @@ pub use types::{
 };
 
 pub use types::{
+    BatchEntry, HookEventClass, HookFailurePolicy, StreamHook, StreamInput, StreamTemplate,
+    TemplateLineage, MAX_BATCH, MIN_BATCH,
+};
+pub use types::{
     StreamSwap, SwapStatus, VestingKind, VestingScheduleDescriptor, VestingTemplate,
     SWAP_PROPOSAL_TTL_SECONDS, VESTING_BPS_DENOMINATOR,
 };

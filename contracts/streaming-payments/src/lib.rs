@@ -11,15 +11,16 @@
 //!
 //! This is the CORE contract of the split (see `docs/SPLIT_DESIGN.md`):
 //! the hot stream lifecycle and the funds. Governance, policy, sponsor,
-//! scheduling, disputes, ownership/rate renegotiation, lineage, and batch
-//! withdrawals live in the `stream-admin` contract, which dispatches
+//! scheduling, disputes, ownership/rate renegotiation, lineage, batch
+//! withdrawals, batch creation (`create_streams` / `create_streams_batch`),
+//! stream templates, and hook registration live in the `stream-admin`
+//! contract, which dispatches
 //! privileged actions here through `admin_apply` after the one-time
 //! `set_admin_contract` wiring. `withdraw_all` was removed in the split;
 //! claim-all is `recipient_streams` paging plus chunked `withdraw_many`
 //! (admin).
 //!
 //! - [`StreamingPayments::create_stream`] — open a stream and pull the deposit
-//! - [`StreamingPayments::create_streams`] — atomically create a batch of streams
 //! - [`StreamingPayments::withdraw`] — recipient claims accrued funds
 //! - [`StreamingPayments::withdraw_max`] — recipient claims *all* accrued
 //!   funds in one atomic call
@@ -110,7 +111,6 @@ pub mod surface;
 pub mod swaps;
 #[cfg(test)]
 mod swaps_test;
-pub mod templates;
 #[cfg(test)]
 mod test;
 #[cfg(any(test, feature = "testutils"))]
@@ -122,11 +122,11 @@ pub use hooks::{HookEventClass, HookFailurePolicy, StreamHook};
 pub use lineage::StreamLineage;
 pub use oracle::{ConditionAttestation, ConditionPredicate, ConditionStatus, StreamCondition};
 pub use receivables::{Advance, ReceivablesConfig};
-pub use templates::{StreamTemplate, TemplateLineage};
+pub use streampay_types::{StreamInput, StreamTemplate, TemplateLineage};
 
 use soroban_sdk::{
-    contract, contractimpl, contracttype, token::TokenClient, Address, BytesN, ConversionError,
-    Env, Error as SorobanError, InvokeError, MuxedAddress, Symbol, Vec,
+    contract, contractimpl, token::TokenClient, Address, BytesN, ConversionError, Env,
+    Error as SorobanError, InvokeError, MuxedAddress, Symbol, Vec,
 };
 
 use surface::Branch;
@@ -142,8 +142,8 @@ pub use events::{
     MigrationFinalized, MigrationImported, OracleConfigUpdated, OracleStaleFallback,
     OracleTimeReported, ReputationUpdated, StorageMigrated, StreamCancelled, StreamCreated,
     StreamNftLinkFailed, StreamNftMinted, StreamPaused, StreamPolicySet, StreamRecordMigrated,
-    StreamRefundTargetChanged, StreamResumed, StreamSwept, StreamToppedUp, StreamsCreated,
-    TemplateApproved, TemplateInstantiated, UpgradeCancelled, UpgradeProposed, Withdrawn,
+    StreamRefundTargetChanged, StreamResumed, StreamSwept, StreamToppedUp, UpgradeCancelled,
+    UpgradeProposed, Withdrawn,
 };
 pub use migration::{
     ExportPhase, ExportSession, ImportPhase, ImportSession, MigrationGlobals, MigrationProof,
@@ -171,21 +171,6 @@ pub use stream::{
     TARGET_SCHEMA_VERSION,
 };
 pub use treasury::{fee_amount, FeeScan, Treasury, TreasuryStatus, BPS_DENOMINATOR, MAX_FEE_BPS};
-
-#[cfg_attr(
-    not(target_family = "wasm"),
-    doc = " Parameters for one stream in a [`StreamingPayments::create_streams`] call."
-)]
-#[contracttype]
-#[derive(Clone, Debug, Eq, PartialEq)]
-pub struct StreamInput {
-    pub recipient: Address,
-    pub token: Address,
-    pub deposit_amount: i128,
-    pub start_time: u64,
-    pub end_time: u64,
-    pub cancelable: bool,
-}
 
 #[cfg_attr(
     not(target_family = "wasm"),
@@ -1065,285 +1050,6 @@ impl StreamingPayments {
         }
 
         Ok(id)
-    }
-
-    #[cfg_attr(
-        not(target_family = "wasm"),
-        doc = " Creates multiple streams atomically, authorizing the sender once and"
-    )]
-    #[cfg_attr(
-        not(target_family = "wasm"),
-        doc = " grouping deposits into one token pull per token. Every item uses the"
-    )]
-    #[cfg_attr(
-        not(target_family = "wasm"),
-        doc = " same validation and fee rules as `create_stream`; if any item is"
-    )]
-    #[cfg_attr(
-        not(target_family = "wasm"),
-        doc = " invalid, the entire transaction (including transfers and state writes)"
-    )]
-    #[cfg_attr(
-        not(target_family = "wasm"),
-        doc = " is rolled back. An empty input returns an empty vector without auth."
-    )]
-    #[cfg_attr(not(target_family = "wasm"), doc = "")]
-    #[cfg_attr(
-        not(target_family = "wasm"),
-        doc = " Emits one `StreamCreated` event per stream followed by a"
-    )]
-    #[cfg_attr(
-        not(target_family = "wasm"),
-        doc = " `StreamsCreated` summary; individual `FeeCharged` events are still"
-    )]
-    #[cfg_attr(not(target_family = "wasm"), doc = " emitted when fees apply.")]
-    pub fn create_streams(
-        env: Env,
-        sender: Address,
-        inputs: Vec<StreamInput>,
-    ) -> Result<Vec<u64>, StreamError> {
-        Self::require_not_frozen(&env)?;
-        let mut ids = Vec::new(&env);
-        let count = inputs.len();
-        if count == 0 {
-            return Ok(ids);
-        }
-
-        sender.require_auth();
-
-        let now = env.ledger().timestamp();
-        let fee_bps = treasury::current_fee_bps(&env);
-        let mut pull_totals: Vec<(Address, i128)> = Vec::new(&env);
-        let mut fees = Vec::new(&env);
-        let mut index = 0;
-        while index < count {
-            let input = inputs.get(index).ok_or(StreamError::MathOverflow)?;
-            Self::validate_stream_creation(
-                now,
-                input.deposit_amount,
-                input.start_time,
-                input.end_time,
-            )?;
-            policy::check_asset_allowed(&env, &input.token)?;
-
-            let stream_policy = policy::get_stream_policy(&env, Some(input.token.clone()));
-            let duration = input.end_time - input.start_time;
-            policy::validate_stream_args(stream_policy.as_ref(), input.deposit_amount, duration)?;
-
-            let fee = treasury::fee_amount(input.deposit_amount, fee_bps)?;
-            let pull_amount = input
-                .deposit_amount
-                .checked_add(fee)
-                .ok_or(StreamError::MathOverflow)?;
-            let mut token_index = 0;
-            let mut found = false;
-            while token_index < pull_totals.len() {
-                let (token, total) = pull_totals
-                    .get(token_index)
-                    .ok_or(StreamError::MathOverflow)?;
-                if token == input.token {
-                    pull_totals.set(
-                        token_index,
-                        (
-                            token,
-                            total
-                                .checked_add(pull_amount)
-                                .ok_or(StreamError::MathOverflow)?,
-                        ),
-                    );
-                    found = true;
-                    break;
-                }
-                token_index += 1;
-            }
-            if !found {
-                pull_totals.push_back((input.token, pull_amount));
-            }
-            fees.push_back(fee);
-            index += 1;
-        }
-
-        let first_id = stream::reserve_stream_ids(&env, count)?;
-        index = 0;
-        while index < count {
-            let id = first_id
-                .checked_add(index as u64)
-                .ok_or(StreamError::MathOverflow)?;
-            ids.push_back(id);
-            index += 1;
-        }
-
-        let mut token_index = 0;
-        while token_index < pull_totals.len() {
-            let (token, amount) = pull_totals
-                .get(token_index)
-                .ok_or(StreamError::MathOverflow)?;
-            // A token-side refusal maps to [`StreamError::DepositTransferFailed`]
-            // like the single-stream path: the whole batch aborts and every
-            // effect written so far (including the reserved ids) rolls back.
-            pull(
-                &env,
-                &token,
-                &sender,
-                amount,
-                Branch::CreateDepositTransferFailed,
-            )?;
-            token_index += 1;
-        }
-
-        let mut index = 0;
-        while index < count {
-            let input = inputs.get(index).ok_or(StreamError::MathOverflow)?;
-            let id = ids.get(index).ok_or(StreamError::MathOverflow)?;
-            let fee = fees.get(index).ok_or(StreamError::MathOverflow)?;
-            let created = Stream {
-                id,
-                sender: sender.clone(),
-                recipient: input.recipient,
-                token: input.token,
-                deposit: input.deposit_amount,
-                withdrawn: 0,
-                start_time: input.start_time,
-                end_time: input.end_time,
-                cancelable: input.cancelable,
-                status: StreamStatus::Active,
-                use_oracle: Some(false),
-            };
-            stream::put_stream(&env, &created);
-            stream::index_stream(&env, &created);
-            if fee > 0 {
-                treasury::apply_fee(&env, &created.token, id, fee)?;
-            }
-            #[cfg(test)]
-            cei_trace::record("event StreamCreated");
-            StreamCreated {
-                stream_id: id,
-                sender: created.sender.clone(),
-                recipient: created.recipient.clone(),
-                token: created.token.clone(),
-                deposit: created.deposit,
-                start_time: created.start_time,
-                end_time: created.end_time,
-                cancelable: created.cancelable,
-            }
-            .publish(&env);
-            if fee > 0 {
-                FeeCharged {
-                    stream_id: id,
-                    token: created.token.clone(),
-                    payer: sender.clone(),
-                    amount: fee,
-                    fee_bps,
-                }
-                .publish(&env);
-            }
-            index += 1;
-        }
-
-        StreamsCreated {
-            sender,
-            stream_ids: ids.clone(),
-        }
-        .publish(&env);
-
-        Ok(ids)
-    }
-
-    #[cfg_attr(
-        not(target_family = "wasm"),
-        doc = " Creates a batch of payment streams in a single transaction."
-    )]
-    #[cfg_attr(not(target_family = "wasm"), doc = "")]
-    #[cfg_attr(
-        not(target_family = "wasm"),
-        doc = " Semantics are all-or-nothing per entry but best-effort across the batch:"
-    )]
-    #[cfg_attr(
-        not(target_family = "wasm"),
-        doc = " each entry validates its parameters and attempts its own deposit pull."
-    )]
-    #[cfg_attr(
-        not(target_family = "wasm"),
-        doc = " Failures are reported per-entry in the returned vector without aborting"
-    )]
-    #[cfg_attr(
-        not(target_family = "wasm"),
-        doc = " or rolling back successfully created sibling streams."
-    )]
-    #[cfg_attr(not(target_family = "wasm"), doc = "")]
-    #[cfg_attr(
-        not(target_family = "wasm"),
-        doc = " The entire batch call reverts if `entries` is empty ([`StreamError::BatchEmpty`])"
-    )]
-    #[cfg_attr(
-        not(target_family = "wasm"),
-        doc = " or exceeds [`MAX_BATCH`] ([`StreamError::BatchTooLarge`])."
-    )]
-    pub fn create_streams_batch(
-        env: Env,
-        entries: Vec<BatchEntry>,
-    ) -> Result<Vec<Result<u64, StreamError>>, StreamError> {
-        let count = entries.len();
-        if count < stream::MIN_BATCH {
-            return Err(surface::reject(Branch::CreateBatchEmpty));
-        }
-        if count > stream::MAX_BATCH {
-            return Err(surface::reject(Branch::CreateBatchTooLarge));
-        }
-
-        let mut results = Vec::new(&env);
-        let mut authorized_senders = Vec::new(&env);
-        for entry in entries.iter() {
-            if !authorized_senders.contains(&entry.sender) {
-                entry.sender.require_auth();
-                authorized_senders.push_back(entry.sender.clone());
-            }
-            let res = Self::create_single_batch_entry(&env, &entry);
-            results.push_back(res);
-        }
-
-        Ok(results)
-    }
-
-    fn create_single_batch_entry(env: &Env, entry: &BatchEntry) -> Result<u64, StreamError> {
-        Self::validate_stream_creation(
-            env.ledger().timestamp(),
-            entry.deposit,
-            entry.start_time,
-            entry.end_time,
-        )?;
-
-        let fee_bps = treasury::current_fee_bps(env);
-        let fee = treasury::fee_amount(entry.deposit, fee_bps)?;
-        let pull_amount = entry
-            .deposit
-            .checked_add(fee)
-            .ok_or(StreamError::MathOverflow)?;
-
-        let pull_res = TokenClient::new(env, &entry.token).try_transfer_from(
-            &env.current_contract_address(),
-            &entry.sender,
-            &env.current_contract_address(),
-            &pull_amount,
-        );
-        match pull_res {
-            Ok(Ok(())) => {}
-            _ => return Err(StreamError::AmountExceedsAvailable),
-        }
-
-        Self::persist_new_stream(
-            env,
-            entry.sender.clone(),
-            entry.recipient.clone(),
-            entry.token.clone(),
-            entry.deposit,
-            entry.start_time,
-            entry.end_time,
-            entry.cancelable,
-            false,
-            fee,
-            fee_bps,
-        )
     }
 
     #[cfg_attr(
@@ -4326,81 +4032,6 @@ impl StreamingPayments {
         oracle::is_release_gated(&env, stream_id)
     }
 
-    // ------------------------------------------------------ stream templates
-    pub fn approve_template(
-        env: Env,
-        caller: Address,
-        template_id: u32,
-        version: u32,
-        template: StreamTemplate,
-    ) -> Result<(), StreamError> {
-        Self::require_not_frozen(&env)?;
-        templates::approve_template(&env, caller, template_id, version, template)
-    }
-
-    pub fn instantiate_template(
-        env: Env,
-        template_id: u32,
-        version: u32,
-        sender: Address,
-        recipient: Address,
-        deposit: i128,
-        start_time: u64,
-    ) -> Result<u64, StreamError> {
-        Self::require_not_frozen(&env)?;
-        let template = templates::get_template(&env, template_id, version)
-            .ok_or_else(|| surface::reject(Branch::TemplateNotFound))?;
-        if templates::is_template_deprecated(&env, template_id, version) {
-            return Err(surface::reject(Branch::TemplateValidationFailed));
-        }
-
-        if deposit < template.min_deposit || deposit > template.max_deposit {
-            return Err(surface::reject(Branch::TemplateValidationFailed));
-        }
-
-        let now = env.ledger().timestamp();
-        let effective_start = if start_time == 0 { now } else { start_time };
-        let end_time = effective_start
-            .checked_add(template.duration)
-            .ok_or_else(|| surface::reject(Branch::CreateDurationTooLong))?;
-
-        let stream_id = Self::create_stream_with_oracle(
-            env.clone(),
-            sender.clone(),
-            recipient.clone(),
-            template.token.clone(),
-            deposit,
-            effective_start,
-            end_time,
-            template.cancelable,
-            template.use_oracle,
-        )?;
-
-        templates::record_lineage(&env, stream_id, template_id, version);
-
-        #[cfg(test)]
-        cei_trace::record("event TemplateInstantiated");
-        TemplateInstantiated {
-            template_id,
-            version,
-            stream_id,
-            sender,
-            recipient,
-            deposit,
-        }
-        .publish(&env);
-
-        Ok(stream_id)
-    }
-
-    pub fn get_template(env: Env, template_id: u32, version: u32) -> Option<StreamTemplate> {
-        templates::get_template(&env, template_id, version)
-    }
-
-    pub fn get_stream_lineage(env: Env, stream_id: u64) -> Option<TemplateLineage> {
-        templates::get_stream_lineage(&env, stream_id)
-    }
-
     // --------------------------------------------------------- stream rate swaps
     #[cfg_attr(
         not(target_family = "wasm"),
@@ -4476,30 +4107,26 @@ impl StreamingPayments {
         swaps::get_stream_swap_id(&env, stream_id)
     }
 
-    pub fn is_template_deprecated(env: Env, template_id: u32, version: u32) -> bool {
-        templates::is_template_deprecated(&env, template_id, version)
-    }
-
-    pub fn admin_set_template_deprecated(
+    // ------------------------------------------------------ integrator hooks
+    // `register_hook` / `unregister_hook` / `get_hook` live in the admin
+    // contract (core Wasm-size budget); it forwards to these admin-gated
+    // setters. Hook records and dispatch stay here.
+    #[cfg_attr(
+        not(target_family = "wasm"),
+        doc = " Registers a callback hook the admin contract authorized: the caller"
+    )]
+    #[cfg_attr(
+        not(target_family = "wasm"),
+        doc = " must be a party to the stream (checked here, with the caller's own"
+    )]
+    #[cfg_attr(
+        not(target_family = "wasm"),
+        doc = " authorization). Only the wired admin contract may call this."
+    )]
+    #[allow(clippy::too_many_arguments)]
+    pub fn admin_set_hook(
         env: Env,
         admin: Address,
-        template_id: u32,
-        version: u32,
-        deprecated: bool,
-    ) -> Result<(), StreamError> {
-        let wired = stream::admin_contract(&env)
-            .ok_or_else(|| surface::reject(Branch::AdminApplyNotAdmin))?;
-        if admin != wired {
-            return Err(surface::reject(Branch::AdminApplyNotAdmin));
-        }
-        admin.require_auth();
-        templates::set_template_deprecated(&env, template_id, version, deprecated);
-        Ok(())
-    }
-
-    // ------------------------------------------------------ integrator hooks
-    pub fn register_hook(
-        env: Env,
         caller: Address,
         stream_id: u64,
         event_class: HookEventClass,
@@ -4507,6 +4134,12 @@ impl StreamingPayments {
         selector: Symbol,
         failure_policy: HookFailurePolicy,
     ) -> Result<(), StreamError> {
+        let wired = stream::admin_contract(&env)
+            .ok_or_else(|| surface::reject(Branch::AdminApplyNotAdmin))?;
+        if admin != wired {
+            return Err(surface::reject(Branch::AdminApplyNotAdmin));
+        }
+        admin.require_auth();
         Self::require_not_frozen(&env)?;
         hooks::register_hook(
             &env,
@@ -4519,19 +4152,54 @@ impl StreamingPayments {
         )
     }
 
-    pub fn unregister_hook(
+    #[cfg_attr(
+        not(target_family = "wasm"),
+        doc = " Removes a callback hook the admin contract authorized. Only the"
+    )]
+    #[cfg_attr(
+        not(target_family = "wasm"),
+        doc = " wired admin contract may call this."
+    )]
+    pub fn admin_unset_hook(
         env: Env,
+        admin: Address,
         caller: Address,
         stream_id: u64,
         event_class: HookEventClass,
     ) -> Result<(), StreamError> {
+        let wired = stream::admin_contract(&env)
+            .ok_or_else(|| surface::reject(Branch::AdminApplyNotAdmin))?;
+        if admin != wired {
+            return Err(surface::reject(Branch::AdminApplyNotAdmin));
+        }
+        admin.require_auth();
         Self::require_not_frozen(&env)?;
         hooks::unregister_hook(&env, caller, stream_id, event_class)
     }
 
-    pub fn get_hook(env: Env, stream_id: u64, event_class: HookEventClass) -> Option<StreamHook> {
-        hooks::get_hook(&env, stream_id, event_class)
+    #[cfg_attr(
+        not(target_family = "wasm"),
+        doc = " Hook lookup backing the admin contract's"
+    )]
+    #[cfg_attr(
+        not(target_family = "wasm"),
+        doc = " `get_hook` view. Only the wired admin contract may call this."
+    )]
+    pub fn admin_get_hook(
+        env: Env,
+        admin: Address,
+        stream_id: u64,
+        event_class: HookEventClass,
+    ) -> Result<Option<StreamHook>, StreamError> {
+        let wired = stream::admin_contract(&env)
+            .ok_or_else(|| surface::reject(Branch::AdminApplyNotAdmin))?;
+        if admin != wired {
+            return Err(surface::reject(Branch::AdminApplyNotAdmin));
+        }
+        admin.require_auth();
+        Ok(hooks::get_hook(&env, stream_id, event_class))
     }
+
     // ------------------------------------------------- dust economics (#78)
     #[cfg_attr(
         not(target_family = "wasm"),
