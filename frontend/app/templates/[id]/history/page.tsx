@@ -9,7 +9,7 @@ type PageProps = {
 
 export default async function TemplateHistoryPage({ params, searchParams }: PageProps) {
   const [{ id }, query] = await Promise.all([params, searchParams]);
-  if (!/^\\d+$/.test(id)) {
+  if (!/^\d+$/.test(id)) {
     return <main className="wrap"><h1>Invalid template id</h1></main>;
   }
 
