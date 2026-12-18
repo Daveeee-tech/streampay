@@ -40,6 +40,7 @@ import RumPage from "@/app/rum/page";
 import DocsPage from "@/app/docs/page";
 import ComparePage from "@/app/compare/page";
 import ListingsPage from "@/app/listings/page";
+import TemplatesPage from "@/app/templates/page";
 
 const RECIPIENT = "GCATS5YOVB6ROX2WUNKGNQ2MP3GMXDMKSG2O4N5CLX3A6W4PZGZZI55U";
 
@@ -152,6 +153,7 @@ vi.mock("@/app/actions", () => ({
   readStreamAction: vi.fn(async () => fixtures.stream),
   readAvailableAction: vi.fn(async () => "123450000"),
   readApprovedTemplateAction: vi.fn(async () => null),
+  readTemplateGalleryAction: vi.fn(async () => ({ status: "unavailable", reason: "fixture", fetchedAt: new Date().toISOString() })),
   readAssetPreflightAction: vi.fn(async () => null),
   readRefundTargetAction: vi.fn(async () => null),
   fetchStreamIdsPageAction: vi.fn(async () => ({ ids: [], nextCursor: null })),
@@ -435,6 +437,11 @@ describe("real-route WCAG 2.2 AA gate (#842)", () => {
   it("/listings renders the real page with no axe violations", async () => {
     await renderPage(<ListingsPage />);
     await expectNoAxeViolations("/listings");
+  });
+
+  it("/templates renders the real page with no axe violations", async () => {
+    await renderPage(<TemplatesPage />);
+    await expectNoAxeViolations("/templates");
   });
 });
 
