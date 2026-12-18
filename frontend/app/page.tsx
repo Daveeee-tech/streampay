@@ -42,6 +42,7 @@ export default function Home() {
   const { t, formatToken } = useLocale();
   const [streams, setStreams] = useState<StreamView[]>([]);
   const [lookupId, setLookupId] = useState("");
+  const [templateHistoryId, setTemplateHistoryId] = useState("");
   const [lookupLoading, setLookupLoading] = useState(false);
   const [claimAllLoading, setClaimAllLoading] = useState(false);
 
@@ -324,6 +325,38 @@ export default function Home() {
       />
 
       <PayrollPlanningPanel address={address} streams={streams} />
+
+      <section className="card">
+        <h2>Template version history</h2>
+        <p className="muted">Inspect approved on-chain template versions and compare their parameters.</p>
+        <div className="row">
+          <label htmlFor="template-history-id">Template ID</label>
+          <input
+            id="template-history-id"
+            type="text"
+            inputMode="numeric"
+            pattern="[0-9]*"
+            placeholder="Enter template ID"
+            value={templateHistoryId}
+            onChange={(event) => setTemplateHistoryId(event.target.value)}
+          />
+          <Link
+            href={`/templates/${templateHistoryId.trim()}/history`}
+            aria-disabled={!/^\\d+$/.test(templateHistoryId.trim())}
+            onClick={(event) => {
+              if (!/^\\d+$/.test(templateHistoryId.trim())) event.preventDefault();
+            }}
+            style={{
+              color: "var(--accent2)",
+              pointerEvents: /^\\d+$/.test(templateHistoryId.trim()) ? "auto" : "none",
+              opacity: /^\\d+$/.test(templateHistoryId.trim()) ? 1 : 0.5,
+              alignSelf: "end",
+            }}
+          >
+            View history
+          </Link>
+        </div>
+      </section>
 
       <section className="card">
         <h2>{t("home.fetchById")}</h2>
