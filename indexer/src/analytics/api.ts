@@ -189,6 +189,21 @@ export function registerAnalyticsRoutes(app: express.Express, store: AnalyticsSt
   );
 
   app.get(
+    "/api/analytics/templates",
+    route(async (req, res) => {
+      const unavailable = disabled(res);
+      if (unavailable) return unavailable;
+      const templateId = queryInt(req.query["template_id"], "template_id");
+      const templateVersion = queryInt(req.query["template_version"], "template_version");
+      const token = queryText(req.query["token"], "token");
+      const gate = readGate(req);
+      return serveGated(res, store, api.metrics, "template_totals", gate, () =>
+        store.readTemplates({ templateId, templateVersion, token })
+      );
+    })
+  );
+
+  app.get(
     "/api/analytics/accrual",
     route(async (req, res) => {
       const unavailable = disabled(res);

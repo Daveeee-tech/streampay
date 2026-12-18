@@ -7,7 +7,7 @@
  */
 
 /** Every view is a projection of the same fold, watermarked independently. */
-export const VIEW_NAMES = ["address_totals", "asset_totals", "accrual_buckets", "rate_ladder"] as const;
+export const VIEW_NAMES = ["address_totals", "asset_totals", "accrual_buckets", "rate_ladder", "template_totals"] as const;
 export type ViewName = (typeof VIEW_NAMES)[number];
 
 export const VIEW_HELP: Record<ViewName, string> = {
@@ -15,6 +15,7 @@ export const VIEW_HELP: Record<ViewName, string> = {
   asset_totals: "Per token aggregates of the same measures, plus the summed nominal scheduled rate.",
   accrual_buckets: "Token x bucket realized flows and event counts, in event time — the stacked-timeseries feed.",
   rate_ladder: "Token x bucket changes to the summed live rate, which is what a forecast integrates.",
+  template_totals: "Per (template_id, template_version, token) adoption and outcome aggregates with small-cohort privacy suppression and no address dimensions.",
 };
 
 export const ANALYTICS_DIRTY_LEDGER_KEY = "dirty_from_ledger";
@@ -84,6 +85,53 @@ export interface RateEventRow {
   rate_scaled_delta: bigint;
   active_delta: bigint;
 }
+
+export interface TemplateTotalsRow {
+  template_id: number;
+  template_version: number;
+  token: string;
+  instantiations: bigint;
+  active_streams: bigint;
+  completed_streams: bigint;
+  cancelled_streams: bigint;
+  funded: bigint;
+  claimed: bigint;
+  settled: bigint;
+  refunded: bigint;
+}
+
+export interface TemplateCancelDurationRow {
+  template_id: number;
+  template_version: number;
+  token: string;
+  stream_id: string;
+  duration_seconds: number;
+}
+
+export type TemplateAnalyticsResultRow =
+  | {
+      template_id: number;
+      template_version: number;
+      token: string;
+      suppressed: true;
+      suppression_reason: "cohort_below_threshold";
+      min_cohort_size: number;
+    }
+  | {
+      template_id: number;
+      template_version: number;
+      token: string;
+      suppressed: false;
+      instantiations: bigint;
+      active_streams: bigint;
+      completed_streams: bigint;
+      cancelled_streams: bigint;
+      funded: bigint;
+      claimed: bigint;
+      settled: bigint;
+      refunded: bigint;
+      median_duration_to_cancel_seconds: number | null;
+    };
 
 export const RATE_SCALE = 1_000_000_000_000n;
 
@@ -185,6 +233,9 @@ export interface StreamDim {
   /** Destination of the unstreamed remainder on cancellation; null means the sender. */
   refund_target: string | null;
   created_seq: number;
+  /** Optional template provenance when instantiated from an approved template. */
+  template_id?: number | null;
+  template_version?: number | null;
 }
 
 export interface AnalyticsConfig {
@@ -202,6 +253,8 @@ export interface AnalyticsConfig {
   waitPollMs: number;
   /** Events/second the refresh must sustain (documented budget, asserted in tests). */
   throughputBudgetPerSecond: number;
+  /** Minimum cohort size for template analytics before returning a suppression marker. */
+  cohortMinSize: number;
 }
 
 export const DEFAULT_ANALYTICS_CONFIG: AnalyticsConfig = {
@@ -212,6 +265,7 @@ export const DEFAULT_ANALYTICS_CONFIG: AnalyticsConfig = {
   maxWaitMs: 5_000,
   waitPollMs: 50,
   throughputBudgetPerSecond: 500,
+  cohortMinSize: 5,
 };
 
 export const ANALYTICS_ENV = {
@@ -225,6 +279,7 @@ export const ANALYTICS_ENV = {
   budgetEps: "ANALYTICS_THROUGHPUT_BUDGET_EPS",
   apiToken: "ANALYTICS_API_TOKEN",
   mutationRate: "ANALYTICS_MUTATION_RATE_PER_SEC",
+  cohortMinSize: "ANALYTICS_COHORT_MIN_SIZE",
 } as const;
 
 /**
@@ -244,9 +299,10 @@ export const PRICED_EVENTS = [
   "ownership_accepted",
   "sender_transferred",
   "stream_refund_target_changed",
+  "template_instantiated",
 ] as const;
 
-export const COUNTED_ONLY_EVENTS = ["batch_withdraw_summary", "streams_created"] as const;
+export const COUNTED_ONLY_EVENTS = ["batch_withdraw_summary", "streams_created", "template_approved"] as const;
 
 /** Why a gated read could not answer fresh. */
 export type StalenessReason = "fresh" | "waited_out" | "unknown_view" | "disabled";

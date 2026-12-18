@@ -19,7 +19,21 @@
  *   from its effective time, not from the ledger it landed on.
  */
 
-import { COUNTED_ONLY_EVENTS, RATE_SCALE, type AccrualBucketRow, type AddressTotalsRow, type AssetTotalsRow, type JournalEvent, type RateEventRow, type RateLadderRow, type RateSegment, type Role, type StreamDim } from "./types.js";
+import {
+  COUNTED_ONLY_EVENTS,
+  RATE_SCALE,
+  type AccrualBucketRow,
+  type AddressTotalsRow,
+  type AssetTotalsRow,
+  type JournalEvent,
+  type RateEventRow,
+  type RateLadderRow,
+  type RateSegment,
+  type Role,
+  type StreamDim,
+  type TemplateCancelDurationRow,
+  type TemplateTotalsRow,
+} from "./types.js";
 
 /** Aggregated deltas for one batch, keyed exactly like the view rows. */
 export interface FoldDeltas {
@@ -27,6 +41,12 @@ export interface FoldDeltas {
   asset: Map<string, AssetTotalsRow>;
   bucket: Map<string, AccrualBucketRow>;
   ladder: Map<string, RateLadderRow>;
+  templateTotals: Map<string, TemplateTotalsRow>;
+  templateCancelDurations: TemplateCancelDurationRow[];
+  /** Pending or newly resolved stream -> template bindings. */
+  templateBindings: Map<string, { template_id: number; template_version: number }>;
+  /** Bindings consumed by `stream_created` in this batch and ready to delete from pending storage. */
+  templateBindingsConsumed: Set<string>;
   /** Exact effective-time deltas used by forecasts; the public ladder stays bucketed. */
   rateEvents: Map<string, RateEventRow>;
   dims: Map<string, StreamDim>;
@@ -49,6 +69,8 @@ export interface FoldContext {
 
 export const addressKey = (address: string, role: Role, token: string): string => `${address}|${role}|${token}`;
 export const bucketKey = (token: string, startMs: number): string => `${token}|${startMs}`;
+export const templateKey = (templateId: number, templateVersion: number, token: string): string =>
+  `${templateId}|${templateVersion}|${token}`;
 
 export function emptyDeltas(): FoldDeltas {
   return {
@@ -56,6 +78,10 @@ export function emptyDeltas(): FoldDeltas {
     asset: new Map(),
     bucket: new Map(),
     ladder: new Map(),
+    templateTotals: new Map(),
+    templateCancelDurations: [],
+    templateBindings: new Map(),
+    templateBindingsConsumed: new Set(),
     rateEvents: new Map(),
     dims: new Map(),
     dimTouched: new Set(),
@@ -147,6 +173,32 @@ function assetRow(deltas: FoldDeltas, token: string): AssetTotalsRow {
     rate_per_second: 0n,
   };
   deltas.asset.set(token, row);
+  return row;
+}
+
+function templateRow(
+  deltas: FoldDeltas,
+  templateId: number,
+  templateVersion: number,
+  token: string
+): TemplateTotalsRow {
+  const key = templateKey(templateId, templateVersion, token);
+  const existing = deltas.templateTotals.get(key);
+  if (existing) return existing;
+  const row: TemplateTotalsRow = {
+    template_id: templateId,
+    template_version: templateVersion,
+    token,
+    instantiations: 0n,
+    active_streams: 0n,
+    completed_streams: 0n,
+    cancelled_streams: 0n,
+    funded: 0n,
+    claimed: 0n,
+    settled: 0n,
+    refunded: 0n,
+  };
+  deltas.templateTotals.set(key, row);
   return row;
 }
 
@@ -333,6 +385,7 @@ function createStream(context: FoldContext, event: JournalEvent): void {
   const endMs = Number(endTime) * 1000;
   const rate = rateOf(deposit, startMs, endMs);
   const at = eventMs(event);
+  const pendingBinding = deltas.templateBindings.get(streamId);
   const dim: StreamDim = {
     stream_id: streamId,
     token,
@@ -349,7 +402,17 @@ function createStream(context: FoldContext, event: JournalEvent): void {
     segments: [],
     refund_target: null,
     created_seq: event.seq,
+    template_id: pendingBinding?.template_id ?? null,
+    template_version: pendingBinding?.template_version ?? null,
   };
+  if (pendingBinding) {
+    deltas.templateBindings.delete(streamId);
+    deltas.templateBindingsConsumed.add(streamId);
+    const tRow = templateRow(deltas, pendingBinding.template_id, pendingBinding.template_version, token);
+    tRow.instantiations += 1n;
+    tRow.active_streams += 1n;
+    tRow.funded += deposit;
+  }
   deltas.dims.set(streamId, dim);
   deltas.dimTouched.add(streamId);
   deltas.dimClosed.delete(streamId);
@@ -419,6 +482,9 @@ function topUp(context: FoldContext, event: JournalEvent): void {
   const asset = assetRow(deltas, token);
   asset.funded += amount;
   asset.rate_per_second += rateShift;
+  if (dim.template_id != null && dim.template_version != null) {
+    templateRow(deltas, dim.template_id, dim.template_version, token).funded += amount;
+  }
 
   const bucket = bucketRow(deltas, token, at, bucketMs);
   bucket.funded += amount;
@@ -440,6 +506,9 @@ function withdrawn(context: FoldContext, event: JournalEvent): void {
   const who = recipient ?? dim.recipient;
   addressRow(deltas, who, "recipient", token).claimed += amount;
   assetRow(deltas, token).claimed += amount;
+  if (dim.template_id != null && dim.template_version != null) {
+    templateRow(deltas, dim.template_id, dim.template_version, token).claimed += amount;
+  }
   const bucket = bucketRow(deltas, token, at, bucketMs);
   bucket.claimed += amount;
   bucket.withdrawals += 1n;
@@ -457,6 +526,11 @@ function withdrawn(context: FoldContext, event: JournalEvent): void {
     addressRow(deltas, dim.recipient, "recipient", token).rate_per_second -= rate;
     assetRow(deltas, token).streams_active -= 1n;
     assetRow(deltas, token).rate_per_second -= rate;
+    if (dim.template_id != null && dim.template_version != null) {
+      const tRow = templateRow(deltas, dim.template_id, dim.template_version, token);
+      tRow.active_streams -= 1n;
+      tRow.completed_streams += 1n;
+    }
   }
   deltas.events_applied += 1;
 }
@@ -495,6 +569,21 @@ function cancelled(context: FoldContext, event: JournalEvent): void {
   asset.settled += recipientAmount;
   asset.refunded += senderAmount;
   asset.streams_active -= 1n;
+
+  if (dim.template_id != null && dim.template_version != null) {
+    const tRow = templateRow(deltas, dim.template_id, dim.template_version, token);
+    tRow.active_streams -= 1n;
+    tRow.cancelled_streams += 1n;
+    tRow.settled += recipientAmount;
+    tRow.refunded += senderAmount;
+    deltas.templateCancelDurations.push({
+      template_id: dim.template_id,
+      template_version: dim.template_version,
+      token,
+      stream_id: dim.stream_id,
+      duration_seconds: Math.max(0, Math.floor((at - dim.start_ms) / 1000)),
+    });
+  }
 
   const bucket = bucketRow(deltas, token, at, bucketMs);
   bucket.settled += recipientAmount;
@@ -698,6 +787,43 @@ function moveAddress(context: FoldContext, dim: StreamDim, role: Role, from: str
   incoming.rate_per_second += rate;
 }
 
+function templateInstantiated(context: FoldContext, event: JournalEvent): void {
+  const { deltas } = context;
+  const templateIdRaw = num(event.payload["template_id"]);
+  const versionRaw = num(event.payload["version"]);
+  const streamId = event.stream_id ?? text(event.payload["stream_id"]);
+  if (templateIdRaw === null || versionRaw === null || !streamId) {
+    deltas.events_unknown += 1;
+    return;
+  }
+  const templateId = Number(templateIdRaw);
+  const templateVersion = Number(versionRaw);
+  const dim = deltas.dims.get(streamId);
+  if (dim) {
+    if (dim.template_id == null || dim.template_version == null) {
+      dim.template_id = templateId;
+      dim.template_version = templateVersion;
+      deltas.dimTouched.add(streamId);
+
+      const tRow = templateRow(deltas, templateId, templateVersion, dim.token);
+      tRow.instantiations += 1n;
+      tRow.funded += dim.deposit;
+      tRow.claimed += dim.claimed;
+      if (dim.status === "active" || dim.status === "paused") {
+        tRow.active_streams += 1n;
+      } else if (dim.status === "depleted") {
+        tRow.completed_streams += 1n;
+      } else if (dim.status === "cancelled") {
+        tRow.cancelled_streams += 1n;
+      }
+    }
+  } else {
+    deltas.templateBindings.set(streamId, { template_id: templateId, template_version: templateVersion });
+    deltas.templateBindingsConsumed.delete(streamId);
+  }
+  deltas.events_applied += 1;
+}
+
 function countedOnly(context: FoldContext): void {
   context.deltas.events_counted_only += 1;
   // Per-stream events carry the facts; the summary records the batch call only.
@@ -716,6 +842,9 @@ export function foldEvent(context: FoldContext, event: JournalEvent): void {
   switch (event.name) {
     case "stream_created":
       createStream(context, event);
+      return;
+    case "template_instantiated":
+      templateInstantiated(context, event);
       return;
     case "stream_topped_up":
       topUp(context, event);

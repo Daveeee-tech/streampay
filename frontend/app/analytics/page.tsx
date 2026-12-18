@@ -23,6 +23,7 @@ import { useT } from "../../lib/i18n/provider";
 import EmptyState from "../../components/EmptyState";
 import PayrollReportBuilder from "../../components/PayrollReportBuilder";
 import type { PayrollAggregateRow, PayrollPeriod } from "../../lib/payroll-report";
+import TemplateAnalyticsPanel from "../../components/TemplateAnalyticsPanel";
 
 // Lazy-loaded chart components.
 const TimeSeriesChart = lazy(() => import("../../components/charts/TimeSeriesChart"));
@@ -290,6 +291,8 @@ export default function AnalyticsPage() {
           />
         )}
       </section>
+      {/* Template adoption & outcome aggregates (#795) */}
+      <TemplateAnalyticsPanel />
 
       {/* Data-source notice */}
       {staleNote && (

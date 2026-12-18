@@ -26,12 +26,13 @@
 import http from 'http';
 import https from 'https';
 import { URL } from 'url';
+import { MockSepAnchorServer } from './lib/mock_anchor.mjs';
 
 // Parse command line arguments
 const args = process.argv.slice(2);
 const isLiveTestnet = args.includes('--live');
 const portArgIndex = args.indexOf('--port');
-const PORT = portArgIndex !== -1 && args[portArgIndex + 1] ? parseInt(args[portPortArgIndex + 1], 10) : 9876;
+const PORT = portArgIndex !== -1 && args[portArgIndex + 1] ? parseInt(args[portArgIndex + 1], 10) : 9876;
 
 // ANSI color helpers
 const colors = {
@@ -68,205 +69,7 @@ function logError(msg) {
   console.log(`  ${colors.red}✖ ${msg}${colors.reset}`);
 }
 
-// -------------------------------------------------------------
-// SEP-24 Mock Server Implementation
-// -------------------------------------------------------------
-class MockSep24AnchorServer {
-  constructor(port = 9876) {
-    this.port = port;
-    this.server = null;
-    this.transactions = new Map();
-    this.rateLimitHitCount = 0;
-  }
-
-  start() {
-    return new Promise((resolve, reject) => {
-      this.server = http.createServer((req, res) => {
-        const parsedUrl = new URL(req.url, `http://localhost:${this.port}`);
-        const pathname = parsedUrl.pathname;
-
-        // CORS headers
-        res.setHeader('Access-Control-Allow-Origin', '*');
-        res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
-        res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization');
-
-        if (req.method === 'OPTIONS') {
-          res.writeHead(204);
-          res.end();
-          return;
-        }
-
-        // 1. GET /info (SEP-24 Info endpoint)
-        if (req.method === 'GET' && pathname === '/info') {
-          res.writeHead(200, { 'Content-Type': 'application/json' });
-          res.end(JSON.stringify({
-            withdraw: {
-              USDC: {
-                enabled: true,
-                fee_fixed: 1.50,
-                fee_percent: 0.1,
-                min_amount: 5.0,
-                max_amount: 10000.0
-              },
-              EURC: {
-                enabled: true,
-                fee_fixed: 1.20,
-                fee_percent: 0.1,
-                min_amount: 5.0,
-                max_amount: 10000.0
-              }
-            },
-            deposit: {
-              USDC: { enabled: true }
-            },
-            fee: { enabled: true }
-          }));
-          return;
-        }
-
-        // 2. Simulated Rate-Limited endpoint to demonstrate failure mode
-        if (pathname === '/rate-limited-endpoint') {
-          this.rateLimitHitCount++;
-          if (this.rateLimitHitCount <= 2) {
-            res.writeHead(429, {
-              'Content-Type': 'application/json',
-              'Retry-After': '2'
-            });
-            res.end(JSON.stringify({
-              error: 'Rate limit exceeded. Maximum 5 requests per 10 seconds. Please back off.',
-              retry_after: 2
-            }));
-            return;
-          }
-          res.writeHead(200, { 'Content-Type': 'application/json' });
-          res.end(JSON.stringify({ status: 'success_after_retry' }));
-          return;
-        }
-
-        // 3. POST /transactions/withdraw/interactive (Initiate off-ramp)
-        if (req.method === 'POST' && pathname === '/transactions/withdraw/interactive') {
-          let body = '';
-          req.on('data', chunk => { body += chunk; });
-          req.on('end', () => {
-            const txId = 'tx_' + Math.random().toString(36).substring(2, 12);
-            let params = {};
-            try {
-              params = body ? JSON.parse(body) : {};
-            } catch (e) {
-              // try urlencoded
-              const urlParams = new URLSearchParams(body);
-              params = Object.fromEntries(urlParams.entries());
-            }
-
-            const record = {
-              id: txId,
-              kind: 'withdrawal',
-              status: 'incomplete', // initial SEP-24 status until interactive flow completes
-              status_eta: 30,
-              amount_in: params.amount || '250.00',
-              amount_out: (parseFloat(params.amount || 250) * 0.99 - 1.5).toFixed(2),
-              amount_fee: '1.75',
-              asset_code: params.asset_code || 'USDC',
-              asset_issuer: 'GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5',
-              withdraw_anchor_account: 'GDG2PZ7U4B6L64QFLXZN3Z3S4K6Y5US2VPO6Z2A7K63VBLT3QMN7USDC',
-              withdraw_memo: 'payroll-offramp-' + txId.slice(0, 6),
-              withdraw_memo_type: 'text',
-              started_at: new Date().toISOString()
-            };
-            this.transactions.set(txId, record);
-
-            res.writeHead(200, { 'Content-Type': 'application/json' });
-            res.end(JSON.stringify({
-              type: 'interactive_customer_info_needed',
-              url: `http://localhost:${this.port}/interactive-flow?tx_id=${txId}`,
-              id: txId
-            }));
-          });
-          return;
-        }
-
-        // 4. Interactive Flow UI simulation / webhook progression
-        if (req.method === 'GET' && pathname === '/interactive-flow') {
-          const txId = parsedUrl.searchParams.get('tx_id');
-          const tx = this.transactions.get(txId);
-          if (tx) {
-            // Once user completes form in interactive UI, anchor updates status to pending_user_transfer_start
-            tx.status = 'pending_user_transfer_start';
-            tx.kyc_status = 'approved';
-            tx.bank_account_last4 = '4821';
-          }
-          res.writeHead(200, { 'Content-Type': 'text/html' });
-          res.end(`
-            <html>
-              <body>
-                <h2>Mock SEP-24 Interactive Flow (KYC & Payout Method)</h2>
-                <p>Status: KYC verified, routing payout to recipient bank account ending in 4821.</p>
-                <p>Anchor deposit account: <code>${tx?.withdraw_anchor_account}</code></p>
-                <p>Memo: <code>${tx?.withdraw_memo}</code></p>
-              </body>
-            </html>
-          `);
-          return;
-        }
-
-        // 5. POST /simulate-deposit (Simulates on-chain Stellar transfer landing at Anchor)
-        if (req.method === 'POST' && pathname === '/simulate-deposit') {
-          let body = '';
-          req.on('data', chunk => { body += chunk; });
-          req.on('end', () => {
-            const data = JSON.parse(body || '{}');
-            const tx = this.transactions.get(data.tx_id);
-            if (tx) {
-              tx.status = 'pending_anchor';
-              tx.stellar_transaction_id = 'c8b417ef84' + Math.random().toString(16).substring(2, 10);
-              // Progress to completed
-              setTimeout(() => {
-                tx.status = 'completed';
-                tx.completed_at = new Date().toISOString();
-                tx.fiat_payout_reference = 'ACH-SEPA-94810283';
-              }, 1000);
-            }
-            res.writeHead(200, { 'Content-Type': 'application/json' });
-            res.end(JSON.stringify({ status: 'accepted', transaction: tx }));
-          });
-          return;
-        }
-
-        // 6. GET /transaction (SEP-24 Query single transaction)
-        if (req.method === 'GET' && pathname === '/transaction') {
-          const txId = parsedUrl.searchParams.get('id');
-          const tx = this.transactions.get(txId);
-          if (!tx) {
-            res.writeHead(404, { 'Content-Type': 'application/json' });
-            res.end(JSON.stringify({ error: 'Transaction not found' }));
-            return;
-          }
-          res.writeHead(200, { 'Content-Type': 'application/json' });
-          res.end(JSON.stringify({ transaction: tx }));
-          return;
-        }
-
-        res.writeHead(404, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'Not found' }));
-      });
-
-      this.server.listen(this.port, () => {
-        resolve(`http://localhost:${this.port}`);
-      });
-      this.server.on('error', reject);
-    });
-  }
-
-  stop() {
-    return new Promise((resolve) => {
-      if (this.server) {
-        this.server.close(() => resolve());
-      } else {
-        resolve();
-      }
-    });
-  }
-}
+// Mock SEP-24 Anchor Server is provided by ./lib/mock_anchor.mjs
 
 // Helper to make HTTP JSON requests
 function requestJson(urlStr, options = {}, postData = null) {
@@ -305,7 +108,7 @@ async function run() {
   console.log(`\n${colors.bright}${colors.magenta}StreamPay Fiat-Adjacent On-Ramp / Off-Ramp Integration Demo${colors.reset}`);
   console.log(`${colors.dim}Proving StreamPay as the crypto-leg of regulated payroll payouts via SEP-24${colors.reset}\n`);
 
-  const server = new MockSep24AnchorServer(PORT);
+  const server = new MockSepAnchorServer({ port: PORT, settlementDelayMs: 1000 });
   const serverUrl = await server.start();
   logSuccess(`Mock SEP-24 Anchor Server listening on ${serverUrl}`);
 

@@ -532,6 +532,7 @@ export default function SimulatorPage() {
 
       {/* Template validation + policy preflight (#793), live policy read */}
       <TemplatePreflightPanel />
+
     </main>
   );
 }
