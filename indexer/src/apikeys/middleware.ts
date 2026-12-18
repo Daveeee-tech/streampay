@@ -98,6 +98,9 @@ export function requiredScope(method: string, rawPath: string): ApiKeyScope | nu
   // Signed audit export (#803): operator surface, explicit so it can never
   // drift into a read scope by accident.
   if (path === "/api/audit/export") return "operator:admin";
+  // Off-ramp operator surface (#778): payout evidence, ingestion writes,
+  // and audit export. Explicit operator scope, never a read scope.
+  if (path === "/api/offramp" || path.startsWith("/api/offramp/")) return "operator:admin";
   // Operator surfaces (/metrics, /api/ingest/stats, /api/traces/*,
   // /api/anomaly/*, /api/wasm/*) and anything unrecognised.
   return "operator:admin";
@@ -122,6 +125,7 @@ const KNOWN_SEGMENTS: ReadonlySet<string> = new Set([
   "anomaly", "detections", "feedback", "incidents", "promotion", "rules",
   "override", "promote",
   "webhooks", "deliveries", "dlq", "retry", "endpoints", "rotate-secret",
+  "offramp", "breaks", "records", "reconcile", "ingest",
   "rotations", "test", "quota", "expire", "sla",
 ]);
 

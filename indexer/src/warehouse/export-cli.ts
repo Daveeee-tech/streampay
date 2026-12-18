@@ -25,6 +25,17 @@ function parseArgs(argv: string[]) {
 }
 
 async function main() {
+  // Fail closed rather than silently exporting only to local disk when an
+  // operator asked for BigQuery: no BigQuery client or staging uploader is
+  // wired into this CLI yet, so there is no honest way to honour the request.
+  if (process.env.WAREHOUSE_BIGQUERY_DATASET?.trim() || process.env.WAREHOUSE_BIGQUERY_STAGING_URI?.trim()) {
+    throw new Error(
+      "BigQuery warehouse export is not configured in this CLI: " +
+        "WAREHOUSE_BIGQUERY_DATASET / WAREHOUSE_BIGQUERY_STAGING_URI are set, but no " +
+        "BigQuery load client or staging uploader is wired. Unset them for a local-filesystem " +
+        "export, or construct BigQueryWarehouseSink with a real client + uploadObject in code."
+    );
+  }
   const args = parseArgs(process.argv.slice(2));
   const db = new Database(args.dbPath);
   const sink = new LocalFsS3Sink(args.outDir, args.prefix);

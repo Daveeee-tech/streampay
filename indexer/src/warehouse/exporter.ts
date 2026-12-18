@@ -322,6 +322,13 @@ export class WarehouseExporter {
       return manifest;
     }
 
+    if (this.sinks.length === 0) {
+      throw new Error(
+        "warehouse export has no sinks configured: refusing to advance the " +
+          "export checkpoint past data that was written nowhere (use dryRun to preview)"
+      );
+    }
+
     // Upload objects & commit manifest to all sinks before advancing SQLite checkpoint.
     // If any sink fails, checkpoint remains untouched so re-run is crash-safe & exact.
     for (const sink of this.sinks) {

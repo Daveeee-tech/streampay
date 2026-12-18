@@ -7,7 +7,7 @@
  * `label`) that bypass `useT()` / `useLocale()` message catalogs.
  */
 
-import { readdirSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import ts from "typescript";
@@ -124,6 +124,8 @@ function walkTsxFiles(dir) {
   return results;
 }
 
+const BASELINE_PATH = path.join(ROOT, "scripts", "i18n-baseline.json");
+
 const isMain = process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url);
 if (isMain) {
   const targets = [path.join(ROOT, "app"), path.join(ROOT, "components")];
@@ -135,12 +137,52 @@ if (isMain) {
     }
   }
 
-  if (allViolations.length > 0) {
-    console.error(`i18n extraction gate failed: ${allViolations.length} hardcoded string(s) found:`);
-    for (const v of allViolations) {
-      console.error(`  ${v.filePath}:${v.line}:${v.column} [${v.kind}] "${v.text}"`);
+  const counts = {};
+  for (const v of allViolations) counts[v.filePath] = (counts[v.filePath] ?? 0) + 1;
+
+  if (process.argv.includes("--update-baseline")) {
+    const sorted = Object.fromEntries(Object.entries(counts).sort(([a], [b]) => a.localeCompare(b)));
+    writeFileSync(BASELINE_PATH, JSON.stringify(sorted, null, 2) + "\n");
+    console.log(
+      `i18n baseline updated: ${allViolations.length} known hardcoded string(s) ` +
+        `across ${Object.keys(sorted).length} file(s). Review the baseline diff like code.`
+    );
+    process.exit(0);
+  }
+
+  // Baseline ratchet (#843): the pre-existing hardcoded strings are recorded
+  // per file in scripts/i18n-baseline.json so this gate can run in CI today
+  // (`npm run lint` chains it) without pretending the sweep is done. Any
+  // *new* hardcoded string — a file over its baseline count, or a file not
+  // in the baseline at all — fails. Fixing strings lowers the count; shrink
+  // the baseline with `node scripts/check-i18n-strings.mjs --update-baseline`.
+  const baseline = existsSync(BASELINE_PATH)
+    ? JSON.parse(readFileSync(BASELINE_PATH, "utf8"))
+    : {};
+  const overBaseline = Object.entries(counts).filter(
+    ([file, count]) => count > (baseline[file] ?? 0)
+  );
+
+  if (overBaseline.length > 0) {
+    const excess = overBaseline.reduce((sum, [file, count]) => sum + count - (baseline[file] ?? 0), 0);
+    console.error(
+      `i18n extraction gate failed: ${excess} new hardcoded string(s) above the ` +
+        `baseline in ${overBaseline.length} file(s). Route them through the message ` +
+        `catalogs (useT), or justify with // i18n-ignore: <reason>.`
+    );
+    for (const [file, count] of overBaseline) {
+      console.error(`  ${file}: ${count} hardcoded string(s), baseline ${baseline[file] ?? 0}`);
+      for (const v of allViolations.filter((item) => item.filePath === file)) {
+        console.error(`    ${v.filePath}:${v.line}:${v.column} [${v.kind}] "${v.text}"`);
+      }
     }
     process.exit(1);
   }
-  console.log("i18n extraction gate passed: 0 hardcoded user-facing strings.");
+
+  const baselineTotal = Object.values(baseline).reduce((sum, n) => sum + n, 0);
+  console.log(
+    `i18n extraction gate passed: no new hardcoded strings ` +
+      `(${allViolations.length} known baseline string(s) remaining of ${baselineTotal} recorded; ` +
+      `the #843 sweep is not complete until this reaches 0).`
+  );
 }

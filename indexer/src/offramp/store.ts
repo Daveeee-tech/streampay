@@ -728,6 +728,17 @@ export class OfframpStore {
       });
   }
 
+  /** Row counts per ingested leg, so empty-state responses stay honest. */
+  ingestionCounts(): { records: number; payments: number; anchorStatuses: number } {
+    const count = (table: string): number =>
+      (this.db.prepare(`SELECT COUNT(*) AS n FROM ${table}`).get() as { n: number }).n;
+    return {
+      records: count("offramp_records"),
+      payments: count("offramp_payments"),
+      anchorStatuses: count("offramp_anchor_txs"),
+    };
+  }
+
   listAuditRecords(): PersistedOfframpRecord[] {
     const rows = this.db
       .prepare("SELECT record_json FROM offramp_audit_trail ORDER BY seq ASC")

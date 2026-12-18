@@ -5,8 +5,9 @@ This document records the WCAG 2.2 AA audit across StreamPay's Next.js App Route
 ## 1. Automated Gate Upgrade
 
 - **Axe-core tags**: Upgraded `frontend/test/a11y.test.ts` from `["wcag2aa", "wcag21aa", "best-practice"]` to `["wcag2aa", "wcag21aa", "wcag22aa", "best-practice"]`.
-- **Per-route coverage enforcement**: `a11y.test.ts` dynamically enumerates every `frontend/app/**/page.tsx` route (19 routes) and fails CI if a new route is added without either axe-core coverage or an explicit, justified exemption.
-- **Seeded-violation verification**: `a11y.test.ts` includes a negative test asserting that a seeded violation (`<button></button>` without accessible name and `<img>` without `alt`) is caught by the gate.
+- **Real-route rendering**: `frontend/tests/a11y-routes.spec.tsx` (vitest, part of `npm test`) renders the actual page components for `/settings`, `/settings/telemetry`, `/rum`, `/docs`, `/compare`, and `/listings` inside the root-layout providers and runs axe against the rendered DOM. This caught real heading-order violations on `/docs` (h1→h3) and `/listings` (empty-state h3), both fixed.
+- **Route inventory, honest scope**: `a11y.test.ts` enumerates every `frontend/app/**/page.tsx` route (19 routes) and fails CI if a new route is unclassified. The 13 routes not yet rendered for real (wallet/chain/param fixtures needed) are recorded as **uncovered** with reasons — earlier hand-written toy-HTML "route snapshots" were removed because they claimed coverage they did not provide.
+- **Seeded-violation verification**: `a11y.test.ts` includes a negative test asserting that seeded violations the AA + best-practice tag set catches in jsdom (skipped heading level, content outside a landmark) are caught by the gate. The original seed (empty button / img without alt) was outside the gate's AA tags and never fired; it has been replaced.
 
 ## 2. WCAG 2.2 AA Audit Findings & Remediation Table
 

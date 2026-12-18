@@ -107,9 +107,9 @@ export default function DocsPage() {
             padding: "1.25rem",
           }}
         >
-          <h3 style={{ fontSize: "1.1rem", margin: "0 0 0.5rem 0", color: "var(--status-info)" }}>
+          <h2 style={{ fontSize: "1.1rem", margin: "0 0 0.5rem 0", color: "var(--status-info)" }}>
             1. Computed, Never Stored
-          </h3>
+          </h2>
           <p style={{ color: "var(--foreground-default)", fontSize: "0.9rem", lineHeight: 1.5, margin: 0 }}>
             Curve points are derived in real-time using the contract’s exact pure math:
             <code style={{ display: "block", margin: "0.5rem 0", background: "var(--surface-subtle)", padding: "0.4rem", borderRadius: "4px" }}>
@@ -127,9 +127,9 @@ export default function DocsPage() {
             padding: "1.25rem",
           }}
         >
-          <h3 style={{ fontSize: "1.1rem", margin: "0 0 0.5rem 0", color: "var(--status-info)" }}>
+          <h2 style={{ fontSize: "1.1rem", margin: "0 0 0.5rem 0", color: "var(--status-info)" }}>
             2. State Hash & ETag Caching
-          </h3>
+          </h2>
           <p style={{ color: "var(--foreground-default)", fontSize: "0.9rem", lineHeight: 1.5, margin: 0 }}>
             Response includes exact <code style={{ color: "var(--status-warning)" }}>X-State-Hash</code> computed as SHA-256 of on-chain state.
             ETag is derived from <code style={{ color: "var(--status-warning)" }}>hash:id:from:to:step</code>. Clients sending
@@ -145,9 +145,9 @@ export default function DocsPage() {
             padding: "1.25rem",
           }}
         >
-          <h3 style={{ fontSize: "1.1rem", margin: "0 0 0.5rem 0", color: "var(--status-info)" }}>
+          <h2 style={{ fontSize: "1.1rem", margin: "0 0 0.5rem 0", color: "var(--status-info)" }}>
             3. Honest Staleness Headers
-          </h3>
+          </h2>
           <p style={{ color: "var(--foreground-default)", fontSize: "0.9rem", lineHeight: 1.5, margin: 0 }}>
             Every response discloses exact freshness: <code style={{ color: "var(--status-warning)" }}>X-As-Of-Ledger</code>,
             <code style={{ color: "var(--status-warning)" }}>X-As-Of-Timestamp</code>, and <code style={{ color: "var(--status-warning)" }}>Age</code>. If indexer lag exceeds threshold (&gt;60s), an explicit
@@ -163,9 +163,9 @@ export default function DocsPage() {
             padding: "1.25rem",
           }}
         >
-          <h3 style={{ fontSize: "1.1rem", margin: "0 0 0.5rem 0", color: "var(--status-info)" }}>
+          <h2 style={{ fontSize: "1.1rem", margin: "0 0 0.5rem 0", color: "var(--status-info)" }}>
             4. Shared RPC Budget Manager (#56)
-          </h3>
+          </h2>
           <p style={{ color: "var(--foreground-default)", fontSize: "0.9rem", lineHeight: 1.5, margin: 0 }}>
             Calls draw from a unified rate budget protecting both node RPC quotas and per-client budgets.
             Exhaustion triggers <code style={{ color: "var(--status-danger)" }}>429 Too Many Requests</code> with a standard

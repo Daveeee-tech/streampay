@@ -525,6 +525,19 @@ StreamPay is **anchor-agnostic** and **non-custodial**: it never holds fiat, nev
 
 ### 11.2 Operator Endpoints & Filters
 
+All off-ramp routes are **fail-closed**: they require `INDEXER_OFFRAMP_API_KEY`
+(or `INDEXER_API_ADMIN_TOKEN`, or a scoped `operator:admin` API key when
+`INDEXER_API_KEYS_ENABLED=1`) as `Authorization: Bearer <key>` / `x-api-key`.
+With no key configured every route returns `503 offramp_not_configured`;
+a wrong key returns `401`. There is no unauthenticated mode.
+
+Data is **not auto-sourced from any anchor**: operators (or an anchor-status
+poller they run) push legs via `POST /api/offramp/ingest` with
+`{records, payments, anchorStatuses}` arrays. Until something is ingested,
+`POST /api/offramp/reconcile` and the audit export return
+`503 offramp_no_data` instead of a fake zero success; list responses carry
+an `ingestion` count block so empty state is explicit.
+
 - **Breaks list**: `GET /api/offramp/breaks?anchor=<domain>&asset=<code >&min_age_ms=<ms>&type=<type>&severity=<sev>`
 - **Reconciled records & leg-by-leg timeline**: `GET /api/offramp/records` and `GET /api/offramp/records/:id`
 - **Trigger reconciliation pass (idempotent)**: `POST /api/offramp/reconcile`

@@ -1,8 +1,10 @@
 /**
- * WCAG 2.1 AA Accessibility Gate
+ * WCAG 2.2 AA Accessibility Gate
  *
- * Runs axe-core against representative HTML snapshots of every page/component
- * in the app. Uses JSDOM so no browser is needed — the test runs in Node's
+ * Runs axe-core against representative HTML snapshots of components, plus
+ * a route inventory (bottom of file). Real page components are rendered
+ * and axe-checked in tests/a11y-routes.spec.tsx; routes not rendered there
+ * are recorded as uncovered, not claimed. Uses JSDOM so no browser is needed — the test runs in Node's
  * built-in test runner via `npm run test:a11y`.
  *
  * Baseline exceptions: any rule disabled here must carry a justification
@@ -916,34 +918,44 @@ describe("WalletModal keyboard contract", () => {
 });
 
 // ---------------------------------------------------------------------------
-// Per-route WCAG 2.2 AA gate & seeded-violation check (#842)
+// Route inventory + seeded-violation check (#842)
+//
+// Honest scope: this file's hand-written snapshots above are representative
+// component markup, NOT the real routes. Real page components are rendered
+// and axe-checked in tests/a11y-routes.spec.tsx (vitest, part of `npm test`)
+// for the routes listed in RENDERED_ROUTES. Every other app route is listed
+// in UNCOVERED_ROUTES with the reason it cannot render here yet — it is not
+// claimed as covered. Adding a new route fails this test until it is either
+// rendered for real or explicitly recorded as uncovered.
 // ---------------------------------------------------------------------------
-describe("per-route WCAG 2.2 AA coverage gate (#842)", () => {
-  const COVERED_ROUTES = new Set([
-    "/",
-    "/address/[addr]",
-    "/analytics",
-    "/benchmarks",
+describe("route a11y coverage inventory (#842)", () => {
+  // Rendered for real in tests/a11y-routes.spec.tsx.
+  const RENDERED_ROUTES = new Set([
     "/compare",
     "/docs",
-    "/embed/frame",
-    "/governance",
     "/listings",
-    "/passkey",
-    "/pay/[ref]",
     "/rum",
     "/settings",
-    "/settings/notifications",
     "/settings/telemetry",
-    "/settings/webhooks",
-    "/simulator",
-    "/stream/[id]",
-    "/tx-builder",
   ]);
 
-  const EXEMPTED_ROUTES: Record<string, string> = {};
+  const UNCOVERED_ROUTES: Record<string, string> = {
+    "/": "wallet/dashboard surface; needs connected-wallet + chain fixtures",
+    "/address/[addr]": "needs address param + indexer data fixtures",
+    "/analytics": "needs stream data fixtures for charts/tables",
+    "/benchmarks": "large data-table surface; no render fixture yet",
+    "/embed/frame": "needs search params + origin-guard fixture",
+    "/governance": "console component has its own spec; page needs wallet/governance fixtures",
+    "/passkey": "needs WebAuthn + toast-provider fixtures",
+    "/pay/[ref]": "needs payment-ref param + chain fixtures",
+    "/settings/notifications": "needs Freighter signing + notifications API fixtures",
+    "/settings/webhooks": "needs toast provider + webhooks API fixtures",
+    "/simulator": "no render fixture yet",
+    "/stream/[id]": "needs stream id param + chain fixtures",
+    "/tx-builder": "needs wallet-context fixture",
+  };
 
-  test("every Next.js app route has WCAG 2.2 AA coverage or explicit exemption", async () => {
+  test("every Next.js app route is rendered for real or recorded uncovered", async () => {
     const fs = await import("node:fs");
     const path = await import("node:path");
     const appDir = path.resolve(import.meta.dirname, "../app");
@@ -965,101 +977,29 @@ describe("per-route WCAG 2.2 AA coverage gate (#842)", () => {
     assert.ok(discovered.length > 0, "Expected at least one app route");
     for (const route of discovered) {
       assert.ok(
-        COVERED_ROUTES.has(route) || Boolean(EXEMPTED_ROUTES[route]),
-        `Route "${route}" lacks WCAG 2.2 AA coverage in test/a11y.test.ts`
+        RENDERED_ROUTES.has(route) || Boolean(UNCOVERED_ROUTES[route]),
+        `Route "${route}" is unclassified: render it in tests/a11y-routes.spec.tsx ` +
+          `or record it in UNCOVERED_ROUTES with a reason (do not claim fake coverage)`
       );
+    }
+    // No stale claims: every rendered/uncovered entry must still exist.
+    for (const route of [...RENDERED_ROUTES, ...Object.keys(UNCOVERED_ROUTES)]) {
+      assert.ok(discovered.includes(route), `Stale a11y inventory entry "${route}"`);
     }
   });
 
   test("seeded WCAG 2.2 AA violation fails the axe gate", async () => {
+    // Seed violations the AA + best-practice tag set actually catches in
+    // jsdom (button-name/image-alt are wcag2a, outside this gate's tags):
+    // a skipped heading level and content outside any landmark.
     const seededHtml = withLayout(`
-<main class="wrap">
+<div class="wrap">
   <h1>Seeded violation</h1>
-  <button type="button"></button>
-  <img src="/logo.png">
-</main>`);
+  <h3>Skipped heading level</h3>
+</div>`);
     const violations = await runAxe(seededHtml);
-    assert.ok(violations.length >= 2, "Expected seeded violations to be detected");
+    const ids = violations.map((v) => v.id);
+    assert.ok(ids.includes("heading-order"), `Expected heading-order, got ${ids.join(", ")}`);
+    assert.ok(ids.includes("region"), `Expected region, got ${ids.join(", ")}`);
   });
-
-  const NEW_ROUTE_SNAPSHOTS: Array<{ route: string; title: string; body: string }> = [
-    {
-      route: "/governance",
-      title: "Governance Console",
-      body: `<main class="wrap"><h1>Governance Console</h1><section aria-labelledby="gov-h"><h2 id="gov-h">Proposals</h2><button type="button">Approve proposal</button></section></main>`,
-    },
-    {
-      route: "/compare",
-      title: "Comparison Workbench",
-      body: `<main class="wrap"><h1>Comparison Workbench</h1><table><caption>Stream projection comparison</caption><thead><tr><th scope="col">Stream</th><th scope="col">Rate</th></tr></thead><tbody><tr><td>#1</td><td>10 XLM/s</td></tr></tbody></table></main>`,
-    },
-    {
-      route: "/passkey",
-      title: "Passkey Management",
-      body: `<main class="wrap"><h1>Passkey Management</h1><button type="button">Register passkey</button></main>`,
-    },
-    {
-      route: "/tx-builder",
-      title: "Transaction Builder",
-      body: `<main class="wrap"><h1>Transaction Builder</h1><form><label for="fn-input">Function</label><input id="fn-input" type="text" value="create_stream"><button type="submit">Simulate</button></form></main>`,
-    },
-    {
-      route: "/settings",
-      title: "Settings",
-      body: `<main class="wrap"><nav aria-label="Settings"><a href="/settings/notifications">Notifications</a></nav><h1>Settings</h1></main>`,
-    },
-    {
-      route: "/settings/notifications",
-      title: "Notification Settings",
-      body: `<main class="wrap"><h1>Notification Settings</h1><label for="email-toggle">Enable alerts</label><input id="email-toggle" type="checkbox"></main>`,
-    },
-    {
-      route: "/settings/webhooks",
-      title: "Webhook Settings",
-      body: `<main class="wrap"><h1>Webhook Settings</h1><label for="wh-url">Endpoint URL</label><input id="wh-url" type="url"></main>`,
-    },
-    {
-      route: "/settings/telemetry",
-      title: "Telemetry Settings",
-      body: `<main class="wrap"><h1>Telemetry Settings</h1><button type="button">Save preferences</button></main>`,
-    },
-    {
-      route: "/analytics",
-      title: "Analytics",
-      body: `<main class="wrap"><h1>Analytics</h1><table><caption>Income forecast</caption><thead><tr><th scope="col">Token</th><th scope="col">Accrued</th></tr></thead><tbody><tr><td>USDC</td><td>100.00</td></tr></tbody></table></main>`,
-    },
-    {
-      route: "/listings",
-      title: "Discovery Listings",
-      body: `<main class="wrap"><h1>Discovery Listings</h1><p>Public stream directory.</p></main>`,
-    },
-    {
-      route: "/pay/[ref]",
-      title: "Payment Link",
-      body: `<main class="wrap"><h1>Payment Link</h1><button type="button">Claim stream</button></main>`,
-    },
-    {
-      route: "/rum",
-      title: "Real User Monitoring",
-      body: `<main class="wrap"><h1>Real User Monitoring</h1><p>Web Vitals summary.</p></main>`,
-    },
-    {
-      route: "/docs",
-      title: "API Documentation",
-      body: `<main class="wrap"><h1>API Documentation</h1><p>OpenAPI specification reference.</p></main>`,
-    },
-    {
-      route: "/embed/frame",
-      title: "Embed Stream Widget",
-      body: `<main class="wrap"><h1>Stream Status</h1><p>Active stream progress.</p></main>`,
-    },
-  ];
-
-  for (const snap of NEW_ROUTE_SNAPSHOTS) {
-    test(`${snap.route} passes WCAG 2.2 AA`, async () => {
-      const violations = await runAxe(withLayout(snap.body));
-      assertNoViolations(violations, snap.route);
-    });
-  }
 });
-

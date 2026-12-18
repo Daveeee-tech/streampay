@@ -92,9 +92,13 @@ describe("WarehouseExporter (#827)", () => {
       const db = setupTestDb();
       const fsSink = new LocalFsS3Sink(tmpDir, "wh");
       const bqClient = new MockBigQueryClient();
+      const uploaded = new Map<string, string>();
       const bqSink = new BigQueryWarehouseSink(bqClient, {
         datasetId: "streampay_payroll",
         stagingUriPrefix: "s3://bucket/wh",
+        uploadObject: async (uri, content) => {
+          uploaded.set(uri, content.toString());
+        },
       });
 
       const exporter = new WarehouseExporter(db, [fsSink, bqSink]);
@@ -105,6 +109,12 @@ describe("WarehouseExporter (#827)", () => {
       assert.equal(manifest.seqRange.min, 1);
       assert.equal(manifest.seqRange.max, 2);
       assert.equal(bqClient.jobs.length, 2); // events + streams
+      // Every load-job source URI must have received real bytes first.
+      for (const job of bqClient.jobs) {
+        for (const uri of job.sourceUris) {
+          assert.ok(uploaded.get(uri)?.includes("\n"), `staging upload missing for ${uri}`);
+        }
+      }
 
       const eventsFile = manifest.files.find((f) => f.dataset === "events")!;
       assert.ok(eventsFile.partitionKey.includes("dt=2026-12-01/token=USDC"));
@@ -157,5 +167,35 @@ describe("WarehouseExporter (#827)", () => {
     const recovered = await exporter.export({ mode: "incremental", runId: "recover-1" });
     assert.equal(recovered.totals.rows, 3);
     assert.equal(exporter.getCheckpoint().lastSeq, 2);
+  });
+});
+
+describe("warehouse export fail-closed sinks (#827)", () => {
+  it("BigQuery sink without a staging uploader throws and checkpoint does not advance", async () => {
+    const db = setupTestDb();
+    const bqSink = new BigQueryWarehouseSink(new MockBigQueryClient(), {
+      datasetId: "streampay_payroll",
+      stagingUriPrefix: "gs://bucket/wh",
+      // no uploadObject: bytes would be discarded, so this must fail
+    });
+    const exporter = new WarehouseExporter(db, [bqSink]);
+    await assert.rejects(
+      () => exporter.export({ mode: "incremental", runId: "bq-unconfigured" }),
+      /not configured: no staging uploader/
+    );
+    assert.equal(exporter.getCheckpoint().lastSeq, 0);
+  });
+
+  it("exporter with no sinks refuses to advance the checkpoint", async () => {
+    const db = setupTestDb();
+    const exporter = new WarehouseExporter(db, []);
+    await assert.rejects(
+      () => exporter.export({ mode: "incremental", runId: "no-sinks" }),
+      /no sinks configured/
+    );
+    assert.equal(exporter.getCheckpoint().lastSeq, 0);
+    const dry = await exporter.export({ mode: "incremental", dryRun: true, runId: "no-sinks-dry" });
+    assert.equal(dry.totals.rows, 3);
+    assert.equal(exporter.getCheckpoint().lastSeq, 0);
   });
 });

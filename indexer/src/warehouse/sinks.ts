@@ -45,8 +45,25 @@ export class LocalFsS3Sink implements WarehouseSink {
 }
 
 /**
+ * Uploads one staged NDJSON object to its full staging URI (e.g. a GCS
+ * object write). Required: without it the BigQuery sink has nowhere real
+ * to put the bytes, so it fails closed instead of discarding them and
+ * pointing load jobs at URIs that were never uploaded.
+ */
+export type BigQueryStagingUploader = (
+  uri: string,
+  content: Buffer | string,
+  sha256: string
+) => Promise<void>;
+
+/**
  * BigQuery sink that stages NDJSON objects in an S3/GCS-compatible URI prefix
  * and triggers idempotent BigQuery load jobs keyed by `runId + dataset`.
+ *
+ * Fail-closed: `putObject` throws unless a real `uploadObject` staging
+ * uploader is configured, so the exporter never advances its checkpoint
+ * past data that only existed in memory. A load-job client alone (mock or
+ * real) is not enough — the bytes must land at the staging URI first.
  */
 export class BigQueryWarehouseSink implements WarehouseSink {
   readonly name = "bigquery";
@@ -58,19 +75,45 @@ export class BigQueryWarehouseSink implements WarehouseSink {
       datasetId: string;
       stagingUriPrefix: string;
       tablePrefix?: string;
+      uploadObject?: BigQueryStagingUploader;
     }
   ) {}
 
-  async putObject(objectKey: string): Promise<void> {
+  private stagingUri(objectKey: string): string {
+    return `${this.options.stagingUriPrefix.replace(/\/$/, "")}/${objectKey}`;
+  }
+
+  async putObject(objectKey: string, content: Buffer | string, sha256: string): Promise<void> {
+    const actualHash = createHash("sha256").update(content).digest("hex");
+    if (actualHash !== sha256) {
+      throw new Error(`SHA-256 mismatch for ${objectKey}: expected ${sha256}, got ${actualHash}`);
+    }
+    if (!this.options.uploadObject) {
+      throw new Error(
+        "BigQuery warehouse sink is not configured: no staging uploader (uploadObject) " +
+          "is wired, so NDJSON bytes cannot be uploaded to " +
+          `${this.stagingUri(objectKey)}. Refusing to discard data or advance the export checkpoint.`
+      );
+    }
+    await this.options.uploadObject(this.stagingUri(objectKey), content, sha256);
     this.stagedKeys.push(objectKey);
   }
 
   async commitManifest(manifest: WarehouseManifest): Promise<void> {
+    const missing = manifest.files.filter((f) => !this.stagedKeys.includes(f.objectKey));
+    if (missing.length > 0) {
+      throw new Error(
+        `BigQuery warehouse sink cannot commit manifest ${manifest.runId}: ` +
+          `${missing.length} file(s) were never uploaded to staging ` +
+          `(${missing.map((f) => f.objectKey).join(", ")}). Refusing to start load jobs ` +
+          "against missing objects or advance the export checkpoint."
+      );
+    }
     const datasets = new Set<WarehouseDataset>(manifest.files.map((f) => f.dataset));
     for (const dataset of datasets) {
       const uris = manifest.files
         .filter((f) => f.dataset === dataset)
-        .map((f) => `${this.options.stagingUriPrefix.replace(/\/$/, "")}/${f.objectKey}`);
+        .map((f) => this.stagingUri(f.objectKey));
 
       if (uris.length === 0) continue;
 

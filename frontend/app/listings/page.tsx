@@ -212,6 +212,7 @@ export default function DiscoveryBrowsePage() {
       ) : listings.length === 0 ? (
         <div className="card" style={{ textAlign: "center", padding: "40px" }}>
           <EmptyState
+            headingLevel={2}
             title={t("empty.listings.title")}
             body={t("empty.listings.body")}
             action={{ href: "/", label: t("empty.listings.action") }}
