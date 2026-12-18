@@ -573,9 +573,6 @@ function Home() {
       />
 
       <div ref={createFormRef}>
-      <StreamForm
-        presetRequest={presetRequest}
-      <PayslipPanel address={address} />
 
       {invalidTemplateHandoff && (
         <p role="alert" className="err">
@@ -588,6 +585,7 @@ function Home() {
           templateHandoff ? `template-${searchParams.toString()}` : "manual"
         }
         sender={address}
+        presetRequest={presetRequest}
         templateHandoff={templateHandoff}
         onCreateFromTemplate={async (args) => {
           try {
@@ -621,6 +619,8 @@ function Home() {
         }}
       />
       </div>
+
+      <PayslipPanel address={address} />
 
       <BatchStreamForm
         makerAddress={address}
