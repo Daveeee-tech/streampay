@@ -8,6 +8,7 @@ const {
   MAX_REPORT_BYTES,
   postWasmDiffComment,
   readReport,
+  resolvePullRequestCandidates,
   validateCommentTarget,
 } = require('./wasm_diff_comment.js');
 
@@ -95,6 +96,74 @@ test('an artifact PR number cannot redirect the privileged comment', async () =>
     process.chdir(originalCwd);
     fs.rmSync(temp, { recursive: true, force: true });
   }
+});
+
+test('a fork PR run with empty pull_requests resolves the open PR by head branch and SHA', async () => {
+  const forkRun = {
+    ...run,
+    pull_requests: [],
+    head_branch: 'feature/changelog',
+    head_repository: {
+      full_name: 'contributor/streampay',
+      owner: { login: 'contributor' },
+    },
+  };
+  const headPullRequest = {
+    ...pullRequest,
+    head: { ...pullRequest.head, sha: run.head_sha, repo: { full_name: 'contributor/streampay' } },
+  };
+  const queries = [];
+  const github = {
+    rest: {
+      pulls: {
+        list: async args => {
+          queries.push(args);
+          return {
+            data: [
+              { ...headPullRequest, head: { ...headPullRequest.head, sha: 'b'.repeat(40) } },
+              headPullRequest,
+            ],
+          };
+        },
+      },
+    },
+    paginate: async (method, args) => (await method(args)).data,
+  };
+  const candidates = await resolvePullRequestCandidates({
+    github,
+    context: { repo: repository },
+    run: forkRun,
+  });
+  assert.equal(queries.length, 1);
+  assert.equal(queries[0].head, 'contributor:feature/changelog');
+  assert.equal(queries[0].state, 'open');
+  assert.deepEqual(candidates.map(candidate => candidate.number), [7]);
+});
+
+test('a fork PR run with no matching open PR yields no candidates without calling missing APIs', async () => {
+  const forkRun = {
+    ...run,
+    pull_requests: [],
+    head_branch: 'feature/unrelated',
+    head_repository: {
+      full_name: 'contributor/streampay',
+      owner: { login: 'contributor' },
+    },
+  };
+  const github = {
+    rest: {
+      pulls: {
+        list: async () => ({ data: [] }),
+      },
+    },
+    paginate: async (method, args) => (await method(args)).data,
+  };
+  const candidates = await resolvePullRequestCandidates({
+    github,
+    context: { repo: repository },
+    run: forkRun,
+  });
+  assert.deepEqual(candidates, []);
 });
 
 test('a missing report skips all comment writes', async () => {
