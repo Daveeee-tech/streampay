@@ -305,6 +305,71 @@ export interface SmsProvider {
   ): Promise<{ ok: boolean; statusCode?: number; error?: string; unsubscribed?: boolean }>;
 }
 
+export const SMS_NOT_CONFIGURED_MESSAGE =
+  "SMS provider is not configured on the server (set SMS_PROVIDER_API_URL, SMS_PROVIDER_API_KEY and SMS_SENDER_NUMBER). No SMS was sent.";
+
+/**
+ * Builds the real SMS provider from server environment, or returns
+ * undefined when unconfigured. There is deliberately no simulated
+ * fallback: without a configured provider, SMS delivery fails closed
+ * instead of claiming a message was sent.
+ *
+ * The provider endpoint receives `POST { to, from, body, idempotencyKey }`
+ * with `Authorization: Bearer <SMS_PROVIDER_API_KEY>` and must return a
+ * 2xx status only when the carrier accepted the message.
+ */
+export function smsProviderFromEnv(
+  env: Record<string, string | undefined> = process.env,
+  customFetch: FetchFunction = globalThis.fetch
+): SmsProvider | undefined {
+  const apiUrl = env.SMS_PROVIDER_API_URL?.trim();
+  const apiKey = env.SMS_PROVIDER_API_KEY?.trim();
+  const sender = env.SMS_SENDER_NUMBER?.trim();
+  if (!apiUrl || !apiKey || !sender) return undefined;
+  let parsed: URL;
+  try {
+    parsed = new URL(apiUrl);
+  } catch {
+    return undefined;
+  }
+  if (parsed.protocol !== "https:" && parsed.hostname !== "localhost" && parsed.hostname !== "127.0.0.1") {
+    return undefined;
+  }
+  return {
+    async sendSms(to, body, idempotencyKey) {
+      try {
+        const res = await customFetch(apiUrl, {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${apiKey}`,
+            "Idempotency-Key": idempotencyKey,
+          },
+          body: JSON.stringify({ to, from: sender, body, idempotencyKey }),
+        });
+        if (res.ok) return { ok: true, statusCode: res.status };
+        return {
+          ok: false,
+          statusCode: res.status,
+          error: `SMS provider returned HTTP ${res.status}`,
+          unsubscribed: res.status === 410,
+        };
+      } catch (err) {
+        return {
+          ok: false,
+          error: `Network error contacting SMS provider: ${err instanceof Error ? err.message : String(err)}`,
+        };
+      }
+    },
+  };
+}
+
+export function isSmsProviderConfigured(
+  env: Record<string, string | undefined> = process.env
+): boolean {
+  return smsProviderFromEnv(env) !== undefined;
+}
+
 /**
  * SMS notification adapter mirroring EmailNotifier / TelegramNotifier.
  * Honours carrier STOP/unsubscribe semantics as permanent fatal bounce.
@@ -313,8 +378,10 @@ export class SmsNotifier implements Notifier {
   readonly channel: NotificationChannelType = "sms";
   private readonly provider?: SmsProvider;
 
-  constructor(provider?: SmsProvider) {
-    this.provider = provider;
+  /** Pass a provider explicitly (tests), `null` to force unconfigured, or
+   * omit to use the env-configured provider. Unconfigured = fail closed. */
+  constructor(provider?: SmsProvider | null) {
+    this.provider = provider === undefined ? smsProviderFromEnv() : (provider ?? undefined);
   }
 
   async deliver(notification: OutgoingNotification): Promise<DeliveryResult> {
@@ -358,10 +425,11 @@ export class SmsNotifier implements Notifier {
     }
 
     return {
-      success: true,
+      success: false,
       deliveredAt: Math.floor(Date.now() / 1000),
-      statusMessage: `Delivered to simulated SMS inbox for ${config.phoneNumber}`,
+      statusMessage: SMS_NOT_CONFIGURED_MESSAGE,
       retryable: false,
+      fatal: true,
     };
   }
 

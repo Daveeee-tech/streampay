@@ -14,7 +14,7 @@ use soroban_sdk::{contractclient, Address, BytesN, Env, Vec};
 use streampay_types::{
     ConditionPredicate, Dispute, PendingOwnership, PendingRateChange, PendingSenderTransfer,
     PeriodSpend, QueuedAssetChange, ScheduledIntent, SponsorConfig, StreamCondition, StreamError,
-    StreamPolicy, WithdrawEntry,
+    StreamPolicy, VestingTemplate, WithdrawEntry,
 };
 
 use crate::governance::{GovernanceAction, Proposal};
@@ -258,4 +258,24 @@ pub trait StreamAdminApi {
         stream_ids: Vec<u64>,
         strict: bool,
     ) -> Result<Vec<WithdrawEntry>, StreamError>;
+
+    // ------------------------------------------------- vesting templates
+    fn approve_vesting_template(
+        env: Env,
+        caller: Address,
+        template_id: u32,
+        version: u32,
+        template: VestingTemplate,
+    ) -> Result<(), StreamError>;
+    fn instantiate_vesting_template(
+        env: Env,
+        template_id: u32,
+        version: u32,
+        sender: Address,
+        recipient: Address,
+        deposit: i128,
+        start_time: u64,
+    ) -> Result<u64, StreamError>;
+    fn get_vesting_template(env: Env, template_id: u32, version: u32) -> Option<VestingTemplate>;
+    fn get_latest_vesting_tpl_ver(env: Env, template_id: u32) -> u32;
 }

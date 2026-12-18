@@ -1849,7 +1849,7 @@ impl StreamingPayments {
         }
         caller.require_auth();
 
-        let mut s = stream::get_stream(&env, stream_id)?;
+        let s = stream::get_stream(&env, stream_id)?;
         if s.status != StreamStatus::Active {
             return Err(surface::reject(Branch::StreamNotActive));
         }
@@ -3742,7 +3742,7 @@ impl StreamingPayments {
         segments: Vec<RateSegment>,
     ) -> Result<(), StreamError> {
         Self::require_not_frozen(&env)?;
-        let wired = Self::require_wired_admin(&env)?;
+        let wired = stream::admin_contract(&env).ok_or(StreamError::NotAuthorized)?;
         if admin != wired {
             return Err(StreamError::NotAuthorized);
         }

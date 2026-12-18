@@ -1332,6 +1332,8 @@ pub struct StreamSwap {
     pub last_settled_at: u64,
     pub last_streamed_a: i128,
     pub last_streamed_b: i128,
+    pub last_withdrawn_a: i128,
+    pub last_withdrawn_b: i128,
     pub netted_a: i128,
     pub netted_b: i128,
     pub total_net_to_b: i128,

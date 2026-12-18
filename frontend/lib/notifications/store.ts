@@ -201,15 +201,19 @@ export class SubscriptionStore {
   async unsubscribeByDestination(
     channel: NotificationChannelType,
     destination: string,
-    reason = "User requested STOP/unsubscribe"
+    reason = "User requested STOP/unsubscribe",
+    ownerAddress?: string
   ): Promise<number> {
     const normalized =
       channel === "email" ? destination.trim().toLowerCase() : destination.trim();
     const destKey = `${channel}:${normalized}`;
-    this.disabledDestinations.set(destKey, reason);
     let count = 0;
     const now = Math.floor(Date.now() / 1000);
     for (const sub of this.subscriptions.values()) {
+      // When an owner is given (authenticated API path), only that owner's
+      // subscriptions are touched; a bare destination can no longer
+      // unsubscribe other people's subscriptions.
+      if (ownerAddress !== undefined && sub.address !== ownerAddress) continue;
       if (getDestinationKey(sub.channel, sub.config) === destKey) {
         sub.status = "unsubscribed";
         sub.unsubscribedAt = now;
@@ -218,6 +222,12 @@ export class SubscriptionStore {
         this.digestQueue.delete(sub.id);
         count++;
       }
+    }
+    // Permanently disable the destination only when it actually belonged
+    // to a subscription we unsubscribed (or on the unscoped carrier-STOP
+    // path), so an authenticated caller cannot block a stranger's number.
+    if (ownerAddress === undefined || count > 0) {
+      this.disabledDestinations.set(destKey, reason);
     }
     return count;
   }

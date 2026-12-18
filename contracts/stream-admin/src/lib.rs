@@ -2374,7 +2374,7 @@ impl StreamAdmin {
             .checked_add(template.duration)
             .ok_or(StreamError::MathOverflow)?;
 
-        let core = core_client(&env);
+        let core = Self::core_client(&env);
         let stream_id = core
             .try_create_stream(
                 &sender,
@@ -2386,11 +2386,11 @@ impl StreamAdmin {
                 &template.cancelable,
             )
             .map_err(|_| StreamError::TemplateValidationFailed)?
-            .map_err(|e| e)?;
+            .map_err(|_| StreamError::TemplateValidationFailed)?;
 
         core.try_admin_set_rate_segments(&env.current_contract_address(), &stream_id, &segments)
             .map_err(|_| StreamError::TemplateValidationFailed)?
-            .map_err(|e| e)?;
+            .map_err(|_| StreamError::TemplateValidationFailed)?;
 
         Ok(stream_id)
     }
@@ -2411,7 +2411,7 @@ impl StreamAdmin {
         not(target_family = "wasm"),
         doc = " Returns the latest approved version for a vesting template id."
     )]
-    pub fn get_latest_vesting_template_version(env: Env, template_id: u32) -> u32 {
+    pub fn get_latest_vesting_tpl_ver(env: Env, template_id: u32) -> u32 {
         vesting::get_latest_vesting_template_version(&env, template_id)
     }
 }

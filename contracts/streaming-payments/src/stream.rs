@@ -1211,6 +1211,16 @@ pub fn put_refund_target(env: &Env, id: u64, target: &Address) {
         .extend_ttl(&key, TTL_THRESHOLD_LEDGERS, TTL_EXTEND_LEDGERS);
 }
 
+/// Total streamed (accrued) amount at `now`, honoring the stored schedule.
+pub fn streamed_amount_with_plan(
+    env: &Env,
+    stream: &Stream,
+    now: u64,
+) -> Result<i128, StreamError> {
+    let segments = get_rate_segments(env, stream.id);
+    streamed_amount_at_segments(stream, accrual_now(env, stream.id, now), &segments)
+}
+
 /// Accrued-but-unwithdrawn balance at `now`, honoring the stored schedule.
 pub fn available_amount_with_plan(
     env: &Env,

@@ -24,7 +24,8 @@ export function isValidE164Phone(phoneNumber: string): boolean {
 
 /**
  * Issues a 6-digit SMS verification code challenge for `(address, phoneNumber)`.
- * In production the caller sends `code` via SmsProvider; tests can inspect `code`.
+ * The caller must send `code` via a configured SmsProvider and only claim
+ * delivery when the provider accepts it; tests can inspect `code`.
  */
 export function issuePhoneVerificationCode(
   address: string,
@@ -72,6 +73,11 @@ export function verifyPhoneCode(
   phoneChallenges.delete(key);
   verifiedPhones.add(key);
   return { verified: true };
+}
+
+/** Drops a pending code (e.g. when the SMS carrying it could not be sent). */
+export function cancelPhoneVerificationCode(address: string, phoneNumber: string): void {
+  phoneChallenges.delete(phoneKey(address, phoneNumber));
 }
 
 export function isPhoneVerified(address: string, phoneNumber: string): boolean {

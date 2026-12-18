@@ -2,15 +2,21 @@
 //!
 //! Links two compatible sibling streams of the same token via a two-phase
 //! commit (`propose_swap` -> `accept_swap`) mirroring the amendment consent
-//! model. During an active swap, net settlement computes the difference over
-//! each interval and transfers only the net amount, never gross
-//! double-transfers. Unwinding (explicit, on expiry, or on cancellation of
+//! model. During an active swap, settlement computes the net difference over
+//! each interval and pays each recipient their swapped entitlement
+//! (recipient A earns leg B's accrual and vice versa), crediting any gross
+//! withdrawal already taken during the interval against that entitlement.
+//! The whole interval accrual is marked withdrawn on both legs, so the
+//! netted offset can never be withdrawn a second time and no offset funds
+//! are left locked in the contract. Unwinding (explicit, on expiry, or on cancellation of
 //! either leg) settles up to the current timestamp and restores each stream's
 //! original routing while preserving the pair conservation invariant:
 //! `combined_deposit == withdrawn + refundable + remaining_streamable`.
 
 use soroban_sdk::{token, Address, Env, Symbol};
-use streampay_types::{Stream, StreamError, StreamStatus, StreamSwap, SwapStatus, SWAP_PROPOSAL_TTL_SECONDS};
+use streampay_types::{
+    Stream, StreamError, StreamStatus, StreamSwap, SwapStatus, SWAP_PROPOSAL_TTL_SECONDS,
+};
 
 use crate::dispute;
 use crate::events::{SwapExecuted, SwapProposed, SwapUnwound};
@@ -225,6 +231,8 @@ pub fn propose_swap(
         last_settled_at: 0,
         last_streamed_a: 0,
         last_streamed_b: 0,
+        last_withdrawn_a: 0,
+        last_withdrawn_b: 0,
         netted_a: 0,
         netted_b: 0,
         total_net_to_b: 0,
@@ -285,6 +293,8 @@ pub fn accept_swap(env: &Env, caller: &Address, swap_id: u64) -> Result<(), Stre
     swap.last_settled_at = now;
     swap.last_streamed_a = streamed_a;
     swap.last_streamed_b = streamed_b;
+    swap.last_withdrawn_a = stream_a.withdrawn;
+    swap.last_withdrawn_b = stream_b.withdrawn;
     put_swap(env, &swap);
 
     SwapExecuted {
@@ -349,7 +359,50 @@ fn settle_swap_internal(
 
     let (net_to_b, net_to_a, offset) = compute_net_settlement(delta_a, delta_b)?;
 
-    // Effects first (CEI)
+    // Gross withdrawals taken during the interval were paid at the original
+    // rates. Credit them against the swapped entitlement instead of paying
+    // the net difference on top (double-withdraw) or marking `withdrawn`
+    // past `streamed` (invariant revert that also blocked cancellation).
+    // Withdrawals of pre-swap accrual (up to `last_streamed_*`) are not
+    // interval payments and stay untouched.
+    let paid_a = stream_a
+        .withdrawn
+        .checked_sub(swap.last_streamed_a.max(swap.last_withdrawn_a))
+        .unwrap_or(0)
+        .max(0);
+    let paid_b = stream_b
+        .withdrawn
+        .checked_sub(swap.last_streamed_b.max(swap.last_withdrawn_b))
+        .unwrap_or(0)
+        .max(0);
+
+    // Swapped entitlements for the interval, minus what was already paid.
+    // An overpayment (gross withdrawal above the swapped entitlement) is
+    // not clawed back; the other leg is capped at the interval cash still
+    // held by the contract so pre-swap accrual is never spent here.
+    let interval_cash = delta_a
+        .checked_sub(paid_a)
+        .and_then(|v| v.checked_add(delta_b))
+        .and_then(|v| v.checked_sub(paid_b))
+        .ok_or(StreamError::MathOverflow)?
+        .max(0);
+    let due_a = delta_b
+        .checked_sub(paid_a)
+        .ok_or(StreamError::MathOverflow)?;
+    let due_b = delta_a
+        .checked_sub(paid_b)
+        .ok_or(StreamError::MathOverflow)?;
+    let pay_a = due_a.clamp(0, interval_cash);
+    let pay_b = due_b.clamp(
+        0,
+        interval_cash
+            .checked_sub(pay_a)
+            .ok_or(StreamError::MathOverflow)?,
+    );
+
+    // Effects first (CEI). Mark the full interval accrual consumed on both
+    // legs: the netted offset is settled here and is not re-withdrawable,
+    // while any pre-swap unwithdrawn balance remains available.
     swap.last_settled_at = now;
     swap.last_streamed_a = cur_a;
     swap.last_streamed_b = cur_b;
@@ -370,35 +423,42 @@ fn settle_swap_internal(
         .checked_add(net_to_a)
         .ok_or(StreamError::MathOverflow)?;
 
-    if net_to_b > 0 {
-        stream_a.withdrawn = stream_a
-            .withdrawn
-            .checked_add(net_to_b)
-            .ok_or(StreamError::MathOverflow)?;
-        stream::put_stream(env, &stream_a);
-    }
-    if net_to_a > 0 {
-        stream_b.withdrawn = stream_b
-            .withdrawn
-            .checked_add(net_to_a)
-            .ok_or(StreamError::MathOverflow)?;
-        stream::put_stream(env, &stream_b);
-    }
+    stream_a.withdrawn = stream_a
+        .withdrawn
+        .checked_add(
+            delta_a
+                .checked_sub(paid_a)
+                .ok_or(StreamError::MathOverflow)?,
+        )
+        .ok_or(StreamError::MathOverflow)?;
+    stream_b.withdrawn = stream_b
+        .withdrawn
+        .checked_add(
+            delta_b
+                .checked_sub(paid_b)
+                .ok_or(StreamError::MathOverflow)?,
+        )
+        .ok_or(StreamError::MathOverflow)?;
+    swap.last_withdrawn_a = stream_a.withdrawn;
+    swap.last_withdrawn_b = stream_b.withdrawn;
+    stream::put_stream(env, &stream_a);
+    stream::put_stream(env, &stream_b);
     put_swap(env, swap);
     check_pair_conservation(env, &stream_a, &stream_b, now)?;
 
-    // Interactions: transfer only the net difference
+    // Interactions: pay each recipient the unpaid part of their swapped
+    // entitlement (net difference plus the offset, settled once here).
     let contract_addr = env.current_contract_address();
     let client = token::Client::new(env, &swap.token);
-    if net_to_b > 0 {
+    if pay_b > 0 {
         client
-            .try_transfer(&contract_addr, &stream_b.recipient, &net_to_b)
+            .try_transfer(&contract_addr, &stream_b.recipient, &pay_b)
             .map_err(|_| StreamError::RecipientPayoutFailed)?
             .map_err(|_| StreamError::RecipientPayoutFailed)?;
     }
-    if net_to_a > 0 {
+    if pay_a > 0 {
         client
-            .try_transfer(&contract_addr, &stream_a.recipient, &net_to_a)
+            .try_transfer(&contract_addr, &stream_a.recipient, &pay_a)
             .map_err(|_| StreamError::RecipientPayoutFailed)?
             .map_err(|_| StreamError::RecipientPayoutFailed)?;
     }
@@ -406,11 +466,7 @@ fn settle_swap_internal(
     Ok((net_to_b, net_to_a))
 }
 
-pub fn settle_swap(
-    env: &Env,
-    caller: &Address,
-    swap_id: u64,
-) -> Result<(i128, i128), StreamError> {
+pub fn settle_swap(env: &Env, caller: &Address, swap_id: u64) -> Result<(i128, i128), StreamError> {
     caller.require_auth();
     let now = env.ledger().timestamp();
     let mut swap = get_swap(env, swap_id).ok_or(StreamError::SwapNotFound)?;
@@ -478,7 +534,18 @@ pub fn unwind_on_cancel(env: &Env, stream_id: u64, now: u64) -> Result<(), Strea
         return Ok(());
     }
     if swap.status == SwapStatus::Active {
-        settle_swap_internal(env, &mut swap, now)?;
+        // A swap settlement failure must not revert the whole cancellation:
+        // unwind the link and let the cancel split proceed on the legs'
+        // recorded `withdrawn`. A token payout failure still propagates,
+        // because settlement state was already written (CEI) and silently
+        // continuing would lock the unpaid amount.
+        match settle_swap_internal(env, &mut swap, now) {
+            Ok(_) => {}
+            Err(StreamError::RecipientPayoutFailed) => {
+                return Err(StreamError::RecipientPayoutFailed);
+            }
+            Err(_) => {}
+        }
     }
 
     swap.status = SwapStatus::Unwound;

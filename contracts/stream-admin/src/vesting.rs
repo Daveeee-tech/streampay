@@ -5,7 +5,7 @@
 //! instantiates them into core's existing `RateSegment` machinery so all
 //! accrual, withdrawal, and cancellation math uses a single execution path.
 
-use soroban_sdk::{contracttype, Address, Env, Vec};
+use soroban_sdk::{contracttype, Env, Vec};
 use streampay_types::{
     RateSegment, StreamError, VestingKind, VestingScheduleDescriptor, VestingTemplate,
     MAX_DURATION_SECONDS, MAX_RATE_SEGMENTS, VESTING_BPS_DENOMINATOR,
@@ -28,11 +28,7 @@ pub fn get_latest_vesting_template_version(env: &Env, template_id: u32) -> u32 {
         .unwrap_or(0)
 }
 
-pub fn get_vesting_template(
-    env: &Env,
-    template_id: u32,
-    version: u32,
-) -> Option<VestingTemplate> {
+pub fn get_vesting_template(env: &Env, template_id: u32, version: u32) -> Option<VestingTemplate> {
     let key = VestingDataKey::VestingTemplate(template_id, version);
     let val = env
         .storage()
@@ -275,9 +271,10 @@ pub fn approve_vesting_template(
         .persistent()
         .extend_ttl(&key, TTL_THRESHOLD_LEDGERS, TTL_EXTEND_LEDGERS);
 
-    env.storage()
-        .instance()
-        .set(&VestingDataKey::LatestVestingTemplateVersion(template_id), &version);
+    env.storage().instance().set(
+        &VestingDataKey::LatestVestingTemplateVersion(template_id),
+        &version,
+    );
     env.storage()
         .instance()
         .extend_ttl(TTL_THRESHOLD_LEDGERS, TTL_EXTEND_LEDGERS);
@@ -292,11 +289,17 @@ pub fn validate_instantiation(
     deposit: i128,
     start_time: u64,
 ) -> Result<(VestingTemplate, Vec<RateSegment>), StreamError> {
-    let template = get_vesting_template(env, template_id, version)
-        .ok_or(StreamError::TemplateNotFound)?;
+    let template =
+        get_vesting_template(env, template_id, version).ok_or(StreamError::TemplateNotFound)?;
     if deposit < template.min_deposit || deposit > template.max_deposit {
         return Err(StreamError::TemplateValidationFailed);
     }
-    let segments = build_segments(env, deposit, start_time, template.duration, &template.schedule)?;
+    let segments = build_segments(
+        env,
+        deposit,
+        start_time,
+        template.duration,
+        &template.schedule,
+    )?;
     Ok((template, segments))
 }

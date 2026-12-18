@@ -94,6 +94,44 @@ export default function NotificationsSettingsPage() {
     }
   }
 
+  /**
+   * Challenges are single-use, so every authenticated action (phone
+   * verification, test dispatch, delete) signs a fresh one. Returns null
+   * and surfaces the error when signing fails.
+   */
+  async function signFreshChallenge(): Promise<{
+    challengeText: string;
+    signature: string;
+  } | null> {
+    if (!address) return null;
+    try {
+      const res = await fetch("/api/notifications", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "challenge", address }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setErrorMsg(data.error || "Failed to obtain challenge.");
+        return null;
+      }
+      const challenge = data.challenge.message as string;
+      const signRes = await signMessage(challenge, { address });
+      if (signRes.error || !signRes.signedMessage) {
+        setErrorMsg(signRes.error?.message || "Signature request was rejected by user.");
+        return null;
+      }
+      const signature =
+        typeof signRes.signedMessage === "string"
+          ? signRes.signedMessage
+          : Buffer.from(signRes.signedMessage as Uint8Array).toString("base64");
+      return { challengeText: challenge, signature };
+    } catch (e) {
+      setErrorMsg(`Signature failed: ${String(e)}`);
+      return null;
+    }
+  }
+
   async function requestAndSignChallenge() {
     if (!address) return;
     setErrorMsg("");
@@ -207,9 +245,13 @@ export default function NotificationsSettingsPage() {
 
   async function handleDelete(id: string) {
     if (!address) return;
+    const auth = await signFreshChallenge();
+    if (!auth) return;
     try {
       const res = await fetch(`/api/notifications?id=${id}&address=${address}`, {
         method: "DELETE",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(auth),
       });
       if (res.ok) {
         setStatusMsg("Subscription removed.");
@@ -222,12 +264,14 @@ export default function NotificationsSettingsPage() {
 
   async function handleTestDispatch(id: string) {
     if (!address) return;
+    const auth = await signFreshChallenge();
+    if (!auth) return;
     setStatusMsg("Dispatching test notification…");
     try {
       const res = await fetch("/api/notifications", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ action: "test_dispatch", address, subscriptionId: id }),
+        body: JSON.stringify({ action: "test_dispatch", address, subscriptionId: id, ...auth }),
       });
       const data = await res.json();
       if (res.ok && data.result.successCount > 0) {
@@ -399,13 +443,27 @@ export default function NotificationsSettingsPage() {
                     type="button"
                     onClick={async () => {
                       if (!address || !smsPhone) return;
+                      const auth = await signFreshChallenge();
+                      if (!auth) return;
                       const res = await fetch("/api/notifications", {
                         method: "POST",
                         headers: { "Content-Type": "application/json" },
-                        body: JSON.stringify({ action: "verify_phone_request", address, phoneNumber: smsPhone }),
+                        body: JSON.stringify({
+                          action: "verify_phone_request",
+                          address,
+                          phoneNumber: smsPhone,
+                          ...auth,
+                        }),
                       });
                       const data = await res.json();
-                      setStatusMsg(res.ok ? "Verification code sent." : data.error || "Failed to send code.");
+                      // The server only returns ok after the configured SMS
+                      // provider accepted the message; otherwise it returns
+                      // a clear error and no code was sent.
+                      if (res.ok && data.sent) {
+                        setStatusMsg("Verification code sent via SMS.");
+                      } else {
+                        setErrorMsg(data.error || "Failed to send code. No SMS was sent.");
+                      }
                     }}
                   >
                     Send Code
@@ -422,10 +480,18 @@ export default function NotificationsSettingsPage() {
                     type="button"
                     onClick={async () => {
                       if (!address || !smsPhone || !smsCode) return;
+                      const auth = await signFreshChallenge();
+                      if (!auth) return;
                       const res = await fetch("/api/notifications", {
                         method: "POST",
                         headers: { "Content-Type": "application/json" },
-                        body: JSON.stringify({ action: "verify_phone_confirm", address, phoneNumber: smsPhone, code: smsCode }),
+                        body: JSON.stringify({
+                          action: "verify_phone_confirm",
+                          address,
+                          phoneNumber: smsPhone,
+                          code: smsCode,
+                          ...auth,
+                        }),
                       });
                       const data = await res.json();
                       setStatusMsg(res.ok ? "✓ Phone destination verified." : data.error || "Invalid code.");

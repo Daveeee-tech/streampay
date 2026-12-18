@@ -6,7 +6,10 @@ import {
   defaultSubscriptionStore,
   defaultDispatcher,
   issuePhoneVerificationCode,
+  cancelPhoneVerificationCode,
   verifyPhoneCode,
+  smsProviderFromEnv,
+  SMS_NOT_CONFIGURED_MESSAGE,
   isPhoneVerified,
   isValidE164Phone,
   validateWebPushKeys,
@@ -17,6 +20,36 @@ import {
   type QuietHoursConfig,
   type StreamEvent,
 } from "@/lib/notifications";
+
+/**
+ * Every mutating notification action requires the same signed-challenge
+ * proof of address ownership as `subscribe`. A bare address or
+ * subscription id is not authorization. Returns an error response, or
+ * null when the caller is authenticated for `address`.
+ */
+function requireAddressAuth(body: {
+  address?: string;
+  challengeText?: string;
+  signature?: string;
+}): NextResponse | null {
+  if (!body.address || !body.challengeText || !body.signature) {
+    return NextResponse.json(
+      {
+        error:
+          "Missing signature verification data. Request a challenge (action: \"challenge\"), sign it with your wallet, and include challengeText and signature.",
+      },
+      { status: 401 }
+    );
+  }
+  const verification = verifySignatureChallenge(body.challengeText, body.signature, body.address);
+  if (!verification.valid) {
+    return NextResponse.json(
+      { error: `Address verification failed: ${verification.reason}` },
+      { status: 401 }
+    );
+  }
+  return null;
+}
 
 export async function GET(req: Request) {
   const { searchParams } = new URL(req.url);
@@ -142,11 +175,38 @@ export async function POST(req: Request) {
       if (!address || !phoneNumber) {
         return NextResponse.json({ error: "Missing address or phoneNumber" }, { status: 400 });
       }
+      const authError = requireAddressAuth(body);
+      if (authError) return authError;
+      if (!isValidE164Phone(phoneNumber)) {
+        return NextResponse.json(
+          { error: "Invalid E.164 phone number (e.g. +15551234567)." },
+          { status: 400 }
+        );
+      }
       if (!checkRateLimit(`sms_verify:${address}`, 5, 900)) {
         return NextResponse.json({ error: "Too many SMS verification requests." }, { status: 429 });
       }
+      // Fail closed: no configured provider means no code is issued and
+      // nothing claims a message was sent.
+      const provider = smsProviderFromEnv();
+      if (!provider) {
+        return NextResponse.json({ error: SMS_NOT_CONFIGURED_MESSAGE }, { status: 503 });
+      }
       const challenge = issuePhoneVerificationCode(address, phoneNumber);
+      const sent = await provider.sendSms(
+        challenge.phoneNumber,
+        `Your StreamPay verification code is ${challenge.code}. It expires in 10 minutes.`,
+        `phone_verify:${address}:${challenge.expiresAt}`
+      );
+      if (!sent.ok) {
+        cancelPhoneVerificationCode(address, phoneNumber);
+        return NextResponse.json(
+          { error: sent.error || "SMS provider rejected the verification message. No code was sent." },
+          { status: 502 }
+        );
+      }
       return NextResponse.json({
+        sent: true,
         phoneNumber: challenge.phoneNumber,
         expiresAt: challenge.expiresAt,
       });
@@ -157,6 +217,8 @@ export async function POST(req: Request) {
       if (!address || !phoneNumber || !code) {
         return NextResponse.json({ error: "Missing address, phoneNumber, or code" }, { status: 400 });
       }
+      const authError = requireAddressAuth(body);
+      if (authError) return authError;
       const res = verifyPhoneCode(address, phoneNumber, code);
       if (!res.verified) {
         return NextResponse.json({ error: res.reason || "Invalid code" }, { status: 400 });
@@ -174,6 +236,8 @@ export async function POST(req: Request) {
       if (!subscriptionId || !address) {
         return NextResponse.json({ error: "Missing subscriptionId or address" }, { status: 400 });
       }
+      const authError = requireAddressAuth(body);
+      if (authError) return authError;
       const updated = await defaultSubscriptionStore.updatePreferences(subscriptionId, address, {
         eventTypes,
         digest,
@@ -186,20 +250,34 @@ export async function POST(req: Request) {
     }
 
     if (action === "unsubscribe") {
-      const { channel, destination, reason } = body;
-      if (!channel || !destination) {
-        return NextResponse.json({ error: "Missing channel or destination" }, { status: 400 });
+      const { channel, destination, reason, address } = body;
+      if (!channel || !destination || !address) {
+        return NextResponse.json(
+          { error: "Missing channel, destination or address" },
+          { status: 400 }
+        );
       }
+      const authError = requireAddressAuth(body);
+      if (authError) return authError;
       const disabledCount = await defaultSubscriptionStore.unsubscribeByDestination(
         channel,
         destination,
-        reason || "User STOP/unsubscribe"
+        reason || "User STOP/unsubscribe",
+        address
       );
       return NextResponse.json({ unsubscribed: true, disabledCount });
     }
 
     if (action === "test_dispatch") {
       const { subscriptionId, address } = body;
+      if (!subscriptionId || !address) {
+        return NextResponse.json(
+          { error: "Missing subscriptionId or address" },
+          { status: 400 }
+        );
+      }
+      const authError = requireAddressAuth(body);
+      if (authError) return authError;
       const subs = await defaultSubscriptionStore.getSubscriptionsForAddress(address);
       const sub = subs.find((s) => s.id === subscriptionId);
 
@@ -248,6 +326,9 @@ export async function DELETE(req: Request) {
         { status: 400 }
       );
     }
+    const body = await req.json().catch(() => ({}));
+    const authError = requireAddressAuth({ ...body, address });
+    if (authError) return authError;
 
     const removed = await defaultSubscriptionStore.removeSubscription(id, address);
     if (!removed) {

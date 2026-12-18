@@ -6,8 +6,14 @@ StreamPay's off-device notification layer extends `webhook`, `email`, and `teleg
 
 Never commit provider credentials or VAPID private keys. Configure them via environment variables:
 
-- **SMS (`SmsProvider`)**:
-  - `SMS_PROVIDER_API_KEY` / `SMS_PROVIDER_ACCOUNT_SID`
+- **SMS (`SmsProvider`)** — all three are required; without them SMS is
+  **fail-closed**: verification requests return `503` with a clear error,
+  no code is issued, and notification delivery reports failure instead of
+  claiming a simulated send:
+  - `SMS_PROVIDER_API_URL` (HTTPS endpoint receiving
+    `POST { to, from, body, idempotencyKey }` with a bearer key; return
+    2xx only when the carrier accepted the message)
+  - `SMS_PROVIDER_API_KEY`
   - `SMS_SENDER_NUMBER` (E.164 format, e.g. `+15551234567`)
 - **Web Push (`WebPushProvider`)**:
   - `WEB_PUSH_VAPID_PUBLIC_KEY`
@@ -18,7 +24,8 @@ Tests use `MockSinkNotifier`, `SmsNotifier(mockProvider)`, and `WebPushNotifier(
 
 ## Destination Verification & Opt-Out
 
-1. **SMS**: Phone numbers must be E.164 (`+...`) and verified via a 6-digit code challenge (`POST /api/notifications` with `action: "verify_phone_request"` then `"verify_phone_confirm"`). Unverified destinations receive no non-test notifications.
+1. **SMS**: Phone numbers must be E.164 (`+...`) and verified via a 6-digit code challenge (`POST /api/notifications` with `action: "verify_phone_request"` then `"verify_phone_confirm"`). The code is sent through the configured provider and the request only succeeds when the provider accepts it. Unverified destinations receive no non-test notifications.
+   Every mutating notification action (`verify_phone_request`, `verify_phone_confirm`, `update_preferences`, `unsubscribe`, `test_dispatch`, `DELETE`) requires a fresh signed challenge (`challengeText` + `signature`) proving address ownership, same as `subscribe`; a bare address or subscription id is not authorization, and `unsubscribe` only touches the authenticated owner's subscriptions.
 2. **Web Push**: Endpoints must use HTTPS and supply valid `p256dh` (>= 65 bytes) and `auth` (>= 16 bytes) keys.
 3. **Permanent Disable**: Carrier `STOP` / `unsubscribed` or Web Push HTTP `410 Gone` marks the subscription `unsubscribed` and adds the destination to `disabledDestinations` so replays and future re-subscriptions are blocked.
 

@@ -375,6 +375,10 @@ pub(crate) fn kind_for_key(env: &Env, key_sc: &xdr::ScVal) -> Option<String> {
             // Issue #441: admin contract address wired on core; no golden
             // record of this kind yet (set after the corpus was cut).
             DataKey::AdminContract => "admin_contract",
+            // Issue #568: swap linkage keys, no golden record yet.
+            DataKey::NextSwapId => "next_swap_id",
+            DataKey::Swap(_) => "swap",
+            DataKey::StreamSwap(_) => "stream_swap",
         }));
     }
     if let Ok(pk) = PolicyDataKey::try_from_val(env, key_sc) {

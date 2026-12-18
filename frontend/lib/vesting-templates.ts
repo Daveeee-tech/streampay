@@ -181,7 +181,7 @@ export function computeVestingReleaseAt(
       status: "Active",
       segments,
     },
-    timestamp
+    BigInt(timestamp)
   );
 }
 

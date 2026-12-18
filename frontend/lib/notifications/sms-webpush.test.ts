@@ -6,6 +6,8 @@ import {
   SmsNotifier,
   WebPushNotifier,
   MockSinkNotifier,
+  smsProviderFromEnv,
+  SMS_NOT_CONFIGURED_MESSAGE,
   issuePhoneVerificationCode,
   verifyPhoneCode,
   clearDestinationVerifications,
@@ -199,5 +201,62 @@ describe("SMS and Web Push notifications (#809)", () => {
     assert.equal(flushed, true);
     assert.equal(sink.delivered.length, 1);
     assert.match(sink.delivered[0].event.payload.reason ?? "", /Digest of 2 stream events/);
+  });
+});
+
+describe("SMS provider gating (fail-closed, no simulated send)", () => {
+  it("unconfigured SmsNotifier reports failure, never simulated success", async () => {
+    const notifier = new SmsNotifier(null);
+    const result = await notifier.deliver({
+      id: "notif_test",
+      idempotencyKey: "evt_test:sub_test",
+      subscriptionId: "sub_test",
+      address: ADDR,
+      channel: "sms",
+      event: makeEvent("evt_test", "claim"),
+      config: { sms: { phoneNumber: "+15551234567" } },
+      attempt: 0,
+      createdAt: 1_700_000_000,
+    });
+    assert.equal(result.success, false);
+    assert.equal(result.fatal, true);
+    assert.equal(result.statusMessage, SMS_NOT_CONFIGURED_MESSAGE);
+  });
+
+  it("smsProviderFromEnv requires URL, key and sender, and posts to the provider", async () => {
+    assert.equal(smsProviderFromEnv({}), undefined);
+    assert.equal(
+      smsProviderFromEnv({ SMS_PROVIDER_API_URL: "https://sms.example.com/send" }),
+      undefined
+    );
+    assert.equal(
+      smsProviderFromEnv({
+        SMS_PROVIDER_API_URL: "http://sms.example.com/send",
+        SMS_PROVIDER_API_KEY: "test-key",
+        SMS_SENDER_NUMBER: "+15550000000",
+      }),
+      undefined
+    );
+
+    const calls: Array<{ url: string; init?: RequestInit }> = [];
+    const provider = smsProviderFromEnv(
+      {
+        SMS_PROVIDER_API_URL: "https://sms.example.com/send",
+        SMS_PROVIDER_API_KEY: "test-key",
+        SMS_SENDER_NUMBER: "+15550000000",
+      },
+      (async (url: string, init?: RequestInit) => {
+        calls.push({ url, init });
+        return { ok: true, status: 202 } as Response;
+      }) as typeof fetch
+    );
+    assert.ok(provider);
+    const res = await provider.sendSms("+15551234567", "code 123456", "idem-1");
+    assert.equal(res.ok, true);
+    assert.equal(calls.length, 1);
+    assert.equal(calls[0].url, "https://sms.example.com/send");
+    const body = JSON.parse(String(calls[0].init?.body));
+    assert.equal(body.to, "+15551234567");
+    assert.equal(body.from, "+15550000000");
   });
 });
