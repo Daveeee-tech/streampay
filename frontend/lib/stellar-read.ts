@@ -431,7 +431,7 @@ export async function readTemplateVersionHistory(
       const integerLike = (value: unknown) =>
         typeof value === "bigint" ||
         (typeof value === "number" && Number.isSafeInteger(value)) ||
-        (typeof value === "string" && /^\\d+$/.test(value));
+        (typeof value === "string" && /^\d+$/.test(value));
 
       if (
         !Number.isSafeInteger(id) || id < 0 ||
