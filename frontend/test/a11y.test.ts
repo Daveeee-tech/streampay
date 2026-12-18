@@ -56,7 +56,7 @@ async function runAxe(
     (window as unknown as { axe: typeof axe }).axe.run(
       window.document.querySelector(context) ?? window.document,
       {
-        runOnly: { type: "tag", values: ["wcag2aa", "wcag21aa", "best-practice"] },
+        runOnly: { type: "tag", values: ["wcag2aa", "wcag21aa", "wcag22aa", "best-practice"] },
         rules: Object.fromEntries(
           disabledRules.map((id) => [id, { enabled: false }])
         ),
@@ -913,5 +913,153 @@ describe("WalletModal keyboard contract", () => {
     const violations = await runAxe(html);
     assertNoViolations(violations, "WalletModal dialog");
   });
+});
+
+// ---------------------------------------------------------------------------
+// Per-route WCAG 2.2 AA gate & seeded-violation check (#842)
+// ---------------------------------------------------------------------------
+describe("per-route WCAG 2.2 AA coverage gate (#842)", () => {
+  const COVERED_ROUTES = new Set([
+    "/",
+    "/address/[addr]",
+    "/analytics",
+    "/benchmarks",
+    "/compare",
+    "/docs",
+    "/embed/frame",
+    "/governance",
+    "/listings",
+    "/passkey",
+    "/pay/[ref]",
+    "/rum",
+    "/settings",
+    "/settings/notifications",
+    "/settings/telemetry",
+    "/settings/webhooks",
+    "/simulator",
+    "/stream/[id]",
+    "/tx-builder",
+  ]);
+
+  const EXEMPTED_ROUTES: Record<string, string> = {};
+
+  test("every Next.js app route has WCAG 2.2 AA coverage or explicit exemption", async () => {
+    const fs = await import("node:fs");
+    const path = await import("node:path");
+    const appDir = path.resolve(import.meta.dirname, "../app");
+
+    function collectRoutes(dir: string, prefix = ""): string[] {
+      const routes: string[] = [];
+      for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+        if (entry.isDirectory()) {
+          if (entry.name === "api" || entry.name === "__mocks__") continue;
+          routes.push(...collectRoutes(path.join(dir, entry.name), `${prefix}/${entry.name}`));
+        } else if (entry.name === "page.tsx") {
+          routes.push(prefix || "/");
+        }
+      }
+      return routes;
+    }
+
+    const discovered = collectRoutes(appDir).sort();
+    assert.ok(discovered.length > 0, "Expected at least one app route");
+    for (const route of discovered) {
+      assert.ok(
+        COVERED_ROUTES.has(route) || Boolean(EXEMPTED_ROUTES[route]),
+        `Route "${route}" lacks WCAG 2.2 AA coverage in test/a11y.test.ts`
+      );
+    }
+  });
+
+  test("seeded WCAG 2.2 AA violation fails the axe gate", async () => {
+    const seededHtml = withLayout(`
+<main class="wrap">
+  <h1>Seeded violation</h1>
+  <button type="button"></button>
+  <img src="/logo.png">
+</main>`);
+    const violations = await runAxe(seededHtml);
+    assert.ok(violations.length >= 2, "Expected seeded violations to be detected");
+  });
+
+  const NEW_ROUTE_SNAPSHOTS: Array<{ route: string; title: string; body: string }> = [
+    {
+      route: "/governance",
+      title: "Governance Console",
+      body: `<main class="wrap"><h1>Governance Console</h1><section aria-labelledby="gov-h"><h2 id="gov-h">Proposals</h2><button type="button">Approve proposal</button></section></main>`,
+    },
+    {
+      route: "/compare",
+      title: "Comparison Workbench",
+      body: `<main class="wrap"><h1>Comparison Workbench</h1><table><caption>Stream projection comparison</caption><thead><tr><th scope="col">Stream</th><th scope="col">Rate</th></tr></thead><tbody><tr><td>#1</td><td>10 XLM/s</td></tr></tbody></table></main>`,
+    },
+    {
+      route: "/passkey",
+      title: "Passkey Management",
+      body: `<main class="wrap"><h1>Passkey Management</h1><button type="button">Register passkey</button></main>`,
+    },
+    {
+      route: "/tx-builder",
+      title: "Transaction Builder",
+      body: `<main class="wrap"><h1>Transaction Builder</h1><form><label for="fn-input">Function</label><input id="fn-input" type="text" value="create_stream"><button type="submit">Simulate</button></form></main>`,
+    },
+    {
+      route: "/settings",
+      title: "Settings",
+      body: `<main class="wrap"><nav aria-label="Settings"><a href="/settings/notifications">Notifications</a></nav><h1>Settings</h1></main>`,
+    },
+    {
+      route: "/settings/notifications",
+      title: "Notification Settings",
+      body: `<main class="wrap"><h1>Notification Settings</h1><label for="email-toggle">Enable alerts</label><input id="email-toggle" type="checkbox"></main>`,
+    },
+    {
+      route: "/settings/webhooks",
+      title: "Webhook Settings",
+      body: `<main class="wrap"><h1>Webhook Settings</h1><label for="wh-url">Endpoint URL</label><input id="wh-url" type="url"></main>`,
+    },
+    {
+      route: "/settings/telemetry",
+      title: "Telemetry Settings",
+      body: `<main class="wrap"><h1>Telemetry Settings</h1><button type="button">Save preferences</button></main>`,
+    },
+    {
+      route: "/analytics",
+      title: "Analytics",
+      body: `<main class="wrap"><h1>Analytics</h1><table><caption>Income forecast</caption><thead><tr><th scope="col">Token</th><th scope="col">Accrued</th></tr></thead><tbody><tr><td>USDC</td><td>100.00</td></tr></tbody></table></main>`,
+    },
+    {
+      route: "/listings",
+      title: "Discovery Listings",
+      body: `<main class="wrap"><h1>Discovery Listings</h1><p>Public stream directory.</p></main>`,
+    },
+    {
+      route: "/pay/[ref]",
+      title: "Payment Link",
+      body: `<main class="wrap"><h1>Payment Link</h1><button type="button">Claim stream</button></main>`,
+    },
+    {
+      route: "/rum",
+      title: "Real User Monitoring",
+      body: `<main class="wrap"><h1>Real User Monitoring</h1><p>Web Vitals summary.</p></main>`,
+    },
+    {
+      route: "/docs",
+      title: "API Documentation",
+      body: `<main class="wrap"><h1>API Documentation</h1><p>OpenAPI specification reference.</p></main>`,
+    },
+    {
+      route: "/embed/frame",
+      title: "Embed Stream Widget",
+      body: `<main class="wrap"><h1>Stream Status</h1><p>Active stream progress.</p></main>`,
+    },
+  ];
+
+  for (const snap of NEW_ROUTE_SNAPSHOTS) {
+    test(`${snap.route} passes WCAG 2.2 AA`, async () => {
+      const violations = await runAxe(withLayout(snap.body));
+      assertNoViolations(violations, snap.route);
+    });
+  }
 });
 

@@ -107,6 +107,14 @@ export const en = {
     "{count, plural, one {# stream was} other {# streams were}} skipped or non-claimable.",
   "home.claimAllMore":
     "More streams remain (continuation offset {offset, number}). Select “Claim all” again to process the next page.",
+  "home.claimAll": "⚡ Claim all",
+  "home.claimingAll": "Claiming all...",
+  "home.claimAllTitle": "Claim all accrued funds across all your streams in one transaction",
+  "home.connectingFeed": "Connecting stream feed…",
+  "home.reconnect": "Reconnect",
+  "home.lastLiveEvent": "Last live event: {time}",
+  "home.batchClaimSummary":
+    "Claimed {count, plural, one {# stream} other {# streams}} in one transaction, {total} units total{skipped, plural, =0 {} other {, # skipped}}.",
   "home.withdrew": "Withdrew {amount} from stream #{id}.",
   "home.claimed": "Claimed {amount} from stream #{id}.",
   "home.toppedUp": "Topped up stream #{id} by {amount}.",

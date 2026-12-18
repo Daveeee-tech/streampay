@@ -421,7 +421,7 @@ export default function Home() {
                     fontSize: "11px",
                   }}
                 >
-                  Reconnect
+                  {t("home.reconnect")}
                 </button>
               </span>
             )}
@@ -443,7 +443,7 @@ export default function Home() {
                     background: "var(--foreground-muted)",
                   }}
                 />
-                Connecting stream feed…
+                {t("home.connectingFeed")}
               </span>
             )}
           </div>
@@ -456,18 +456,18 @@ export default function Home() {
             type="button"
             onClick={handleClaimAll}
             disabled={claimAllLoading}
-            title="Claim all accrued funds across all your streams in one transaction"
+            title={t("home.claimAllTitle")}
             style={{
               background: "var(--accent-strong)",
               color: "var(--foreground-on-accent)",
               fontWeight: 600,
             }}
           >
-            {claimAllLoading ? "Claiming all..." : "⚡ Claim all"}
+            {claimAllLoading ? t("home.claimingAll") : t("home.claimAll")}
           </button>
           {lastEventAt && (
             <span className="muted" style={{ fontSize: "12px" }}>
-              Last live event: {lastEventAt.toLocaleTimeString()}
+              {t("home.lastLiveEvent", { time: lastEventAt.toLocaleTimeString() })}
             </span>
           )}
         </div>
@@ -516,8 +516,11 @@ export default function Home() {
                     const settled = receipt.rows.filter((row) => row.settled);
                     const skipped = receipt.rows.length - settled.length;
                     toast.success(
-                      `Claimed ${settled.length} stream(s) in one transaction, ` +
-                        `${receipt.total} units total${skipped ? `, ${skipped} skipped` : ""}.`
+                      t("home.batchClaimSummary", {
+                        count: settled.length,
+                        total: String(receipt.total),
+                        skipped,
+                      })
                     );
                     await Promise.all(
                       receipt.rows.map((row) => refresh(row.streamId))

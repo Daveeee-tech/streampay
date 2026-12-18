@@ -105,6 +105,14 @@ export const es: Record<MessageKey, string> = {
     "{count, plural, one {# stream fue} other {# streams fueron}} omitido o no era reclamable.",
   "home.claimAllMore":
     "Quedan más streams (desplazamiento de continuación {offset, number}). Selecciona «Reclamar todo» de nuevo para procesar la siguiente página.",
+  "home.claimAll": "⚡ Reclamar todo",
+  "home.claimingAll": "Reclamando todo…",
+  "home.claimAllTitle": "Reclama todos los fondos acumulados de tus streams en una sola transacción",
+  "home.connectingFeed": "Conectando fuente de streams…",
+  "home.reconnect": "Reconectar",
+  "home.lastLiveEvent": "Último evento en vivo: {time}",
+  "home.batchClaimSummary":
+    "Se {count, plural, one {reclamó # stream} other {reclamaron # streams}} en una transacción, {total} unidades en total{skipped, plural, =0 {} other {, # omitidos}}.",
   "home.withdrew": "Se retiraron {amount} del stream #{id}.",
   "home.claimed": "Se reclamaron {amount} del stream #{id}.",
   "home.toppedUp": "Stream #{id} recargado con {amount}.",

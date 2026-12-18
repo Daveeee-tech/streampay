@@ -525,3 +525,56 @@ Diagnostic order that resolves most pages: `/health` (`ok`, `caughtUp`,
 | Span names, link attributes and OTLP export behaviour | `indexer/src/telemetry.ts`, `indexer/src/store.ts` |
 | Shutdown order | signal handler in `indexer/src/index.ts` |
 | Metric and endpoint names | `indexer/src/outbox/metrics.ts`, routes in `indexer/src/index.ts` |
+
+---
+
+## 11. Warehouse Export (S3 & BigQuery)
+
+`indexer/src/warehouse/` exports `events` (outbox journal + reorg tombstones), `streams`, and `analytics` (`analytics_accrual_buckets`) as Hive-partitioned NDJSON (`<dataset>/dt=YYYY-MM-DD/token=<token>/part-<runId>.ndjson`) with a SHA-256 manifest (`_manifests/<runId>.json`).
+
+### 11.1 Format & Schema Versioning
+
+- **Format choice (NDJSON)**: Selected over native Parquet so the indexer has zero native C++ build dependencies, streams rows deterministically, and supports both BigQuery `NEWLINE_DELIMITED_JSON` load jobs and S3/Athena external tables natively.
+- **Schema registry (`indexer/src/warehouse/schema.ts`)**: Currently at `1.0.0`. Additive columns stay within `1.x.y`; breaking changes bump the major version (`2.0.0`).
+- **Crash-safe exactly-once**: `warehouse_export_checkpoints` advances *only* after all sinks (`LocalFsS3Sink`, `BigQueryWarehouseSink`) commit objects and manifest. Re-running after a crash resumes from the last committed `seq`/`ledger` without skipping or duplicating rows.
+- **Retractions**: Reorged events (`retracted_at IS NOT NULL`) are emitted with `_op: "retract"`, `retracted_at`, and `retract_reason`.
+- **PII/Privacy review**: `sanitizeWarehousePayload()` strips `trace_id`, `span_id`, `traceparent`, `ip`, `email`, `phone`, `user_agent`, `secret`, `webhook_url`, `kyc`, `iban`, and `bank_account` per [docs/PRIVACY.md](./PRIVACY.md), retaining only public on-chain identifiers (`stream_id`, `sender`, `recipient`, `token`, `ledger`, amounts).
+
+### 11.2 CLI & Scheduled Usage
+
+```bash
+# Dry-run (reports row counts and byte sizes without writing)
+npm run warehouse:export -- --mode incremental --dry-run
+
+# Incremental export to S3/local staging
+npm run warehouse:export -- --mode incremental --out ./warehouse-out
+
+# Full backfill
+npm run warehouse:export -- --mode backfill --out ./warehouse-out
+```
+
+### 11.3 Example Queries (Payroll Totals by Month & Token)
+
+**BigQuery**:
+```sql
+SELECT
+  FORMAT_DATE('%Y-%m', DATE(dt)) AS month,
+  token,
+  SUM(CAST(claimed AS NUMERIC)) AS total_claimed_smallest_units,
+  SUM(CAST(settled AS NUMERIC)) AS total_settled_smallest_units
+FROM `streampay_payroll.analytics`
+GROUP BY 1, 2
+ORDER BY 1 DESC, 2;
+```
+
+**S3 / Athena**:
+```sql
+SELECT
+  substr(dt, 1, 7) AS month,
+  token,
+  SUM(CAST(claimed AS BIGINT)) AS total_claimed_smallest_units
+FROM streampay_warehouse.analytics
+GROUP BY 1, 2
+ORDER BY 1 DESC, 2;
+```
+

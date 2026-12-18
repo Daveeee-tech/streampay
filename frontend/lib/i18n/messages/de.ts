@@ -99,6 +99,14 @@ export const de: Record<MessageKey, string> = {
     "{count, plural, one {# Stream wurde} other {# Streams wurden}} übersprungen oder war nicht abhebbar.",
   "home.claimAllMore":
     "Weitere Streams sind verfügbar (Fortsetzungsoffset {offset, number}). Wähle erneut „Alle abheben“, um die nächste Seite zu verarbeiten.",
+  "home.claimAll": "⚡ Alle beanspruchen",
+  "home.claimingAll": "Alle werden beansprucht…",
+  "home.claimAllTitle": "Alle aufgelaufenen Beträge aus deinen Streams in einer Transaktion beanspruchen",
+  "home.connectingFeed": "Stream-Feed wird verbunden…",
+  "home.reconnect": "Erneut verbinden",
+  "home.lastLiveEvent": "Letztes Live-Ereignis: {time}",
+  "home.batchClaimSummary":
+    "{count, plural, one {# Stream} other {# Streams}} in einer Transaktion beansprucht, insgesamt {total} Einheiten{skipped, plural, =0 {} other {, # übersprungen}}.",
   "home.withdrew": "{amount} aus Stream #{id} abgehoben.",
   "home.claimed": "{amount} aus Stream #{id} beansprucht.",
   "home.toppedUp": "Stream #{id} um {amount} aufgestockt.",

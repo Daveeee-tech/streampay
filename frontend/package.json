@@ -8,6 +8,7 @@
     "build": "next build",
     "start": "next start",
     "lint": "node scripts/check-theme-colors.mjs && eslint .",
+    "lint:i18n": "node scripts/check-i18n-strings.mjs",
     "typecheck": "tsc --noEmit",
     "test": "node --test && vitest run",
     "test:contrast": "node scripts/check-contrast.mjs",

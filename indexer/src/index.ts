@@ -44,6 +44,8 @@ import { FEEDBACK_LABELS, type Detection, type FeedbackLabel, type Observation, 
 import { AnalyticsMetrics } from "./analytics/metrics.js";
 import { AnalyticsRefresher } from "./analytics/refresh.js";
 import { registerAnalyticsRoutes, type AnalyticsApiConfig } from "./analytics/api.js";
+import { OfframpStore } from "./offramp/store.js";
+import { registerOfframpRoutes } from "./offramp/api.js";
 import { ANALYTICS_ENV, DEFAULT_ANALYTICS_CONFIG } from "./analytics/types.js";
 import { GrpcIndexerServer } from "./grpc/server.js";
 import { loadRotationConfig, rpcAuthHeaders } from "./secrets/config.js";
@@ -881,6 +883,7 @@ export function createApp(
   app.get("/api/outbox/stats", (_req, res) => res.json(store.outbox.stats()));
 
   if (analyticsApi) registerAnalyticsRoutes(app, store.analytics, analyticsApi);
+  registerOfframpRoutes(app, new OfframpStore(store.db));
 
   app.post("/api/outbox/flush", async (_req, res) => {
     if (!outboxDispatcher) return res.status(503).json({ error: "outbox dispatcher not configured" });

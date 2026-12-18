@@ -51,6 +51,8 @@ export interface MessageParams {
   "home.claimAllSuccess": { amounts: string; count: number };
   "home.claimAllSkipped": { count: number };
   "home.claimAllMore": { offset: number };
+  "home.lastLiveEvent": { time: string };
+  "home.batchClaimSummary": { count: number; total: string; skipped: number };
   "home.withdrew": { amount: string; id: StreamId };
   "home.claimed": { amount: string; id: StreamId };
   "home.toppedUp": { amount: string; id: StreamId };
@@ -136,6 +138,8 @@ export const MESSAGE_SAMPLES: { [K in keyof MessageParams]: MessageParams[K] } =
   "home.claimAllSuccess": { amounts: "1,5 XLM", count: 2 },
   "home.claimAllSkipped": { count: 1 },
   "home.claimAllMore": { offset: 20 },
+  "home.lastLiveEvent": { time: "12:00:00" },
+  "home.batchClaimSummary": { count: 2, total: "1000", skipped: 1 },
   "home.withdrew": { amount: "1,5", id: 42 },
   "home.claimed": { amount: "1,5", id: 42 },
   "home.toppedUp": { amount: "1,5", id: 42 },
