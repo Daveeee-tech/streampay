@@ -95,6 +95,9 @@ export function requiredScope(method: string, rawPath: string): ApiKeyScope | nu
   // unauthenticated caller may (previously fell through to operator:admin
   // under enforcement and to no auth at all without it).
   if (path === "/api/integrations" || path.startsWith("/api/integrations/")) return "streams:read";
+  // Payslips (#783): the wallet signature is the identity gate; when key
+  // enforcement is on, a streams:read key is the transport gate on top.
+  if (path === "/api/payslips") return "streams:read";
   if (path.startsWith("/api/outbox/")) return "outbox:replay";
   if (path === "/graphql") return "streams:read";
   if (path === "/streams" || path.startsWith("/streams/")) return "streams:read";
@@ -142,7 +145,7 @@ const KNOWN_SEGMENTS: ReadonlySet<string> = new Set([
   "offramp", "breaks", "records", "reconcile", "ingest",
   "rotations", "test", "quota", "expire", "sla",
   "privacy", "retention", "run", "report", "policy", "asset-impact",
-  "integrations", "poll", "draft-stream",
+  "integrations", "poll", "draft-stream", "payslips",
 ]);
 
 /**

@@ -2,8 +2,11 @@
 
 Off-chain payslips generated from indexed stream history (issue #783).
 Implementation: `indexer/src/payslips.ts` (generation, access, batch,
-reconciliation, rendering), `frontend/lib/payslip-download.ts` (browser
-download). No contract change; nothing here moves funds.
+reconciliation, rendering), `indexer/src/payslip-api.ts` (authenticated
+HTTP endpoint + journal history supply), `frontend/lib/payslip-client.ts`
++ `frontend/components/PayslipPanel.tsx` (sign-and-download UI, mounted on
+the home page), `frontend/lib/payslip-download.ts` (browser download).
+No contract change; nothing here moves funds.
 
 A payslip covers one employee (roster reference + payout wallet), one
 employer (stream sender), and one period. It is built from the history
@@ -128,9 +131,47 @@ bare roster id):
   secret keys, seeds, signatures (other than an optional employer
   attestation), or auth tokens.
 
-What this module does **not** do: authenticate wallets, serve HTTP, or
-store payslips. Those belong to the API layer, which must pass the
-authenticated identity in and must not mint shareable links.
+What the pure module does **not** do: authenticate wallets, serve HTTP, or
+store payslips. The API layer below does the first two and still stores
+nothing and mints no shareable links.
+
+## HTTP endpoint and UI wiring
+
+`POST /api/payslips` on the indexer generates and returns one payslip as a
+file attachment (`json`, `csv` or `html`), with `Cache-Control: no-store`.
+Authentication is a wallet signature, because API keys carry a tenant
+label, never a wallet: the caller signs the canonical request payload
+(domain `StreamPayPayslip:v1`, binding network, role, both party
+addresses, roster id, payroll run id, period, format, a single-use nonce
+and an expiry at most 600 seconds out) with Freighter `signMessage`
+(SEP-53). An employee request must be signed by the employee wallet, an
+employer request by the sender; anything else is refused before any
+history is read, and denials carry no payslip data. When API-key
+enforcement is on, a `streams:read` key is additionally required as a
+transport gate (the frontend proxy at `frontend/app/api/payslip/route.ts`
+attaches `INDEXER_API_KEY` server-side); the key never substitutes for the
+signature, and with enforcement off the signature is still required. An
+indexer without a bound network passphrase answers 503 rather than
+verifying against a guessed network. The nonce store is per-process
+memory, so multi-instance deployments need a shared store for single-use
+to hold across instances; the short expiry bounds replay either way. A
+contract (`C…`) wallet cannot produce an Ed25519 signature, so its
+payslip can only be fetched by the employer signing as employer.
+
+History supply folds the event journal for every stream from the employer
+to the employee: creation, top-ups, rate-change segments, pause
+intervals, withdrawals, cancellation settlement and journalled
+`fee_charged` events. It fails closed — `422 history_unsupported`, no
+document — on anything it cannot model exactly (party transfer,
+split/merge, advance, dispute, rate change while paused, inconsistent
+totals), on an unfinished period, and with 503 when the indexer cannot
+certify complete event history. Two honest limits: the roster id is a
+caller-supplied label bound into the signature and content hash (the
+indexer holds no payroll roster to verify it against), and `fee_charged`
+is journalled only from the deployment that subscribes to it, so fees on
+streams created before that subscription are absent, not proven zero.
+The endpoint is not in `indexer/openapi.json` yet (the analytics and
+off-ramp surfaces are likewise undocumented there).
 
 ## Batch generation
 

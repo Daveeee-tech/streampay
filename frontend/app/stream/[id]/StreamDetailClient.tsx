@@ -7,6 +7,7 @@ import {
   describeError,
   enrollBeneficiary,
   isNativeXlm,
+  NETWORK_LABEL,
   PAYOUT_ROUTER_ID,
   readAvailable,
   readBeneficiaryKey,
@@ -55,6 +56,7 @@ import DiscoveryConsentModal from "@/components/DiscoveryConsentModal";
 import PaymentShareActions from "@/components/PaymentShareActions";
 import FxSlippageGuardPanel from "@/components/FxSlippageGuardPanel";
 import OfframpRecoveryPanel from "@/components/OfframpRecoveryPanel";
+import OfframpRulesSection from "@/components/OfframpRulesSection";
 import TravelRulePanel from "@/components/TravelRulePanel";
 import { encodePaymentLinkRef } from "@/lib/payment-link";
 import { StreamDetailSkeleton } from "@/components/skeletons/StreamDetailSkeleton";
@@ -678,6 +680,31 @@ export default function StreamDetailClient() {
       )}
       {isRecipient && stream.status === "Active" && (
         <ClaimSchedulerSettings stream={stream} scheduler={scheduler} />
+      )}
+      {/* Auto-off-ramp rules (#775): recipient-only, any stream status so
+          paused/cancelled streams suspend their rules. Polls the canonical
+          available balance + anchor health/fee; the claim leg prompts for
+          a wallet signature via onClaimAmount and is never auto-signed. */}
+      {isRecipient && address && (
+        <OfframpRulesSection
+          streamId={streamId}
+          address={address}
+          networkLabel={NETWORK_LABEL}
+          streamStatus={stream.status}
+          available={available}
+          withdrawn={withdrawn}
+          assetCode={assetMeta?.code}
+          assetDecimals={assetMeta?.decimals}
+          onClaimAmount={async (amount) => {
+            await withdrawFromStream(
+              address,
+              streamId,
+              amount.toString(),
+              signTransaction
+            );
+            await engineRef.current?.refresh();
+          }}
+        />
       )}
       {PAYOUT_ROUTER_ID && isRecipient && address && stream.status === "Active" && (
         <PayoutBindingPanel

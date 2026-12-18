@@ -69,6 +69,7 @@ import { GrpcIndexerServer } from "./grpc/server.js";
 import { loadRotationConfig, rpcAuthHeaders } from "./secrets/config.js";
 import { WebhookKeyRotation } from "./secrets/rotation.js";
 import { registerGraphQLRoutes, type GraphQLHandlerOptions } from "./graphql/index.js";
+import { registerPayslipRoutes, type PayslipApiConfig } from "./payslip-api.js";
 import { TimeTravelError, TimeTravelService, type TimeTravelPolicy } from "./history/time-travel.js";
 import { UsageMeter } from "./apikeys/store.js";
 import { apiKeyMiddleware, registerApiKeyRoutes, type ApiKeysApiConfig } from "./apikeys/middleware.js";
@@ -348,7 +349,8 @@ export function createApp(
   anomalyApi?: AnomalyApiConfig,
   analyticsApi?: AnalyticsApiConfig,
   apiKeysApi?: ApiKeysApiConfig,
-  auditExport?: AuditExportConfig
+  auditExport?: AuditExportConfig,
+  payslipApi?: PayslipApiConfig
 ): express.Express {
   // Before the upstream transports were added, slots 8–10 held the webhook,
   // anomaly and analytics configs. Recognise those shapes while retaining the
@@ -384,6 +386,11 @@ export function createApp(
   // GraphQL read API over the same projections (#576). REST routes below
   // are unchanged; GraphQL is an additional read surface only.
   registerGraphQLRoutes(app, store, graphqlOptions);
+
+  // Period payslips (#783): wallet-signed POST, generated from the journal.
+  // Registered unconditionally so an unconfigured deployment fails closed
+  // with 503 instead of 404; see payslip-api.ts for the auth model.
+  registerPayslipRoutes(app, store, payslipApi);
 
   app.get("/health", (_req, res) => {
     res.json({
@@ -2167,6 +2174,9 @@ export async function run(): Promise<void> {
     "ownership_accepted",
     "sender_transferred",
     "stream_refund_target_changed",
+    // Payslip fees (#783): the protocol fee leg, journalled so a payslip
+    // can report it instead of silently showing zero.
+    "fee_charged",
     "batch_withdraw_summary",
     "streams_created",
     // Governance/policy/template/oracle traffic (#803): the audit export can
@@ -2255,7 +2265,8 @@ export async function run(): Promise<void> {
           defaultHourlyQuota: envInt("INDEXER_API_DEFAULT_HOURLY_QUOTA", 10_000),
         }
       : undefined,
-    auditExport
+    auditExport,
+    { networkPassphrase }
   );
   if (process.env.INDEXER_API_KEYS_ENABLED === "1" && !process.env.INDEXER_API_ADMIN_TOKEN?.trim()) {
     console.warn(

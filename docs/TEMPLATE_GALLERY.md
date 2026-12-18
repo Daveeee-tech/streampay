@@ -70,12 +70,20 @@ the same fields as query params to the existing stream form on `/`:
 - `parseInstantiateHandoffParams` is the tested, fail-closed reader for
   these params (malformed or partial links parse to `null`).
 
-**Known gap:** `components/StreamForm.tsx` has no query-param prefill
-surface yet, so today the link lands on the form without applying the
-params. Wiring the form to `parseInstantiateHandoffParams` — and, before
-signing, re-reading the template to confirm it is still `Active` with
-matching locked fields (params are untrusted input) — is the follow-up.
-This change deliberately does not edit `StreamForm`.
+Checkout (`app/page.tsx` + `components/StreamForm.tsx`) parses the params
+with `parseInstantiateHandoffParams` fail-closed: a partial/malformed link
+applies no template and shows an alert instead of silently prefilling.
+Token, duration, and cancelable are prefilled and locked (oracle use is
+shown locked in the banner); the deposit starts empty for the sender to
+choose within bounds, and an out-of-bounds deposit is rejected before any
+signing. Immediately before signing the pinned template is re-read via
+`readApprovedTemplateAction` (`get_template`) and
+`verifyInstantiateHandoff` blocks on a missing template or any drift in
+locked fields/bounds from the link (params are untrusted input). Signing
+calls the contract's `instantiate_template(template_id, version, sender,
+recipient, deposit, start_time)`, so the contract itself enforces the
+locked fields, bounds, and deprecation state and records lineage — a
+plain `create_stream` is never substituted.
 
 ## Accessibility
 
@@ -109,8 +117,12 @@ Fixtures only, no live network:
 - `frontend/components/TemplateGallery.spec.tsx` — loading/loaded/
   unavailable/empty states, badges + disabled instantiate, search
   filtering, two-template comparison, stale/partial-load labelling, axe.
+- `frontend/components/StreamForm.template.spec.tsx` — checkout prefill +
+  locked fields, re-read-before-signing, drift/missing-template and
+  out-of-bounds blocks. `frontend/lib/stellar-ops.spec.ts` pins the
+  `instantiate_template` operation encoding.
 
 ```bash
 cd frontend
-npx vitest run lib/template-gallery.spec.ts components/TemplateGallery.spec.tsx
+npx vitest run lib/template-gallery.spec.ts components/TemplateGallery.spec.tsx components/StreamForm.template.spec.tsx lib/stellar-ops.spec.ts
 ```

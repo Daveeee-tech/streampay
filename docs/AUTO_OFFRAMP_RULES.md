@@ -154,12 +154,37 @@ closed fires once, coalesced within caps, on next open. If a future
 server-side evaluator is ever built, it must not hold signing authority;
 it could at most notify.
 
-## Wiring notes (follow-up)
+## Wiring
 
-This issue ships the engine, panel, tests and this doc. Live wiring —
-mounting the panel, polling observations (accrual via `accrual.ts`,
-anchor health/fees via `anchor-live.ts`), delivering notifications, and
-connecting `ClaimPreparer` to the claim scheduler runtime — is
-intentionally left to the integrator so no shared files were touched.
-The injected interfaces (`SepAnchorClient`, `ClaimPreparer`, injectable
-storage) are the seams.
+Live wiring lives in `frontend/lib/offramp-wiring.ts` (adapters + poll
+tick) and `frontend/components/OfframpRulesSection.tsx` (store owner,
+polling, prompts), mounted for the recipient on the stream detail page
+(`app/stream/[id]/StreamDetailClient.tsx`, any stream status so
+paused/cancelled streams suspend their rules):
+
+- **Polling observation** every 30s while the page is open and visible:
+  canonical available balance + stream status from the page's
+  live-accrual read, cumulative accrued as available + withdrawn, and
+  anchor health + fixed fee from SEP-1 discovery + SEP-24 `/info`
+  (`LiveSepAnchorClient.observe`). Discovery/network/shape failures
+  report unknown health/fee and evaluation fails closed; a percent-only
+  fee is unknown, because the fixed-fee ceiling cannot be verified.
+- **Claim prompt, never auto-sign.** The claim preparer always returns
+  `prompt-required` until the user claims through the panel's claim
+  button (a wallet signature they initiate, via the page's
+  `withdrawFromStream`) or attests they already claimed. Only then is
+  the SEP-24 interactive session initiated, and only with a SEP-10 JWT
+  the user pastes from their anchor session (memory-only, never stored);
+  without one, initiation fails closed. The hosted KYC/bank page opens
+  in a new tab (`noopener noreferrer`, HTTPS-only URLs), and signing the
+  Stellar payment to the anchor remains a manual wallet step. Pending
+  executions persist across sessions with resume/abandon, and completion
+  is recorded on the user's attestation.
+- **Notifications** are delivered as toasts keyed by the engine's dedupe
+  keys; every evaluation/preparation/resolution is audit-logged and the
+  store is persisted network + wallet scoped after each tick.
+
+Known limits, stated in the UI: only stream-scoped rules for the open
+stream are evaluated there — account-wide rules are not evaluated
+against a single stream's balance — and there is still no rule-creation
+form, so rules enter the store only through the persisted format.

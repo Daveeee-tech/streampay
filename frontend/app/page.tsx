@@ -1,9 +1,11 @@
 "use client";
 
-import { useState } from "react";
+import { Suspense, useState } from "react";
+import { useSearchParams } from "next/navigation";
 import Link from "next/link";
 import {
   createStream,
+  createStreamFromTemplate,
   createStreams,
   withdrawFromStream,
   withdrawMaxFromStream,
@@ -34,12 +36,28 @@ import PayrollPlanningPanel from "@/components/PayrollPlanningPanel";
 import RecipientOnboardingChecklist from "@/components/RecipientOnboardingChecklist";
 import StreamList from "@/components/StreamList";
 import TaxLotExport from "@/components/TaxLotExport";
+import PayslipPanel from "@/components/PayslipPanel";
 import WalletButton from "@/components/WalletButton";
 import LandingPage from "@/components/landing/LandingPage";
 import { useToast } from "@/components/toast";
+import {
+  GALLERY_COPY as galleryCopy,
+  hasInstantiateHandoffParams,
+  parseInstantiateHandoffParams,
+} from "@/lib/template-gallery";
 
-export default function Home() {
+function Home() {
   const toast = useToast();
+  // Gallery checkout (#792): an Active template links here with its locked
+  // fields as query params. Parse fail-closed — a partial/malformed link
+  // applies no template and is flagged, never silently prefilled.
+  const searchParams = useSearchParams();
+  const templateHandoff = parseInstantiateHandoffParams(
+    new URLSearchParams(searchParams.toString())
+  );
+  const invalidTemplateHandoff =
+    templateHandoff === null &&
+    hasInstantiateHandoffParams(new URLSearchParams(searchParams.toString()));
   const { address, signTransaction } = useWallet();
   const { t, formatToken } = useLocale();
   const [streams, setStreams] = useState<StreamView[]>([]);
@@ -300,8 +318,40 @@ export default function Home() {
 
       <TaxLotExport address={address} />
 
+      <PayslipPanel address={address} />
+
+      {invalidTemplateHandoff && (
+        <p role="alert" className="err">
+          {galleryCopy.invalidHandoff}
+        </p>
+      )}
+
       <StreamForm
+        key={
+          templateHandoff ? `template-${searchParams.toString()}` : "manual"
+        }
         sender={address}
+        templateHandoff={templateHandoff}
+        onCreateFromTemplate={async (args) => {
+          try {
+            const id = await createStreamFromTemplate(
+              address,
+              {
+                templateId: args.templateId,
+                templateVersion: args.templateVersion,
+                token: args.token,
+                recipient: args.recipient,
+                deposit: args.deposit,
+              },
+              signTransaction
+            );
+            rememberRecentRecipient(address, args.recipient, t);
+            toast.success(t("home.created", { id }));
+            await refresh(String(id));
+          } catch (e) {
+            toast.error(describeError(e));
+          }
+        }}
         onCreate={async (args) => {
           try {
             const id = await createStream(address, args, signTransaction);
@@ -577,5 +627,14 @@ export default function Home() {
         />
       </section>
     </main>
+  );
+}
+
+// useSearchParams needs a Suspense boundary for static prerendering.
+export default function HomePage() {
+  return (
+    <Suspense fallback={null}>
+      <Home />
+    </Suspense>
   );
 }

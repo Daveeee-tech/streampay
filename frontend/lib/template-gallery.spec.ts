@@ -14,11 +14,15 @@ import {
   galleryTokenOptions,
   isGalleryStale,
   isInstantiable,
+  durationSecondsToDaysString,
+  hasInstantiateHandoffParams,
   parseInstantiateHandoffParams,
   TemplateGalleryError,
+  verifyInstantiateHandoff,
   type GalleryFilters,
   type GalleryTemplate,
 } from "./template-gallery";
+import { durationSecondsFromDays } from "./duration";
 
 const XLM_TOKEN = "CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC";
 const USDC_TOKEN = "CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA";
@@ -327,3 +331,87 @@ describe("staleness", () => {
     expect(isGalleryStale("not-a-date", fetchedMs)).toBe(true);
   });
 });
+describe("gallery checkout (StreamForm prefill + re-read before signing)", () => {
+  const handoff = () => {
+    const parsed = parseInstantiateHandoffParams(
+      new URL(buildInstantiateHandoff(TEMPLATES[1]).url, "https://x.invalid")
+        .searchParams
+    );
+    if (!parsed) throw new Error("fixture handoff must parse");
+    return parsed;
+  };
+  const fresh = () => ({
+    id: 2,
+    version: 3,
+    token: TEMPLATES[1].token,
+    durationSeconds: "604800",
+    cancelable: false,
+    useOracle: false,
+    minDeposit: "7000000",
+    maxDeposit: "14000000",
+  });
+
+  it("distinguishes no handoff from a malformed partial handoff", () => {
+    expect(hasInstantiateHandoffParams(new URLSearchParams())).toBe(false);
+    expect(
+      hasInstantiateHandoffParams(new URLSearchParams("templateId=2"))
+    ).toBe(true);
+    expect(
+      parseInstantiateHandoffParams(new URLSearchParams("templateId=2"))
+    ).toBeNull();
+  });
+
+  it("converts locked duration to a days string that round-trips exactly", () => {
+    for (const seconds of ["1", "43200", "90061", "604800", "2592000", "3153600000"]) {
+      const days = durationSecondsToDaysString(seconds);
+      expect(days).not.toBeNull();
+      expect(durationSecondsFromDays(days as string)).toBe(BigInt(seconds));
+    }
+    expect(durationSecondsToDaysString("604800")).toBe("7");
+    expect(durationSecondsToDaysString("43200")).toBe("0.5");
+    // Beyond the form's 36,500-day cap: block, never shorten.
+    expect(durationSecondsToDaysString(String(36_501n * 86_400n))).toBeNull();
+    expect(durationSecondsToDaysString("0")).toBeNull();
+    expect(durationSecondsToDaysString("-5")).toBeNull();
+  });
+
+  it("verifies a matching fresh template and in-bounds deposit", () => {
+    expect(verifyInstantiateHandoff(handoff(), fresh(), 7_000_000n)).toEqual([]);
+    expect(verifyInstantiateHandoff(handoff(), fresh(), 14_000_000n)).toEqual([]);
+  });
+
+  it("blocks signing when the template cannot be re-read", () => {
+    const errors = verifyInstantiateHandoff(handoff(), null, 7_000_000n);
+    expect(errors).toHaveLength(1);
+    expect(errors[0]).toMatch(/could not be re-read/);
+    expect(errors[0]).toMatch(/Nothing was signed/);
+  });
+
+  it("blocks signing on any locked-field or bounds drift from the link", () => {
+    const drifts = [
+      { ...fresh(), id: 9 },
+      { ...fresh(), version: 4 },
+      { ...fresh(), token: TEMPLATES[0].token },
+      { ...fresh(), durationSeconds: "86400" },
+      { ...fresh(), cancelable: true },
+      { ...fresh(), useOracle: true },
+      { ...fresh(), minDeposit: "1" },
+      { ...fresh(), maxDeposit: "999999999" },
+    ];
+    for (const drifted of drifts) {
+      const errors = verifyInstantiateHandoff(handoff(), drifted, 7_000_000n);
+      expect(errors.length).toBeGreaterThan(0);
+      expect(errors.join(" ")).toMatch(/signing is blocked/);
+    }
+  });
+
+  it("blocks a deposit outside the fresh template bounds", () => {
+    expect(verifyInstantiateHandoff(handoff(), fresh(), 6_999_999n)[0]).toMatch(
+      /outside the template bounds/
+    );
+    expect(verifyInstantiateHandoff(handoff(), fresh(), 14_000_001n)[0]).toMatch(
+      /outside the template bounds/
+    );
+  });
+});
+

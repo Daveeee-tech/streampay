@@ -32,6 +32,7 @@ import { sanitizeAddress } from "./privacy.ts";
 import {
   buildCancelStreamOperation,
   buildCreateStreamOperationForDays,
+  buildInstantiateTemplateOperation,
   buildWithdrawManyOperation,
   buildWithdrawOperation,
   buildWithdrawMaxOperation,
@@ -395,6 +396,43 @@ export async function createStream(
     args.cancelable
   );
   // create_stream returns the new stream id (u64).
+  return send(sender, op, (v) => BigInt(scValToNative(v) as bigint), signer);
+}
+
+export interface TemplateStreamArgs {
+  templateId: number;
+  templateVersion: number;
+  /** Locked template token; used only for the allowance pre-step. */
+  token: string;
+  recipient: string;
+  /** Deposit in smallest token units, within the template bounds. */
+  deposit: string;
+}
+
+/**
+ * Instantiate an approved template from the gallery checkout (#792). The
+ * contract enforces the pinned template's locked fields, deposit bounds,
+ * and deprecation state and records lineage; callers must still re-read
+ * the template before signing so a changed template blocks in the UI
+ * instead of failing (or silently differing) at simulation.
+ */
+export async function createStreamFromTemplate(
+  sender: string,
+  args: TemplateStreamArgs,
+  signer: TxSigner
+): Promise<bigint> {
+  const token = tokenContractId(args.token);
+  const start = BigInt(Math.floor(Date.now() / 1000) + 1);
+  await ensureAllowance(sender, token, args.deposit, signer);
+  const op = buildInstantiateTemplateOperation(
+    CONTRACT_ID,
+    args.templateId,
+    args.templateVersion,
+    sender,
+    args.recipient,
+    args.deposit,
+    start
+  );
   return send(sender, op, (v) => BigInt(scValToNative(v) as bigint), signer);
 }
 

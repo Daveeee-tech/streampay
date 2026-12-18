@@ -67,6 +67,32 @@ export function buildCreateStreamOperationForDays(
   );
 }
 
+/**
+ * Instantiate an approved template (#566/#792): the contract reads the
+ * locked token/duration/cancelable/oracle fields and deposit bounds from
+ * the pinned template itself and records lineage, so none of them are
+ * caller-supplied here.
+ */
+export function buildInstantiateTemplateOperation(
+  contractId: string,
+  templateId: number,
+  templateVersion: number,
+  sender: string,
+  recipient: string,
+  deposit: string,
+  startTime: bigint
+): xdr.Operation {
+  return new Contract(contractId).call(
+    "instantiate_template",
+    u32(templateId),
+    u32(templateVersion),
+    scAddr(sender),
+    scAddr(recipient),
+    i128(deposit),
+    u64(startTime)
+  );
+}
+
 export function buildWithdrawOperation(
   contractId: string,
   streamId: string,

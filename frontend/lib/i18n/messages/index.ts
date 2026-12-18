@@ -132,6 +132,7 @@ export interface MessageParams {
   "payrollPlanning.runwayEnds": { date: string };
   "governance.timelockExpiresIn": { time: string };
   "governance.remaining": { time: string };
+  "payslip.done": { filename: string };
 }
 
 export type ParamsOf<K extends MessageKey> = K extends keyof MessageParams
@@ -251,6 +252,7 @@ export const MESSAGE_SAMPLES: { [K in keyof MessageParams]: MessageParams[K] } =
   "payrollPlanning.runwayEnds": { date: "2026-01-01T00:00:00Z" },
   "governance.timelockExpiresIn": { time: "1h 2m" },
   "governance.remaining": { time: "1h 2m" },
+  "payslip.done": { filename: "payslip_emp-1_2026-11-01_2026-12-01_ab12cd34.html" },
 };
 
 /** Every key, in catalog order. Used by the snapshot suite and the CI check. */

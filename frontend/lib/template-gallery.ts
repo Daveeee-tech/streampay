@@ -420,10 +420,10 @@ export interface TemplateInstantiateHandoff {
  * templates throw here — in logic, not just in the UI — so no caller can
  * route them toward signing.
  *
- * The existing stream form (components/StreamForm.tsx on `/`) has no
- * query-param prefill surface yet, so the URL params below are a documented
- * contract for that follow-up; `parseInstantiateHandoffParams` is the
- * tested reader for it. See docs/TEMPLATE_GALLERY.md.
+ * The stream form on `/` reads these params with
+ * `parseInstantiateHandoffParams`, prefills and locks the approved fields,
+ * and re-reads the template before signing (see
+ * `verifyInstantiateHandoff`). See docs/TEMPLATE_GALLERY.md.
  */
 export function buildInstantiateHandoff(
   template: GalleryTemplate
@@ -518,6 +518,109 @@ export function parseInstantiateHandoffParams(
       maxDeposit,
     },
   };
+}
+
+
+/** Query-param names carrying the handoff (see `buildInstantiateHandoff`). */
+export const INSTANTIATE_HANDOFF_PARAM_NAMES = [
+  "templateId",
+  "templateVersion",
+  "token",
+  "durationSeconds",
+  "cancelable",
+  "useOracle",
+  "minDeposit",
+  "maxDeposit",
+] as const;
+
+/**
+ * True when the URL carries any handoff param. Lets the checkout tell a
+ * plain visit (no params, normal form) from a malformed/partial handoff
+ * link (some params, `parseInstantiateHandoffParams` returns null), which
+ * must be flagged instead of silently dropping the template.
+ */
+export function hasInstantiateHandoffParams(params: URLSearchParams): boolean {
+  return INSTANTIATE_HANDOFF_PARAM_NAMES.some((name) => params.has(name));
+}
+
+/**
+ * Exact `days` string for the stream form's days field, whose conversion
+ * (`durationSecondsFromDays` in lib/duration.ts) rounds up to whole
+ * seconds. Truncating duration/86400 at 18 fractional digits (the field's
+ * limit) lands within a fraction of a second below the true value, so the
+ * round-up reproduces `durationSeconds` exactly — never a second more or
+ * less than the approved template. Null when the duration is not positive
+ * or exceeds the form's 36,500-day cap; checkout must block then rather
+ * than shorten the approved duration.
+ */
+export function durationSecondsToDaysString(
+  durationSeconds: string
+): string | null {
+  if (!/^\d+$/.test(durationSeconds)) return null;
+  const seconds = BigInt(durationSeconds);
+  const secondsPerDay = 86_400n;
+  if (seconds <= 0n || seconds > 36_500n * secondsPerDay) return null;
+  const scale = 10n ** 18n;
+  const scaled = (seconds * scale) / secondsPerDay;
+  const whole = scaled / scale;
+  const fraction = String(scaled % scale)
+    .padStart(18, "0")
+    .replace(/0+$/, "");
+  return fraction ? `${whole}.${fraction}` : String(whole);
+}
+
+/** Structural view of a freshly re-read approved template (`get_template`). */
+export interface FreshApprovedTemplate {
+  id: number;
+  version: number;
+  token: string;
+  durationSeconds: string;
+  cancelable: boolean;
+  useOracle: boolean;
+  minDeposit: string;
+  maxDeposit: string;
+}
+
+/**
+ * Submit-time verification of a handoff against the template freshly
+ * re-read onchain, immediately before signing. URL params are untrusted:
+ * a missing template (deprecated/removed, or the read failed), any drift
+ * in the locked fields or deposit bounds, or a deposit outside the
+ * *fresh* bounds blocks signing. Returns human-readable blockers; empty
+ * means the handoff still matches the approved template exactly.
+ */
+export function verifyInstantiateHandoff(
+  handoff: Omit<TemplateInstantiateHandoff, "url">,
+  fresh: FreshApprovedTemplate | null,
+  deposit: bigint
+): string[] {
+  const { lineage, prefill } = handoff;
+  if (!fresh) {
+    return [
+      GALLERY_COPY.checkoutTemplateUnavailable(
+        lineage.templateId,
+        lineage.templateVersion
+      ),
+    ];
+  }
+  const errors: string[] = [];
+  const changed = (field: string) =>
+    errors.push(GALLERY_COPY.checkoutTemplateChanged(field));
+  if (fresh.id !== lineage.templateId || fresh.version !== lineage.templateVersion)
+    changed("template");
+  if (fresh.token !== prefill.token) changed("token");
+  if (fresh.durationSeconds !== prefill.durationSeconds) changed("duration");
+  if (fresh.cancelable !== prefill.cancelable) changed("cancelable");
+  if (fresh.useOracle !== prefill.useOracle) changed("oracle use");
+  if (fresh.minDeposit !== prefill.minDeposit) changed("minimum deposit");
+  if (fresh.maxDeposit !== prefill.maxDeposit) changed("maximum deposit");
+  if (errors.length > 0) return errors;
+  if (deposit < BigInt(fresh.minDeposit) || deposit > BigInt(fresh.maxDeposit)) {
+    errors.push(
+      GALLERY_COPY.checkoutDepositOutOfBounds(fresh.minDeposit, fresh.maxDeposit)
+    );
+  }
+  return errors;
 }
 
 // --- Side-by-side comparison ---
@@ -658,4 +761,22 @@ export const GALLERY_COPY = {
   fieldCancelable: "Cancelable",
   fieldOracle: "Uses oracle",
   fieldStatus: "Status",
+  checkoutHeading: (templateId: number, templateVersion: number): string =>
+    `Using approved template ${templateId} · version ${templateVersion}`,
+  checkoutLockedNote:
+    "Token, duration, cancelable, and oracle use are locked to the approved template and cannot be changed here. Choose a recipient and a deposit within the template bounds. The template is re-read onchain before signing; if it changed or is no longer available, signing is blocked.",
+  checkoutDepositBounds: (minDeposit: string, maxDeposit: string): string =>
+    `Deposit must be between ${minDeposit} and ${maxDeposit} smallest token units (inclusive).`,
+  checkoutDurationTooLong:
+    "This template's duration is longer than the stream form can represent, so it cannot be instantiated here. Nothing was shortened or changed.",
+  checkoutUnavailable:
+    "Template checkout is not available in this form, so nothing was signed.",
+  invalidHandoff:
+    "This template link is incomplete or malformed, so no template was applied. Pick the template again from the gallery, or create a stream manually below.",
+  checkoutTemplateUnavailable: (templateId: number, templateVersion: number): string =>
+    `Template ${templateId} v${templateVersion} could not be re-read onchain before signing (it may have been deprecated or removed, or the read failed). Nothing was signed; refresh the gallery and pick a current template.`,
+  checkoutTemplateChanged: (field: string): string =>
+    `The approved template's ${field} no longer matches this link, so signing is blocked. Refresh the gallery and pick the template again.`,
+  checkoutDepositOutOfBounds: (minDeposit: string, maxDeposit: string): string =>
+    `Deposit is outside the template bounds ${minDeposit}–${maxDeposit} smallest token units. Nothing was signed.`,
 } as const;
