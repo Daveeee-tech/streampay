@@ -97,3 +97,52 @@ export function clearLocalStreamCache(address?: string): number {
     return 0;
   }
 }
+
+/**
+ * Employer onboarding state (issue #903), scoped per wallet+network like
+ * the stream-id cache above: dismissing on testnet must not hide the
+ * onboarding on publicnet, and one wallet's dismissal must not hide it
+ * for another wallet on the same browser.
+ */
+export interface EmployerOnboardingState {
+  dismissed: boolean;
+  /** First stream created — onboarding never returns for this wallet. */
+  retired: boolean;
+}
+
+const employerOnboardingKeyFor = (address: string) =>
+  `streampay:${NETWORK_LABEL}:${address}:employerOnboarding`;
+
+export function loadEmployerOnboardingState(
+  address: string | null
+): EmployerOnboardingState {
+  const empty = { dismissed: false, retired: false };
+  if (!address || typeof window === "undefined") return empty;
+  try {
+    const raw = window.localStorage.getItem(employerOnboardingKeyFor(address));
+    if (!raw) return empty;
+    const parsed = JSON.parse(raw) as Partial<EmployerOnboardingState>;
+    return {
+      dismissed: parsed.dismissed === true,
+      retired: parsed.retired === true,
+    };
+  } catch {
+    return empty;
+  }
+}
+
+export function saveEmployerOnboardingState(
+  address: string,
+  state: EmployerOnboardingState
+): void {
+  if (typeof window === "undefined") return;
+  try {
+    window.localStorage.setItem(
+      employerOnboardingKeyFor(address),
+      JSON.stringify(state)
+    );
+  } catch {
+    // Storage unavailable (private mode): onboarding simply reappears
+    // next visit rather than breaking the dashboard.
+  }
+}
