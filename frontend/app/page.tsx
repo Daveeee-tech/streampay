@@ -20,6 +20,7 @@ import {
 import { BATCH_CLAIM_ENABLED } from "@/lib/withdrawal";
 import { formatAmount } from "@/lib/format";
 import { loadStreamIds, saveStreamId } from "@/lib/storage";
+import { rememberRecentRecipient } from "@/lib/address-book";
 import { useStreamEvents, toStreamView } from "@/lib/useStreamEvents";
 import {
   normalizeStreamStatus,
@@ -304,6 +305,7 @@ export default function Home() {
         onCreate={async (args) => {
           try {
             const id = await createStream(address, args, signTransaction);
+            rememberRecentRecipient(address, args.recipient, t);
             toast.success(t("home.created", { id }));
             await refresh(String(id));
           } catch (e) {
@@ -317,6 +319,9 @@ export default function Home() {
         onCreate={async (token, entries, cancelable) => {
           try {
             const ids = await createStreams(address, token, entries, cancelable, signTransaction);
+            for (const entry of entries) {
+              rememberRecentRecipient(address, entry.recipient, t);
+            }
             toast.success(
               t("home.batchCreated", {
                 count: ids.length,
