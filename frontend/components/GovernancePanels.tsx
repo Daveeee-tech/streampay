@@ -137,11 +137,11 @@ export function PolicyBoundsPanel({ snapshot, address, busy, onReview }: PanelPr
 }
 
 interface AssetPanelProps extends PanelProps {
-  assetImpact?: Record<string, number>;
+  assetImpact?: Record<string, number> | null;
   onInspect(asset: string): void;
 }
 
-export function AssetAllowlistPanel({ snapshot, assetImpact = {}, address, now, busy, onReview, onInspect }: AssetPanelProps) {
+export function AssetAllowlistPanel({ snapshot, assetImpact = null, address, now, busy, onReview, onInspect }: AssetPanelProps) {
   const t = useT();
   const [asset, setAsset] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -186,12 +186,12 @@ export function AssetAllowlistPanel({ snapshot, assetImpact = {}, address, now, 
           {snapshot.assets.map((item) => {
             const remaining = item.queued ? (item.queued.executableAfter > now ? item.queued.executableAfter - now : 0n) : 0n;
             const matured = Boolean(item.queued && item.queued.executableAfter <= now);
-            const activeCount = assetImpact[item.asset] ?? 0;
+            const activeCount = assetImpact === null ? null : (assetImpact[item.asset] ?? 0);
             return (
             <tr key={item.asset}>
               <td><code>{shortAddress(item.asset)}</code></td>
               <td>{item.allowed ? "Allowed" : "Blocked"}</td>
-              <td>{t("governance.activeCount", { count: activeCount })}</td>
+              <td>{activeCount === null ? t("governance.activeUnknown") : t("governance.activeCount", { count: activeCount })}</td>
               <td>{item.queued ? <>{item.queued.allowed ? "Allow" : "Remove"} · {matured ? "Ready to execute" : formatCountdown(remaining)}</> : "None"}</td>
               <td><div className="governance-actions">
                 {allowed && <><button type="button" className="btn-secondary" disabled={busy} onClick={() => onReview({ kind: "assetPropose", asset: item.asset, allowed: true })}>Queue allow</button><button type="button" className="btn-secondary governance-danger" disabled={busy} onClick={() => onReview({ kind: "assetPropose", asset: item.asset, allowed: false })}>Queue removal</button></>}

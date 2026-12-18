@@ -15,8 +15,16 @@ import { TenantDirectory, directoryFromEnv, type Principal } from "./webhooks/te
 import { WebhookMetrics } from "./webhooks/metrics.js";
 import { SecretCipher } from "./webhooks/secrets.js";
 import { sanitizeAttributes, sanitizeError } from "./privacy.js";
-import { RetentionConfigError } from "./retention.js";
+import {
+  RetentionConfigError,
+  RetentionScheduler,
+  getAssetImpact,
+  retentionConfigFromEnv,
+} from "./retention.js";
 import { OutboxDispatcher } from "./outbox/dispatcher.js";
+import { WarehouseExporter } from "./warehouse/exporter.js";
+import { WarehouseExportScheduler } from "./warehouse/scheduler.js";
+import { warehouseSinksFromEnv } from "./warehouse/clients.js";
 import { OutboxMetrics } from "./outbox/metrics.js";
 import { httpPushTransport } from "./outbox/http-transport.js";
 import { traceCorrelationRegistry } from "./telemetry.js";
@@ -1155,6 +1163,12 @@ export function createApp(
       required_scope: "operator:admin",
     });
   };
+  // Audit actor for a manual retention action: the operator key id (and
+  // tenant), never the key material itself.
+  const retentionActor = (req: express.Request): string =>
+    req.apiKeyPrincipal
+      ? `${req.apiKeyPrincipal.tenantId}/${req.apiKeyPrincipal.keyId}`
+      : "unknown";
 
   app.get("/api/privacy/retention", (_req, res) => {
     res.json(store.retention.getOperatorReport());
@@ -1162,7 +1176,7 @@ export function createApp(
 
   app.put("/api/privacy/retention", requireRetentionOperator, (req, res) => {
     try {
-      const updated = store.retention.updateConfig(req.body ?? {});
+      const updated = store.retention.updateConfig(req.body ?? {}, retentionActor(req));
       res.json({ config: updated });
     } catch (err) {
       if (err instanceof RetentionConfigError) {
@@ -1175,7 +1189,7 @@ export function createApp(
 
   app.post("/api/privacy/retention/run", requireRetentionOperator, (req, res) => {
     const dryRun = Boolean(req.body?.dryRun);
-    const report = store.retention.run({ dryRun });
+    const report = store.retention.run({ dryRun, trigger: "manual", actor: retentionActor(req) });
     res.json(report);
   });
 
@@ -1188,23 +1202,15 @@ export function createApp(
     });
   });
 
-  // Aggregate active stream counts per asset for governance impact preview (#800).
-  // Intentionally returns aggregate counts only (no per-address lists).
-  app.get("/api/policy/asset-impact", (_req, res) => {
-    const rows = store.db
-      .prepare(
-        `SELECT token, COUNT(*) AS active_streams
-         FROM streams
-         WHERE status = 'active' AND token IS NOT NULL
-         GROUP BY token`
-      )
-      .all() as Array<{ token: string; active_streams: number }>;
-    res.json({
-      assets: rows.map((row) => ({
-        token: row.token,
-        activeStreams: row.active_streams,
-      })),
-    });
+  // Aggregate live stream counts per asset for governance impact preview
+  // (#800), computed from the real `streams` projection. Operator surface:
+  // with API-key enforcement on, the scope map requires operator:admin;
+  // with enforcement off it fails closed like the destructive retention
+  // routes instead of serving governance data unauthenticated (callers
+  // must treat 403 as "unknown", never as zero impacted streams).
+  // Aggregate counts only (no per-address lists).
+  app.get("/api/policy/asset-impact", requireRetentionOperator, (_req, res) => {
+    res.json({ assets: getAssetImpact(store.db) });
   });
 
   app.post(
@@ -1576,10 +1582,50 @@ export async function run(): Promise<void> {
     waitPollMs: envInt(ANALYTICS_ENV.waitPollMs, DEFAULT_ANALYTICS_CONFIG.waitPollMs),
     throughputBudgetPerSecond: envInt(ANALYTICS_ENV.budgetEps, DEFAULT_ANALYTICS_CONFIG.throughputBudgetPerSecond),
   };
+  // Offchain retention (#807): windows + sweep interval from the
+  // environment, validated fail-closed at boot (a malformed value stops
+  // the indexer rather than silently sweeping on defaults).
+  const retentionEnv = retentionConfigFromEnv(process.env);
   const store = new StreamStore(dbPath, {
     webhookCipher,
     analytics: { config: analyticsConfig, historyStartLedger: initialLedger, certifyHistory: analyticsEnabled },
+    retention: retentionEnv.config,
   });
+  // The retention scheduler is what makes the policy real: without it
+  // expired telemetry/webhook logs/endpoints/artifacts would only ever be
+  // erased by a manual operator call. Every sweep is audited as
+  // trigger="scheduler", actor="system" in retention_audit_log.
+  const retentionScheduler = new RetentionScheduler(store.retention, {
+    onRun: (report) =>
+      console.log(
+        JSON.stringify({
+          service: "streampay-indexer",
+          component: "retention",
+          event: "retention_run",
+          run_id: report.runId,
+          trigger: report.trigger,
+          actor: report.actor,
+          counts: report.counts,
+          total_affected: report.totalAffected,
+        })
+      ),
+    onError: (err) => console.error("[indexer] retention sweep failed (will retry next interval):", err),
+  });
+  if (retentionEnv.enabled) {
+    retentionScheduler.start(retentionEnv.intervalMs, retentionEnv.runOnStart);
+    console.log(
+      `[indexer] retention scheduler started: every ${retentionEnv.intervalMs}ms` +
+        `${retentionEnv.runOnStart ? " (plus one sweep at startup)" : ""}, windows ` +
+        `telemetry=${retentionEnv.config.telemetryDays}d webhook_logs=${retentionEnv.config.webhookLogsDays}d ` +
+        `notification_endpoints=${retentionEnv.config.notificationEndpointsDays}d ` +
+        `export_artifacts=${retentionEnv.config.exportArtifactsDays}d`
+    );
+  } else {
+    console.warn(
+      "[indexer] RETENTION_SCHEDULER_ENABLED=0: automatic retention sweep is OFF; " +
+        "expired offchain records are only erased by manual operator runs"
+    );
+  }
   // Governance coverage is NOT seeded from the configured start ledger
   // (#803 review): an empty journal certifies nothing. The pipeline
   // certifies coverage window by window as governance-filtered reads
@@ -1738,6 +1784,36 @@ export async function run(): Promise<void> {
     rotationConfig.webhookSweepIntervalMs
   );
   webhookSweep.unref();
+
+  // ── Warehouse export (#827): opt-in scheduled incremental export to the
+  // env-configured S3/BigQuery/local sinks. Setting
+  // WAREHOUSE_EXPORT_INTERVAL_MS without a fully configured sink fails the
+  // boot (partial cloud config must never look like a working export);
+  // unset, exports run only via the warehouse:export CLI.
+  let warehouseScheduler: WarehouseExportScheduler | undefined;
+  if (process.env.WAREHOUSE_EXPORT_INTERVAL_MS?.trim()) {
+    const intervalMs = envInt("WAREHOUSE_EXPORT_INTERVAL_MS", 3_600_000);
+    if (intervalMs < 60_000) {
+      throw new Error("WAREHOUSE_EXPORT_INTERVAL_MS must be at least 60000");
+    }
+    const sinks = warehouseSinksFromEnv(process.env);
+    if (sinks.length === 0) {
+      throw new Error(
+        "WAREHOUSE_EXPORT_INTERVAL_MS is set but no warehouse sink is configured: " +
+          "set WAREHOUSE_S3_BUCKET (+ region/credentials), WAREHOUSE_BIGQUERY_* " +
+          "(+ GCP service-account credentials), or WAREHOUSE_S3_LOCAL_DIR"
+      );
+    }
+    warehouseScheduler = new WarehouseExportScheduler(
+      new WarehouseExporter(store.db, sinks),
+      intervalMs,
+      (err) => console.error("[indexer] warehouse export failed (checkpoint not advanced):", err)
+    );
+    warehouseScheduler.start();
+    console.log(
+      `[indexer] warehouse export scheduler started: every ${intervalMs}ms to ${sinks.map((sink) => sink.name).join(", ")}`
+    );
+  }
 
   const outboxMetrics = new OutboxMetrics({
     alarmWindow: envInt("OUTBOX_ALARM_WINDOW", 8),
@@ -1934,6 +2010,8 @@ export async function run(): Promise<void> {
     stopAccepting: () => {
       shuttingDown = true;
       clearInterval(pollTimer);
+      retentionScheduler.stop();
+      warehouseScheduler?.stop();
       analyticsRefresher.stop();
       server.close();
       // SSE streams never end on their own; without this `close()` would wait forever.

@@ -302,26 +302,130 @@ export interface SmsProvider {
     to: string,
     body: string,
     idempotencyKey: string
-  ): Promise<{ ok: boolean; statusCode?: number; error?: string; unsubscribed?: boolean }>;
+  ): Promise<{
+    ok: boolean;
+    statusCode?: number;
+    error?: string;
+    unsubscribed?: boolean;
+    /** Provider message id (e.g. Twilio Message SID) when accepted. */
+    providerMessageId?: string;
+  }>;
 }
 
 export const SMS_NOT_CONFIGURED_MESSAGE =
-  "SMS provider is not configured on the server (set SMS_PROVIDER_API_URL, SMS_PROVIDER_API_KEY and SMS_SENDER_NUMBER). No SMS was sent.";
+  "SMS provider is not configured on the server (set TWILIO_ACCOUNT_SID, TWILIO_AUTH_TOKEN and TWILIO_FROM_NUMBER, or the generic SMS_PROVIDER_API_URL / SMS_PROVIDER_API_KEY / SMS_SENDER_NUMBER). No SMS was sent.";
+
+const E164_RE = /^\+[1-9]\d{6,14}$/;
+
+/**
+ * Real Twilio Programmable Messaging provider (REST via fetch, no SDK).
+ *
+ * Env-gated: requires `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, and a
+ * sender — `TWILIO_FROM_NUMBER` (E.164) or `TWILIO_MESSAGING_SERVICE_SID`.
+ * Returns undefined when any piece is missing/invalid so callers fail
+ * closed (503) instead of simulating a send. Success is only reported
+ * when Twilio returns 2xx with a Message SID in a non-failed status.
+ * Twilio error 21610 (recipient replied STOP) maps to `unsubscribed`.
+ *
+ * Note: the Twilio Messages API has no idempotency-key support, so the
+ * dispatcher's delivered-key record is the duplicate-send guard; the key
+ * is accepted for interface compatibility and not sent to Twilio.
+ */
+export function twilioSmsProviderFromEnv(
+  env: Record<string, string | undefined> = process.env,
+  customFetch: FetchFunction = globalThis.fetch
+): SmsProvider | undefined {
+  const accountSid = env.TWILIO_ACCOUNT_SID?.trim();
+  const authToken = env.TWILIO_AUTH_TOKEN?.trim();
+  const fromNumber = env.TWILIO_FROM_NUMBER?.trim();
+  const messagingServiceSid = env.TWILIO_MESSAGING_SERVICE_SID?.trim();
+  if (!accountSid || !authToken) return undefined;
+  if (!/^AC[0-9a-fA-F]{32}$/.test(accountSid)) return undefined;
+  if (!fromNumber && !messagingServiceSid) return undefined;
+  if (fromNumber && !E164_RE.test(fromNumber)) return undefined;
+  if (messagingServiceSid && !/^MG[0-9a-fA-F]{32}$/.test(messagingServiceSid)) {
+    return undefined;
+  }
+
+  const url = `https://api.twilio.com/2010-04-01/Accounts/${accountSid}/Messages.json`;
+  const basicAuth = Buffer.from(`${accountSid}:${authToken}`).toString("base64");
+
+  return {
+    async sendSms(to, body) {
+      if (!E164_RE.test(to)) {
+        return {
+          ok: false,
+          statusCode: 400,
+          error: `Invalid E.164 destination number: ${to}. No SMS was sent.`,
+        };
+      }
+      const form = new URLSearchParams({ To: to, Body: body });
+      if (messagingServiceSid) {
+        form.set("MessagingServiceSid", messagingServiceSid);
+      } else {
+        form.set("From", fromNumber as string);
+      }
+      try {
+        const res = await customFetch(url, {
+          method: "POST",
+          headers: {
+            Authorization: `Basic ${basicAuth}`,
+            "Content-Type": "application/x-www-form-urlencoded",
+          },
+          body: form.toString(),
+          signal: AbortSignal.timeout(10_000),
+        });
+        const data = (await res.json().catch(() => null)) as {
+          sid?: string;
+          status?: string;
+          code?: number;
+          message?: string;
+        } | null;
+        if (
+          res.ok &&
+          data?.sid &&
+          data.status !== "failed" &&
+          data.status !== "undelivered"
+        ) {
+          return { ok: true, statusCode: res.status, providerMessageId: data.sid };
+        }
+        return {
+          ok: false,
+          statusCode: res.status,
+          error:
+            `Twilio rejected the SMS (HTTP ${res.status}` +
+            `${data?.code ? `, code ${data.code}` : ""})` +
+            `${data?.message ? `: ${data.message}` : ""}. No SMS was sent.`,
+          // 21610: recipient has replied STOP / unsubscribed.
+          unsubscribed: data?.code === 21610,
+        };
+      } catch (err) {
+        return {
+          ok: false,
+          error: `Network error contacting Twilio: ${err instanceof Error ? err.message : String(err)}. No SMS was sent.`,
+        };
+      }
+    },
+  };
+}
 
 /**
  * Builds the real SMS provider from server environment, or returns
  * undefined when unconfigured. There is deliberately no simulated
  * fallback: without a configured provider, SMS delivery fails closed
- * instead of claiming a message was sent.
+ * (verification route returns 503) instead of claiming a message was sent.
  *
- * The provider endpoint receives `POST { to, from, body, idempotencyKey }`
- * with `Authorization: Bearer <SMS_PROVIDER_API_KEY>` and must return a
- * 2xx status only when the carrier accepted the message.
+ * Twilio (`TWILIO_*`) takes precedence. The generic fallback endpoint
+ * receives `POST { to, from, body, idempotencyKey }` with
+ * `Authorization: Bearer <SMS_PROVIDER_API_KEY>` and must return a 2xx
+ * status only when the carrier accepted the message.
  */
 export function smsProviderFromEnv(
   env: Record<string, string | undefined> = process.env,
   customFetch: FetchFunction = globalThis.fetch
 ): SmsProvider | undefined {
+  const twilio = twilioSmsProviderFromEnv(env, customFetch);
+  if (twilio) return twilio;
   const apiUrl = env.SMS_PROVIDER_API_URL?.trim();
   const apiKey = env.SMS_PROVIDER_API_KEY?.trim();
   const sender = env.SMS_SENDER_NUMBER?.trim();
@@ -408,7 +512,9 @@ export class SmsNotifier implements Notifier {
         return {
           success: true,
           deliveredAt: now,
-          statusMessage: "SMS accepted by carrier provider.",
+          statusMessage: res.providerMessageId
+            ? `SMS accepted by carrier provider (message ${res.providerMessageId}).`
+            : "SMS accepted by carrier provider.",
           retryable: false,
         };
       }

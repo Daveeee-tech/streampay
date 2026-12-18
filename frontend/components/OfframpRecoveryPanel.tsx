@@ -3,6 +3,10 @@
 import React, { useRef, useState } from "react";
 import { useT } from "../lib/i18n/provider";
 import {
+  AnchorLiveClient,
+  anchorConfigFromEnv,
+} from "../lib/anchor-live";
+import {
   classifyOfframpFailure,
   OfframpSessionManager,
   type OfframpRecoveryState,
@@ -38,9 +42,10 @@ const SEP24_STATUSES = [
  * refund payments are reconciled with tx-hash deduplication, and any failure
  * is explained as where the money is / what happens next / what to do.
  *
- * Honest boundary: StreamPay has no live anchor connection yet, so the
- * SEP-24 status and refund details are entered from the user's own anchor
- * session. Nothing here holds fiat, KYC, or bank details, and no anchor
+ * When an anchor is configured (`NEXT_PUBLIC_ANCHOR_HOME_DOMAIN`), SEP-24
+ * status is polled live via stellar.toml discovery, failing closed on
+ * stale data. Manual status entry remains as a labelled user-entered
+ * fallback. Nothing here holds fiat, KYC, or bank details, and no anchor
  * outcome can be forced from this panel.
  */
 export default function OfframpRecoveryPanel({
@@ -63,6 +68,11 @@ export default function OfframpRecoveryPanel({
   const [refundTxHash, setRefundTxHash] = useState("");
   const [refundAmount, setRefundAmount] = useState("");
   const [recovery, setRecovery] = useState<OfframpRecoveryState | null>(null);
+  const anchorConfig = anchorConfigFromEnv();
+  const [anchorToken, setAnchorToken] = useState("");
+  const [polling, setPolling] = useState(false);
+  const [liveFetchedAt, setLiveFetchedAt] = useState<number | null>(null);
+  const stopPollRef = useRef(false);
   const [notice, setNotice] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -88,6 +98,47 @@ export default function OfframpRecoveryPanel({
       );
     }
     return true;
+  }
+
+  async function handlePollLive() {
+    setError(null);
+    setNotice(null);
+    if (!anchorConfig) {
+      setError(t("anchor.notConfigured"));
+      return;
+    }
+    if (!anchorTxId.trim()) {
+      setError("Enter the anchor transaction id from your SEP-24 session.");
+      return;
+    }
+    stopPollRef.current = false;
+    setPolling(true);
+    try {
+      const client = new AnchorLiveClient({
+        homeDomain: anchorConfig.homeDomain,
+        authToken: anchorToken || undefined,
+      });
+      const final = await client.pollSep24Transaction(anchorTxId.trim(), {
+        shouldStop: () => stopPollRef.current,
+        onUpdate: (status) => {
+          setSep24Status(status.status);
+          setLiveFetchedAt(status.fetchedAt);
+          if (status.refunds.length > 0) {
+            setRefundTxHash(status.refunds[0].id);
+            setRefundAmount(status.refunds[0].amount);
+          }
+        },
+      });
+      setSep24Status(final.status);
+      setLiveFetchedAt(final.fetchedAt);
+    } catch (err) {
+      // Fail closed: stale/failed polling is shown as an error and the
+      // status source drops back to labelled user-entered, never "live".
+      setLiveFetchedAt(null);
+      setError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setPolling(false);
+    }
   }
 
   function handleClassify() {
@@ -183,6 +234,55 @@ export default function OfframpRecoveryPanel({
           : t("offramp.intro", { streamId })}
       </p>
 
+      <div style={{ marginTop: "1rem" }}>
+        <p className="muted">
+          {anchorConfig
+            ? t("anchor.liveConfigured", { domain: anchorConfig.homeDomain })
+            : t("anchor.notConfigured")}
+        </p>
+        {anchorConfig ? (
+          <div
+            style={{
+              display: "flex",
+              gap: "0.75rem",
+              flexWrap: "wrap",
+              alignItems: "end",
+              marginTop: "0.75rem",
+            }}
+          >
+            <label>
+              {t("anchor.token")}
+              <input
+                type="password"
+                autoComplete="off"
+                value={anchorToken}
+                onChange={(e) => setAnchorToken(e.target.value)}
+              />
+            </label>
+            <button type="button" onClick={handlePollLive} disabled={polling}>
+              {polling ? t("offramp.polling") : t("offramp.livePoll")}
+            </button>
+            {polling ? (
+              <button
+                type="button"
+                onClick={() => {
+                  stopPollRef.current = true;
+                }}
+              >
+                {t("offramp.stopPoll")}
+              </button>
+            ) : null}
+          </div>
+        ) : null}
+        <p className="muted" style={{ marginTop: "0.75rem" }}>
+          {liveFetchedAt
+            ? t("anchor.liveSource", {
+                time: new Date(liveFetchedAt).toISOString(),
+              })
+            : t("anchor.userEntered")}
+        </p>
+      </div>
+
       <div
         className="row"
         style={{ gap: "0.75rem", flexWrap: "wrap", marginTop: "1rem" }}
@@ -198,7 +298,10 @@ export default function OfframpRecoveryPanel({
           {t("offramp.status")}
           <select
             value={sep24Status}
-            onChange={(e) => setSep24Status(e.target.value)}
+            onChange={(e) => {
+              setSep24Status(e.target.value);
+              setLiveFetchedAt(null);
+            }}
           >
             {SEP24_STATUSES.map((status) => (
               <option key={status} value={status}>

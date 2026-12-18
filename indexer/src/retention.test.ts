@@ -3,10 +3,13 @@ import { describe, it } from "node:test";
 import { StreamStore } from "./store.js";
 import {
   DEFAULT_RETENTION_CONFIG,
+  DEFAULT_RETENTION_INTERVAL_MS,
   MIN_RETENTION_DAYS,
   RetentionConfigError,
   RetentionManager,
   RetentionScheduler,
+  getAssetImpact,
+  retentionConfigFromEnv,
   validateRetentionConfig,
 } from "./retention.js";
 
@@ -317,5 +320,152 @@ describe("retention route authorization (#807)", () => {
     } finally {
       await close();
     }
+  });
+
+  it("asset-impact fail-closes when auth is off and serves real counts to operator:admin", async () => {
+    const off = await serve(undefined);
+    try {
+      const denied = await off.call("GET", "/api/policy/asset-impact");
+      assert.equal(denied.status, 403);
+      assert.equal(denied.data.code, "retention_auth_not_configured");
+    } finally {
+      await off.close();
+    }
+
+    const { store, call, close } = await serve({ adminToken: "test-admin-token-0123456789", meterFlushIntervalMs: 0 });
+    try {
+      const nowSec = Math.floor(Date.now() / 1000);
+      const insert = store.db.prepare(
+        `INSERT INTO streams (stream_id, sender, recipient, token, deposit, withdrawn, start_time, end_time, cancelable, status, last_ledger, updated_at)
+         VALUES (?, 'GS', 'GR', ?, ?, ?, '0', ?, 1, ?, 100, '2026-12-01T00:00:00.000Z')`
+      );
+      // token A: 1 active live, 1 paused live, 1 ended-but-unclaimed,
+      // 1 fully withdrawn, 1 cancelled -> active 1, paused 1, impacted 3
+      insert.run("a1", "CTOKENA", "1000", "0", String(nowSec + 10_000), "active");
+      insert.run("a2", "CTOKENA", "1000", "999", String(nowSec + 10_000), "paused");
+      insert.run("a3", "CTOKENA", "1000", "0", String(nowSec - 10), "active");
+      insert.run("a4", "CTOKENA", "1000", "1000", String(nowSec + 10_000), "active");
+      insert.run("a5", "CTOKENA", "1000", "0", String(nowSec + 10_000), "cancelled");
+      // token B: legacy capitalised status still counts
+      insert.run("b1", "CTOKENB", "5", "0", String(nowSec + 10_000), "Active");
+
+      const nowMs = Date.now();
+      const reader = store.apiKeys.createKey(
+        { tenantId: "acme", name: "reader", scopes: ["streams:read"] }, "admin-token", nowMs
+      ).plaintext;
+      const operatorKey = store.apiKeys.createKey(
+        { tenantId: "ops", name: "operator", scopes: ["operator:admin"] }, "admin-token", nowMs
+      );
+
+      assert.equal((await call("GET", "/api/policy/asset-impact")).status, 401);
+      assert.equal((await call("GET", "/api/policy/asset-impact", undefined, reader)).status, 403);
+      const ok = await call("GET", "/api/policy/asset-impact", undefined, operatorKey.plaintext);
+      assert.equal(ok.status, 200);
+      assert.deepEqual(ok.data.assets, [
+        { token: "CTOKENA", activeStreams: 1, pausedStreams: 1, impactedStreams: 3 },
+        { token: "CTOKENB", activeStreams: 1, pausedStreams: 0, impactedStreams: 1 },
+      ]);
+
+      // Destructive manual run + config change are audited with the operator actor.
+      const run = await call("POST", "/api/privacy/retention/run", { dryRun: false }, operatorKey.plaintext);
+      assert.equal(run.status, 200);
+      assert.equal(run.data.trigger, "manual");
+      assert.equal(run.data.actor, `ops/${operatorKey.key.id}`);
+      const put = await call("PUT", "/api/privacy/retention", { telemetryDays: 45 }, operatorKey.plaintext);
+      assert.equal(put.status, 200);
+      const audit = store.retention.getAuditLog();
+      assert.equal(audit[0].action, "config_update");
+      assert.equal(audit[0].actor, `ops/${operatorKey.key.id}`);
+      assert.equal(audit[0].config.telemetryDays, 45);
+      assert.equal(audit[1].action, "run");
+      assert.equal(audit[1].trigger, "manual");
+      assert.equal(audit[1].actor, `ops/${operatorKey.key.id}`);
+    } finally {
+      await close();
+    }
+  });
+});
+
+describe("retention scheduler + env config", () => {
+  it("parses env config with defaults and fails closed on malformed values", () => {
+    const def = retentionConfigFromEnv({});
+    assert.equal(def.enabled, true);
+    assert.equal(def.intervalMs, DEFAULT_RETENTION_INTERVAL_MS);
+    assert.equal(def.runOnStart, true);
+    assert.deepEqual(def.config, DEFAULT_RETENTION_CONFIG);
+
+    const custom = retentionConfigFromEnv({
+      RETENTION_SCHEDULER_ENABLED: "0",
+      RETENTION_INTERVAL_MS: "120000",
+      RETENTION_RUN_ON_START: "false",
+      RETENTION_TELEMETRY_DAYS: "10",
+      RETENTION_WEBHOOK_LOGS_DAYS: "30",
+    });
+    assert.equal(custom.enabled, false);
+    assert.equal(custom.intervalMs, 120_000);
+    assert.equal(custom.runOnStart, false);
+    assert.equal(custom.config.telemetryDays, 10);
+    assert.equal(custom.config.webhookLogsDays, 30);
+
+    assert.throws(() => retentionConfigFromEnv({ RETENTION_INTERVAL_MS: "999" }), RetentionConfigError);
+    assert.throws(() => retentionConfigFromEnv({ RETENTION_INTERVAL_MS: "hourly" }), RetentionConfigError);
+    assert.throws(() => retentionConfigFromEnv({ RETENTION_SCHEDULER_ENABLED: "yes" }), RetentionConfigError);
+    assert.throws(() => retentionConfigFromEnv({ RETENTION_TELEMETRY_DAYS: "0" }), RetentionConfigError);
+    assert.throws(() => retentionConfigFromEnv({ RETENTION_WEBHOOK_LOGS_DAYS: "6" }), RetentionConfigError);
+    assert.throws(() => retentionConfigFromEnv({ RETENTION_TELEMETRY_DAYS: "-5" }), RetentionConfigError);
+  });
+
+  it("scheduler tick performs an audited destructive sweep as system", () => {
+    const store = new StreamStore(":memory:");
+    const now = new Date("2026-12-17T12:00:00.000Z");
+    store.retention.registerExportArtifact({
+      id: "exp-old",
+      format: "json",
+      createdAt: isoDaysAgo(now, 45),
+    });
+    const reports: unknown[] = [];
+    const scheduler = new RetentionScheduler(store.retention, {
+      onRun: (report) => reports.push(report),
+    });
+    const report = scheduler.tick(now);
+    assert.ok(report);
+    assert.equal(report.trigger, "scheduler");
+    assert.equal(report.actor, "system");
+    assert.equal(report.counts.export_artifacts, 1);
+    assert.equal(reports.length, 1);
+    const audit = store.retention.getAuditLog();
+    assert.equal(audit.length, 1);
+    assert.equal(audit[0].action, "run");
+    assert.equal(audit[0].trigger, "scheduler");
+    assert.equal(audit[0].actor, "system");
+    // Second tick is a no-op but still audited.
+    assert.equal(scheduler.tick(now)?.totalAffected, 0);
+    assert.equal(store.retention.getAuditLog().length, 2);
+    store.close();
+  });
+
+  it("scheduler surfaces errors via onError and validates its interval", () => {
+    const store = new StreamStore(":memory:");
+    const errors: unknown[] = [];
+    const broken = {
+      run() {
+        throw new Error("db gone");
+      },
+    } as unknown as RetentionManager;
+    const scheduler = new RetentionScheduler(broken, { onError: (err) => errors.push(err) });
+    assert.equal(scheduler.tick(), null);
+    assert.equal(errors.length, 1);
+    assert.throws(() => scheduler.start(10), RetentionConfigError);
+    scheduler.start(60_000);
+    assert.equal(scheduler.running, true);
+    scheduler.stop();
+    assert.equal(scheduler.running, false);
+    store.close();
+  });
+
+  it("getAssetImpact counts only live unclaimed streams per token", () => {
+    const store = new StreamStore(":memory:");
+    assert.deepEqual(getAssetImpact(store.db, 1_000), []);
+    store.close();
   });
 });

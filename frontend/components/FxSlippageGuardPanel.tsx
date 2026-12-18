@@ -3,6 +3,12 @@
 import React, { useEffect, useRef, useState } from "react";
 import { useT } from "../lib/i18n/provider";
 import {
+  AnchorLiveClient,
+  anchorConfigFromEnv,
+  decimalToSmallestUnits,
+  type Sep38Quote,
+} from "../lib/anchor-live";
+import {
   checkSlippageAtSigning,
   confirmSlippagePreview,
   createSlippageGuard,
@@ -31,11 +37,13 @@ export interface FxSlippageGuardPanelProps {
  * FX slippage guard for converting a stream payout (issue 801).
  *
  * The send side is wired to real stream data passed in by the stream page.
- * There is no quote API in this app yet, so the previewed/executable receive
- * amounts are entered by the user from the quote they obtained (path-payment
- * preview or SEP-38 anchor quote) — nothing is hard-coded or fabricated.
- * The guard derives the on-chain `minReceived` bound and re-checks the fresh
- * quote at signing time; it is not a price guarantee.
+ * When an anchor is configured (`NEXT_PUBLIC_ANCHOR_HOME_DOMAIN`), a live
+ * SEP-38 quote is fetched via stellar.toml discovery and fills the preview
+ * amount. Without one (or for path payments) amounts are entered by the
+ * user and labelled user-entered — never presented as live, nothing
+ * hard-coded or fabricated. The guard derives the on-chain `minReceived`
+ * bound and re-checks the fresh quote at signing time; it is not a price
+ * guarantee.
  */
 export default function FxSlippageGuardPanel({
   streamId,
@@ -54,6 +62,14 @@ export default function FxSlippageGuardPanel({
     DEFAULT_SLIPPAGE_TOLERANCE_BPS.toString()
   );
   const [guard, setGuard] = useState<SlippageGuardState | null>(null);
+  const anchorConfig = anchorConfigFromEnv();
+  const [sellAssetId, setSellAssetId] = useState("");
+  const [buyAssetId, setBuyAssetId] = useState("");
+  const [sellAmountDecimal, setSellAmountDecimal] = useState("");
+  const [receiveDecimals, setReceiveDecimals] = useState("7");
+  const [anchorToken, setAnchorToken] = useState("");
+  const [liveQuote, setLiveQuote] = useState<Sep38Quote | null>(null);
+  const [fetchingQuote, setFetchingQuote] = useState(false);
   const [checkResult, setCheckResult] = useState<SigningCheckResult | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -97,6 +113,38 @@ export default function FxSlippageGuardPanel({
       );
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
+    }
+  }
+
+  async function handleFetchLiveQuote() {
+    setError(null);
+    setCheckResult(null);
+    if (!anchorConfig) {
+      setError(t("anchor.notConfigured"));
+      return;
+    }
+    setFetchingQuote(true);
+    try {
+      const decimals = Number(receiveDecimals);
+      const client = new AnchorLiveClient({
+        homeDomain: anchorConfig.homeDomain,
+        authToken: anchorToken || undefined,
+      });
+      const quote = await client.getSep38Quote({
+        sellAsset: sellAssetId.trim(),
+        buyAsset: buyAssetId.trim(),
+        sellAmount: sellAmountDecimal.trim(),
+      });
+      const smallest = decimalToSmallestUnits(quote.buyAmount, decimals);
+      setLiveQuote(quote);
+      setPreviewReceiveInput(smallest.toString());
+      const code = buyAssetId.trim().split(":")[1];
+      if (code) setReceiveAsset(code);
+    } catch (err) {
+      setLiveQuote(null);
+      setError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setFetchingQuote(false);
     }
   }
 
@@ -181,6 +229,90 @@ export default function FxSlippageGuardPanel({
         {t("fx.introRest")}
       </p>
 
+      {flowType === "sep38_quote" ? (
+        <div style={{ marginTop: "1rem" }}>
+          <p className="muted">
+            {anchorConfig
+              ? t("anchor.liveConfigured", { domain: anchorConfig.homeDomain })
+              : t("anchor.notConfigured")}
+          </p>
+          {anchorConfig ? (
+            <>
+              <div
+                className="row"
+                style={{ gap: "0.75rem", flexWrap: "wrap", marginTop: "0.75rem" }}
+              >
+                <label>
+                  {t("anchor.sellAssetId")}
+                  <input
+                    value={sellAssetId}
+                    onChange={(e) => setSellAssetId(e.target.value)}
+                  />
+                </label>
+                <label>
+                  {t("anchor.buyAssetId")}
+                  <input
+                    value={buyAssetId}
+                    onChange={(e) => setBuyAssetId(e.target.value)}
+                  />
+                </label>
+                <label>
+                  {t("anchor.sellAmountDecimal")}
+                  <input
+                    value={sellAmountDecimal}
+                    onChange={(e) => setSellAmountDecimal(e.target.value)}
+                  />
+                </label>
+                <label>
+                  {t("anchor.receiveDecimals")}
+                  <input
+                    value={receiveDecimals}
+                    onChange={(e) => setReceiveDecimals(e.target.value)}
+                  />
+                </label>
+                <label>
+                  {t("anchor.token")}
+                  <input
+                    type="password"
+                    autoComplete="off"
+                    value={anchorToken}
+                    onChange={(e) => setAnchorToken(e.target.value)}
+                  />
+                </label>
+              </div>
+              <button
+                type="button"
+                onClick={handleFetchLiveQuote}
+                disabled={fetchingQuote}
+                style={{ marginTop: "0.75rem" }}
+              >
+                {fetchingQuote ? t("anchor.fetching") : t("anchor.fetchQuote")}
+              </button>
+              {liveQuote ? (
+                <p role="status" style={{ marginTop: "0.75rem" }}>
+                  {t("anchor.liveQuoteResult", {
+                    buyAmount: liveQuote.buyAmount,
+                    price: liveQuote.price,
+                    expiresAt: liveQuote.expiresAt,
+                  })}{" "}
+                  {t("anchor.liveSource", {
+                    time: new Date(liveQuote.fetchedAt).toISOString(),
+                  })}
+                </p>
+              ) : (
+                <p className="muted" style={{ marginTop: "0.75rem" }}>
+                  {t("anchor.userEntered")}
+                </p>
+              )}
+            </>
+          ) : (
+            <p className="muted" style={{ marginTop: "0.75rem" }}>
+              {t("anchor.userEntered")}
+            </p>
+          )}
+        </div>
+      ) : null}
+
       <div
         className="row"
         style={{ gap: "0.75rem", flexWrap: "wrap", marginTop: "1rem" }}
@@ -235,7 +367,10 @@ export default function FxSlippageGuardPanel({
           {t("fx.previewedReceive")}
           <input
             value={previewReceiveInput}
-            onChange={(e) => setPreviewReceiveInput(e.target.value)}
+            onChange={(e) => {
+              setPreviewReceiveInput(e.target.value);
+              setLiveQuote(null);
+            }}
           />
         </label>
 

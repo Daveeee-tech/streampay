@@ -111,6 +111,9 @@ export interface MessageParams {
   "offramp.refundAmount": { asset: string };
   "offramp.moneyIs": { headline: string; location: string };
   "offramp.refundedTotal": { total: string; asset: string; count: number; offrampId: string };
+  "anchor.liveConfigured": { domain: string };
+  "anchor.liveQuoteResult": { buyAmount: string; price: string; expiresAt: string };
+  "anchor.liveSource": { time: string };
   "travel.status": { status: string };
   "templateAnalytics.freshness": { ledger: number; lagSeconds: number; events: number; status: string };
   "templateAnalytics.version": { id: number; version: number };
@@ -222,6 +225,9 @@ export const MESSAGE_SAMPLES: { [K in keyof MessageParams]: MessageParams[K] } =
   "offramp.refundAmount": { asset: "USDC" },
   "offramp.moneyIs": { headline: "Refunded", location: "wallet" },
   "offramp.refundedTotal": { total: "12.5", asset: "USDC", count: 1, offrampId: "anchor-1" },
+  "anchor.liveConfigured": { domain: "anchor.example.com" },
+  "anchor.liveQuoteResult": { buyAmount: "15005", price: "1500", expiresAt: "2026-12-18T12:05:00Z" },
+  "anchor.liveSource": { time: "2026-12-18T12:00:00Z" },
   "travel.status": { status: "Below operator threshold" },
   "templateAnalytics.freshness": { ledger: 123456, lagSeconds: 5, events: 2, status: "In SLO" },
   "templateAnalytics.version": { id: 3, version: 2 },

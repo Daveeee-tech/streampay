@@ -6,15 +6,29 @@ StreamPay's off-device notification layer extends `webhook`, `email`, and `teleg
 
 Never commit provider credentials or VAPID private keys. Configure them via environment variables:
 
-- **SMS (`SmsProvider`)** — all three are required; without them SMS is
-  **fail-closed**: verification requests return `503` with a clear error,
-  no code is issued, and notification delivery reports failure instead of
-  claiming a simulated send:
+- **SMS via Twilio (`twilioSmsProviderFromEnv`, preferred)** — real
+  Programmable Messaging REST integration (`POST
+  https://api.twilio.com/2010-04-01/Accounts/<SID>/Messages.json`, Basic
+  auth, form-encoded `To`/`From`/`Body`, via `fetch`, no SDK). Requires:
+  - `TWILIO_ACCOUNT_SID` (`AC…`)
+  - `TWILIO_AUTH_TOKEN`
+  - `TWILIO_FROM_NUMBER` (E.164, e.g. `+15551234567`) **or**
+    `TWILIO_MESSAGING_SERVICE_SID` (`MG…`)
+  Success is reported only on a Twilio 2xx with a Message SID in a
+  non-failed status; Twilio error `21610` (recipient replied STOP) maps
+  to permanent unsubscribe. The Twilio Messages API has no
+  idempotency-key support, so the dispatcher's delivered-key record is
+  the duplicate-send guard.
+- **SMS generic fallback (`SmsProvider`)** — used only when Twilio is not
+  configured; all three are required:
   - `SMS_PROVIDER_API_URL` (HTTPS endpoint receiving
     `POST { to, from, body, idempotencyKey }` with a bearer key; return
     2xx only when the carrier accepted the message)
   - `SMS_PROVIDER_API_KEY`
   - `SMS_SENDER_NUMBER` (E.164 format, e.g. `+15551234567`)
+- Without either provider SMS is **fail-closed**: verification requests
+  return `503` with a clear error, no code is issued, and notification
+  delivery reports failure instead of claiming a simulated send.
 - **Web Push (`WebPushProvider`)**:
   - `WEB_PUSH_VAPID_PUBLIC_KEY`
   - `WEB_PUSH_VAPID_PRIVATE_KEY`

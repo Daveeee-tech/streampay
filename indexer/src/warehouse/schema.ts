@@ -11,7 +11,7 @@ export const WAREHOUSE_SCHEMA_VERSION = "1.0.0";
 
 export interface WarehouseColumnDef {
   name: string;
-  type: "STRING" | "INT64" | "TIMESTAMP" | "BOOL" | "JSON";
+  type: "STRING" | "INT64" | "TIMESTAMP" | "BOOL" | "JSON" | "DATE";
   nullable: boolean;
   description: string;
 }
@@ -34,7 +34,7 @@ export const WAREHOUSE_SCHEMA_REGISTRY: Record<string, WarehouseSchemaEntry> = {
       { name: "name", type: "STRING", nullable: false, description: "Contract event name" },
       { name: "ledger", type: "INT64", nullable: false, description: "Stellar ledger sequence" },
       { name: "token", type: "STRING", nullable: false, description: "Token contract or asset code" },
-      { name: "dt", type: "STRING", nullable: false, description: "UTC partition date YYYY-MM-DD" },
+      { name: "dt", type: "DATE", nullable: false, description: "UTC partition date YYYY-MM-DD (BigQuery DAY partition field)" },
       { name: "ingested_at", type: "TIMESTAMP", nullable: false, description: "Indexer ingestion timestamp" },
       { name: "retracted_at", type: "TIMESTAMP", nullable: true, description: "Reorg tombstone timestamp" },
       { name: "retract_reason", type: "STRING", nullable: true, description: "Reorg tombstone reason" },
@@ -54,7 +54,7 @@ export const WAREHOUSE_SCHEMA_REGISTRY: Record<string, WarehouseSchemaEntry> = {
       { name: "withdrawn", type: "STRING", nullable: false, description: "Withdrawn in smallest units" },
       { name: "status", type: "STRING", nullable: false, description: "Stream status" },
       { name: "last_ledger", type: "INT64", nullable: false, description: "Last updated ledger" },
-      { name: "dt", type: "STRING", nullable: false, description: "UTC partition date YYYY-MM-DD" },
+      { name: "dt", type: "DATE", nullable: false, description: "UTC partition date YYYY-MM-DD (BigQuery DAY partition field)" },
     ],
   },
   "analytics@1.0.0": {
@@ -64,7 +64,7 @@ export const WAREHOUSE_SCHEMA_REGISTRY: Record<string, WarehouseSchemaEntry> = {
       { name: "_op", type: "STRING", nullable: false, description: "upsert" },
       { name: "token", type: "STRING", nullable: false, description: "Token contract address" },
       { name: "bucket_start_ms", type: "INT64", nullable: false, description: "Bucket epoch ms" },
-      { name: "dt", type: "STRING", nullable: false, description: "UTC partition date YYYY-MM-DD" },
+      { name: "dt", type: "DATE", nullable: false, description: "UTC partition date YYYY-MM-DD (BigQuery DAY partition field)" },
       { name: "funded", type: "STRING", nullable: false, description: "Funded smallest units" },
       { name: "claimed", type: "STRING", nullable: false, description: "Claimed smallest units" },
       { name: "settled", type: "STRING", nullable: false, description: "Settled smallest units" },

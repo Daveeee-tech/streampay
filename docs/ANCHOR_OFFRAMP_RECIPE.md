@@ -225,7 +225,7 @@ node scripts/anchor_offramp_demo.js
 
 ## 7. Runbook: Failure Taxonomy, Recovery States & Operator Guidance (#776)
 
-StreamPay is **anchor-agnostic** by design: there is no named anchor partner, no availability commitment, and no anchor-specific code path outside a generic SEP-1/10/24/38 client (`frontend/lib/offramp.ts`). StreamPay never holds fiat, never collects or stores KYC/bank details, and never custodies funds in this flow.
+StreamPay is **anchor-agnostic** by design: there is no named anchor partner, no availability commitment, and no anchor-specific code path outside a generic SEP-1/24/38 client (`frontend/lib/anchor-live.ts`, recovery taxonomy in `frontend/lib/offramp.ts`). StreamPay never holds fiat, never collects or stores KYC/bank details, and never custodies funds in this flow.
 
 ### Failure Class Reference
 
@@ -246,4 +246,4 @@ StreamPay is **anchor-agnostic** by design: there is no named anchor partner, no
 
 ### UI Wiring
 
-`frontend/components/OfframpRecoveryPanel.tsx` is mounted on the stream detail page (`/stream/[id]`) with the real stream id, asset code, available amount, and withdrawn state. It registers the session in `OfframpSessionManager` (idempotent per stream + anchor transaction), records the Stellar payment submission once so retries cannot double-pay, reconciles refunds with tx-hash deduplication, and renders `classifyOfframpFailure` recovery states. There is no live anchor connection yet: SEP-24 status, error codes, and refund details are entered by the user from their own anchor session, and the panel says so.
+`frontend/components/OfframpRecoveryPanel.tsx` is mounted on the stream detail page (`/stream/[id]`) with the real stream id, asset code, available amount, and withdrawn state. It registers the session in `OfframpSessionManager` (idempotent per stream + anchor transaction), records the Stellar payment submission once so retries cannot double-pay, reconciles refunds with tx-hash deduplication, and renders `classifyOfframpFailure` recovery states. Live anchor connection: set `NEXT_PUBLIC_ANCHOR_HOME_DOMAIN` to an anchor home domain and `frontend/lib/anchor-live.ts` discovers `TRANSFER_SERVER_SEP0024` / `ANCHOR_QUOTE_SERVER` from `https://<domain>/.well-known/stellar.toml` (top-level HTTPS endpoints only), polls `GET /transaction?id=` for SEP-24 status (terminal-status stop, stale data fails closed with `AnchorStaleError` instead of being presented as live), and fetches SEP-38 firm quotes via `POST /quote` (expired quotes rejected). SEP-38 `/quote` and SEP-24 `/transaction` normally require a SEP-10 JWT: the user pastes the token from their own anchor session into the panel (memory only, never stored or put in env); a 401 surfaces as an error, never simulated data. With no anchor configured, both panels show labelled user-entered fallback only. A wallet-signed SEP-10 challenge flow and a named live anchor partner remain operator choices, not code defaults.
