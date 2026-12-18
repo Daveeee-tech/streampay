@@ -14,6 +14,12 @@ import { WebhookSubscriptionRegistry, SubscriptionError } from "./webhooks/regis
 import { TenantDirectory, directoryFromEnv, type Principal } from "./webhooks/tenants.js";
 import { WebhookMetrics } from "./webhooks/metrics.js";
 import { SecretCipher } from "./webhooks/secrets.js";
+import { WebhookSelfService } from "./webhooks/self-service.js";
+import {
+  pollAutomationEvents,
+  computeAccrualSnapshot,
+  buildDraftStreamIntent,
+} from "./integrations/automation.js";
 import { sanitizeAttributes, sanitizeError } from "./privacy.js";
 import {
   RetentionConfigError,
@@ -1100,6 +1106,10 @@ export function createApp(
         res.status(503).json({ error: "Webhook dispatcher not configured", code: "dispatcher_unavailable" });
         return;
       }
+      if (webhookSelfService) {
+        const keyId = typeof req.body?.key_id === "string" ? req.body.key_id : undefined;
+        return await webhookSelfService.testFire(principal, routeId(req), { keyId });
+      }
       // Ownership is checked before the dispatcher, which is tenant-blind.
       if (webhookApi) webhookApi.registry.get(principal, routeId(req));
       return await dispatcher.testFireEndpoint(routeId(req));
@@ -1220,6 +1230,211 @@ export function createApp(
       return webhookApi!.registry.retireExpiredRotations();
     })
   );
+
+  // ── Webhook signing-key self-service, test-fire & delivery inspector (#810) ─
+  const webhookSelfService = webhookApi
+    ? new WebhookSelfService({
+        db: store.db,
+        store: store.webhooks,
+        registry: webhookApi.registry,
+        dispatcher,
+        cipher: SecretCipher.fromEnv(),
+      })
+    : null;
+
+  app.get(
+    "/api/webhooks/endpoints/:id/keys",
+    tenantRoute((principal, req, res) => {
+      if (!webhookSelfService) {
+        res.status(503).json({ error: "webhook registry not configured", code: "registry_unavailable" });
+        return;
+      }
+      return { keys: webhookSelfService.listKeys(principal, routeId(req)) };
+    })
+  );
+
+  app.post(
+    "/api/webhooks/endpoints/:id/keys",
+    tenantRoute((principal, req, res) => {
+      if (!webhookSelfService) {
+        res.status(503).json({ error: "webhook registry not configured", code: "registry_unavailable" });
+        return;
+      }
+      const { label } = req.body || {};
+      const created = webhookSelfService.createKey(
+        principal,
+        routeId(req),
+        typeof label === "string" ? label : undefined,
+      );
+      res.status(201);
+      return created;
+    })
+  );
+
+  app.post(
+    "/api/webhooks/endpoints/:id/keys/rotate",
+    tenantRoute((principal, req, res) => {
+      if (!webhookSelfService) {
+        res.status(503).json({ error: "webhook registry not configured", code: "registry_unavailable" });
+        return;
+      }
+      const { overlap_seconds, label } = req.body || {};
+      return webhookSelfService.rotateKey(
+        principal,
+        routeId(req),
+        overlap_seconds !== undefined ? Number(overlap_seconds) : undefined,
+        typeof label === "string" ? label : undefined,
+      );
+    })
+  );
+
+  app.post(
+    "/api/webhooks/endpoints/:id/keys/:keyId/revoke",
+    tenantRoute((principal, req, res) => {
+      if (!webhookSelfService) {
+        res.status(503).json({ error: "webhook registry not configured", code: "registry_unavailable" });
+        return;
+      }
+      const keyId = String(req.params.keyId ?? "");
+      return webhookSelfService.revokeKey(principal, routeId(req), keyId);
+    })
+  );
+
+  app.get(
+    "/api/webhooks/endpoints/:id/deliveries",
+    tenantRoute((principal, req, res) => {
+      if (!webhookSelfService) {
+        res.status(503).json({ error: "webhook registry not configured", code: "registry_unavailable" });
+        return;
+      }
+      const eventId = typeof req.query.event_id === "string" ? req.query.event_id : undefined;
+      const limit = parseLimit(req.query.limit, 50, 100);
+      return { deliveries: webhookSelfService.inspectDeliveries(principal, routeId(req), { eventId, limit }) };
+    })
+  );
+
+  app.post(
+    "/api/webhooks/deliveries/:id/replay",
+    tenantRoute((principal, req, res) => {
+      if (!webhookSelfService) {
+        res.status(503).json({ error: "webhook registry not configured", code: "registry_unavailable" });
+        return;
+      }
+      return webhookSelfService.replayDelivery(principal, routeId(req));
+    })
+  );
+
+  app.get(
+    "/api/webhooks/audit",
+    tenantRoute((principal, req, res) => {
+      if (!webhookSelfService) {
+        res.status(503).json({ error: "webhook registry not configured", code: "registry_unavailable" });
+        return;
+      }
+      return { entries: webhookSelfService.listAuditLogs(principal, parseLimit(req.query.limit, 50, 200)) };
+    })
+  );
+
+  // ── Automation integrations: polling fallback & safe actions (#813) ────────
+  app.get("/api/integrations/events/poll", (req, res) => {
+    const cursor = typeof req.query.cursor === "string" ? req.query.cursor : undefined;
+    const limit = parseLimit(req.query.limit, 25, 100);
+    const eventTypes =
+      typeof req.query.event_types === "string" && req.query.event_types.trim().length > 0
+        ? req.query.event_types.split(",").map((s) => s.trim()).filter(Boolean)
+        : undefined;
+
+    const rows = store.db
+      .prepare(
+        `SELECT id, stream_id, name, ledger_closed_at, payload
+         FROM events ORDER BY ledger ASC, id ASC LIMIT 1000`,
+      )
+      .all() as Array<{
+      id: number | string;
+      stream_id: string | null;
+      name: string;
+      ledger_closed_at: string;
+      payload: string;
+    }>;
+
+    const rawEvents = rows.map((r) => ({
+      id: String(r.id),
+      name: r.name,
+      streamId: r.stream_id,
+      ledgerClosedAt: r.ledger_closed_at,
+      data: (() => {
+        try {
+          return JSON.parse(r.payload || "{}") as Record<string, unknown>;
+        } catch {
+          return {};
+        }
+      })(),
+    }));
+
+    const result = pollAutomationEvents(rawEvents, { cursor, limit, eventTypes });
+    if (result.resync_required) {
+      res.status(410).json(result);
+      return;
+    }
+    res.json(result);
+  });
+
+  app.get("/api/integrations/streams/:id", (req, res) => {
+    const stream = store.getStream(routeId(req));
+    if (!stream) {
+      res.status(404).json({ error: "Stream not found", code: "not_found" });
+      return;
+    }
+    const snapshot = computeAccrualSnapshot({
+      id: String(stream.id),
+      sender: stream.sender ?? "",
+      recipient: stream.recipient ?? "",
+      token: stream.token ?? "",
+      deposit: String(stream.deposit),
+      withdrawn: String(stream.withdrawn),
+      start_time: Number(stream.startTime ?? 0),
+      end_time: Number(stream.endTime ?? 0),
+      status: stream.status,
+    });
+    res.json({ stream, accrual: snapshot });
+  });
+
+  app.get("/api/integrations/streams", (req, res) => {
+    const address = typeof req.query.address === "string" ? req.query.address.trim() : "";
+    if (!address) {
+      res.status(400).json({ error: "address query parameter is required", code: "invalid_request" });
+      return;
+    }
+    const limit = parseLimit(req.query.limit, 25, 100);
+    const offset = Math.max(0, Number(req.query.offset || 0) || 0);
+    const all = store.listStreamsByRecipient(address);
+    const page = all.slice(offset, offset + limit);
+    res.json({
+      address,
+      total: all.length,
+      limit,
+      offset,
+      has_more: offset + limit < all.length,
+      streams: page,
+    });
+  });
+
+  app.post("/api/integrations/draft-stream", (req, res) => {
+    try {
+      const { recipient, token, amount, duration_seconds, memo, app_base_url } = req.body || {};
+      const draft = buildDraftStreamIntent({
+        recipient,
+        token,
+        amount: String(amount ?? ""),
+        duration_seconds: Number(duration_seconds),
+        memo: typeof memo === "string" ? memo : undefined,
+        app_base_url: typeof app_base_url === "string" ? app_base_url : undefined,
+      });
+      res.status(201).json(draft);
+    } catch (err: unknown) {
+      res.status(400).json({ error: sanitizeError(err), code: "invalid_draft_stream" });
+    }
+  });
 
   // ── Anomaly detection API (issue #582) ─────────────────────────────────────
   // Rules are configuration, detections are evidence, and a detection is only

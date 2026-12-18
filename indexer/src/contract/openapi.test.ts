@@ -789,6 +789,39 @@ describe("indexer read-API routes conform to openapi.json", () => {
     assertResponse("getAuditExport", invalid.status, invalid.json);
   });
 
+  it("exercises #810 webhook self-service and #813 integration endpoints", async () => {
+    const keysList = await request(baseUrl, `/api/webhooks/endpoints/${webhookEndpointId}/keys`);
+    assertResponse("listWebhookSigningKeys", keysList.status, keysList.json);
+
+    const inspectDel = await request(baseUrl, `/api/webhooks/endpoints/${webhookEndpointId}/deliveries`);
+    assertResponse("inspectWebhookEndpointDeliveries", inspectDel.status, inspectDel.json);
+
+    const auditLogs = await request(baseUrl, "/api/webhooks/audit");
+    assertResponse("listWebhookAuditLogs", auditLogs.status, auditLogs.json);
+
+    const poll = await request(baseUrl, "/api/integrations/events/poll?limit=10");
+    assert.equal(poll.status, 200);
+    assertResponse("pollIntegrationEvents", poll.status, poll.json);
+    assert.equal(poll.json.resync_required, false);
+
+    const streamsByAddr = await request(baseUrl, "/api/integrations/streams?address=GAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAWHF");
+    assert.equal(streamsByAddr.status, 200);
+    assertResponse("listIntegrationStreamsByAddress", streamsByAddr.status, streamsByAddr.json);
+
+    const streamSnap = await request(baseUrl, "/api/integrations/streams/1");
+    assert.equal(streamSnap.status, 200);
+    assertResponse("getIntegrationStreamSnapshot", streamSnap.status, streamSnap.json);
+
+    const draft = await request(baseUrl, "/api/integrations/draft-stream", "POST", {
+      recipient: Keypair.random().publicKey(),
+      token: "USDC",
+      amount: "500",
+      duration_seconds: 86400,
+    });
+    assert.equal(draft.status, 201);
+    assert.equal(draft.json.custodial, false);
+  });
+
   it("exercises every documented operation", () => {
     const untested = [...operations.keys()].filter((operationId) => !exercised.has(operationId));
     assert.deepEqual(untested, [], `openapi.json documents operations with no contract test: ${untested.join(", ")}`);

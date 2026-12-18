@@ -384,3 +384,25 @@ objective — one slow delivery is an incident, a sustained rate is an alarm. Th
 are exposed as `streampay_webhook_*` series on `/metrics` and per tenant through
 `GET /api/webhooks/sla`; `infra/observability/prometheus/rules/alerts.yml` alerts on
 `streampay_webhook_sla_breach_alarm` and the per-tenant gauge.
+
+---
+
+## 8. Signing-Key Self-Service, Dual-Key Overlap & Delivery Inspector (Issue #810)
+
+Tenants manage per-endpoint signing keys, test deliveries, and delivery inspection without operator intervention:
+
+- `GET /api/webhooks/endpoints/:id/keys` — List signing keys (`key_id`, `fingerprint`, `status`, `overlap_expires_at`, `created_at`, `revoked_at`). Plaintext secrets are never returned here.
+- `POST /api/webhooks/endpoints/:id/keys` — Mint a new active signing key (plaintext `secret` shown once).
+- `POST /api/webhooks/endpoints/:id/keys/rotate` — Rotate to a new key with configurable `overlap_seconds` (default 24h). During the overlap window, every delivery emits dual `v1` signatures (`t=<ts>,v1=<new>,v1=<old>`).
+- `POST /api/webhooks/endpoints/:id/keys/:keyId/revoke` — Immediately revoke a key so it stops signing new deliveries; previously delivered payloads remain historically verifiable against archived keys.
+- `POST /api/webhooks/endpoints/:id/test` — Sends a `stream_ping` test event through the real `WebhookDispatcher` (SSRF guards + per-endpoint rate limiting enforced). Accepts optional `{ "key_id": "..." }`.
+- `GET /api/webhooks/endpoints/:id/deliveries?event_id=...` — Inspects delivery attempts, HTTP status, latency (`latency_ms`), `response_snippet`, `next_retry_at`, and `dead_letter` state.
+- `POST /api/webhooks/deliveries/:id/replay` — Manually re-queues a failed or dead-lettered delivery without duplicating its logical `event_id`.
+- `GET /api/webhooks/audit` — Tenant-scoped audit log for `key_create`, `key_rotate`, `key_revoke`, `test_fire`, and `delivery_replay` (zero secret material logged).
+
+### Dual-Key Overlap & Clock Skew Verification
+
+Consumers verifying `Streampay-Signature` during a rotation window MUST:
+1. Enforce timestamp tolerance (`|now - t| <= 300` seconds by default) to reject replayed or excessively skewed deliveries.
+2. Parse **all** `v1=` tokens in the header and accept the request if **any** `v1` matches either the new or previous secret in constant time (`crypto.timingSafeEqual`).
+3. Reject the previous secret once the configured overlap window expires or after explicit revocation.
