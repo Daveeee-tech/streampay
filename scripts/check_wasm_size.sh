@@ -14,8 +14,10 @@
 #
 # Budgets (KiB, overridable for a deliberate, reviewed bump):
 #   WASM_SIZE_BUDGET_KB        core  (default 127, mirrors ci.yml)
-#   ADMIN_WASM_SIZE_BUDGET_KB  admin (default 112; 98,564 B pre-#788,
-#                              103,430 B with the template registry)
+#   ADMIN_WASM_SIZE_BUDGET_KB  admin (default 120; 98,564 B pre-#788,
+#                              103,430 B with the template registry,
+#                              119,410 B after batch creation, templates
+#                              and hook registration moved here from core)
 #
 # Wiring: `npm run wasm:size`, and scripts/deploy_testnet.sh runs it after
 # building both artifacts. Adding it to the CI contract job (which today
@@ -71,5 +73,5 @@ ADMIN_WASM="${2:-$REPO_ROOT/target/wasm32v1-none/release/stream_admin.wasm}"
 
 status=0
 check_one "core" "$CORE_WASM" "${WASM_SIZE_BUDGET_KB:-127}" || status=1
-check_one "admin" "$ADMIN_WASM" "${ADMIN_WASM_SIZE_BUDGET_KB:-112}" || status=1
+check_one "admin" "$ADMIN_WASM" "${ADMIN_WASM_SIZE_BUDGET_KB:-120}" || status=1
 exit "$status"

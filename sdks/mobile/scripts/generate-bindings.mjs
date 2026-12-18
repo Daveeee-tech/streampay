@@ -4,7 +4,7 @@
  *
  * Inputs
  *   sdks/spec/streampay.spec.json   contract IR (read-only operations + Stream)
- *   frontend/lib/errors.ts          canonical error catalog (99 contract codes)
+ *   frontend/lib/errors.ts          canonical error catalog (one entry per contract code)
  *
  * Outputs
  *   sdks/mobile/src/streampay.udl

@@ -63,7 +63,7 @@ const ADMIN_CONTRACT_ID =
 /** Deployed contract id — sponsors' signed intents are bound to it. */
 export const STREAMING_CONTRACT_ID = CONTRACT_ID;
 
-/** Deployed stream-admin contract id (#441): batch claims live there. */
+/** Deployed stream-admin contract id (#441): batch claims, batch creation, templates, and hook registration live there. */
 export const STREAM_ADMIN_CONTRACT_ID = ADMIN_CONTRACT_ID;
 
 function contract(): Contract {
@@ -425,7 +425,7 @@ export async function createStreamFromTemplate(
   const start = BigInt(Math.floor(Date.now() / 1000) + 1);
   await ensureAllowance(sender, token, args.deposit, signer);
   const op = buildInstantiateTemplateOperation(
-    CONTRACT_ID,
+    configuredAdminContractId(),
     args.templateId,
     args.templateVersion,
     sender,
@@ -474,7 +474,9 @@ export async function createStreams(
       )
     );
   });
-  const op = contract().call(
+  // `create_streams` lives on the stream-admin contract (core Wasm-size
+  // budget); it loops the core's `create_stream_with_oracle` per entry.
+  const op = new Contract(configuredAdminContractId()).call(
     "create_streams",
     scAddr(sender),
     xdr.ScVal.scvVec(inputs)

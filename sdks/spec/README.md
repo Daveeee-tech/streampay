@@ -36,6 +36,7 @@ IR types are a small language:
 | `{ "vec": T }` | `Vec<T>` |
 | `{ "option": T }` | `Option<T>` |
 | `{ "result": { "ok": T, "err": E } }` | `Result<T, E>` |
+| `{ "tuple": [T, U] }` | `(T, U)` (fixed-arity vec on the wire) |
 | `void` | `()` |
 | `Name` | a contract struct / enum / payload enum | language-specific (see each SDK) |
 

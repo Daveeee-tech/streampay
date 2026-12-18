@@ -51,13 +51,14 @@ class SpecError(ValueError):
 
 @dataclass(frozen=True)
 class TypeRef:
-    """A primitive, named type, or one of the three IR containers."""
+    """A primitive, named type, or one of the four IR containers."""
 
     kind: str
     name: str | None = None
     item: TypeRef | None = None
     ok: TypeRef | None = None
     err: TypeRef | None = None
+    items: tuple[TypeRef, ...] = ()
 
     @property
     def label(self) -> str:
@@ -73,6 +74,8 @@ class TypeRef:
         if self.kind == "result":
             assert self.ok is not None
             return "result:" + self.ok.label
+        if self.kind == "tuple":
+            return "tuple:<" + ",".join(item.label for item in self.items) + ">"
         raise SpecError(f"unknown type kind {self.kind!r}")
 
     @property
@@ -97,6 +100,9 @@ class TypeRef:
                 if value.err.kind == "named" and value.err.name not in found:
                     assert value.err.name is not None
                     found.append(value.err.name)
+            elif value.kind == "tuple":
+                for item in value.items:
+                    walk(item)
 
         walk(self)
         return tuple(found)
@@ -312,13 +318,21 @@ def _type(value: Any, label: str) -> TypeRef:
         if value in PRIMITIVES:
             return TypeRef("primitive", name=value)
         return TypeRef("named", name=_name(value, label, _PASCAL))
-    entry = _mapping(value, label, set(), {"vec", "option", "result"})
+    entry = _mapping(value, label, set(), {"vec", "option", "result", "tuple"})
     if len(entry) != 1:
-        raise SpecError(f"{label} must contain exactly one of vec, option, result")
+        raise SpecError(f"{label} must contain exactly one of vec, option, result, tuple")
     if "vec" in entry:
         return TypeRef("vec", item=_type(entry["vec"], f"{label}.vec"))
     if "option" in entry:
         return TypeRef("option", item=_type(entry["option"], f"{label}.option"))
+    if "tuple" in entry:
+        items = _list(entry["tuple"], f"{label}.tuple")
+        if len(items) < 2:
+            raise SpecError(f"{label}.tuple needs at least two element types")
+        return TypeRef(
+            "tuple",
+            items=tuple(_type(item, f"{label}.tuple[{index}]") for index, item in enumerate(items)),
+        )
     result = _mapping(entry["result"], f"{label}.result", {"ok", "err"})
     return TypeRef(
         "result",
@@ -522,6 +536,13 @@ def parse_spec(value: SpecIR | Mapping[str, Any] | str | bytes) -> SpecIR:
             if value.ok.is_void or value.err.kind != "named" or value.err.name not in ("StreamError", "unknown"):
                 raise SpecError(f"{label} has an invalid result payload")
             check_type(value.ok, label)
+        elif value.kind == "tuple":
+            # Soroban encodes a tuple as a fixed-arity vec; elements are
+            # plain values, so void/result elements have no wire form.
+            for item in value.items:
+                if item.is_void:
+                    raise SpecError(f"{label} cannot contain void")
+                check_type(item, label)
         elif value.is_void and not allow_void:
             raise SpecError(f"{label} cannot be void")
 

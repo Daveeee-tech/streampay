@@ -1,8 +1,11 @@
 /**
  * batch — create several streams in one transaction.
  *
- * `createStreams` is all-or-nothing: one authorization, one token pull per
- * token, and any invalid entry reverts the whole batch. `createStreamsBatch`
+ * Batch creation lives on the admin contract (`client.admin.*`, needs
+ * `adminContractId`), which loops the core creation per entry.
+ * `createStreams` is all-or-nothing: one authorization, one deposit+fee
+ * pull per stream, and any invalid entry reverts the whole batch.
+ * `createStreamsBatch`
  * is best-effort per entry: it reports every failure in the result vector and
  * keeps the streams that did succeed.
  */
@@ -16,13 +19,14 @@ const now = BigInt(Math.floor(Date.now() / 1000));
 
 const client = new StreamPayClient({
   contractId: process.env.STREAM_CONTRACT_ID!,
+  adminContractId: process.env.ADMIN_CONTRACT_ID!,
   rpcUrl: "https://soroban-testnet.stellar.org",
   networkPassphrase: Networks.TESTNET,
   signer: signerFromKeypair(sender),
 });
 
 // 1) Atomic batch: every entry validates, or nothing is created.
-const ids = await client.createStreams({
+const ids = await client.admin.createStreams({
   sender: sender.publicKey(),
   inputs: [
     { recipient, token, depositAmount: 5_000_000n, startTime: now + 1n, endTime: now + 3_600n, cancelable: true },
@@ -33,7 +37,7 @@ console.log(ids);
 // [2n, 3n]
 
 // 2) Per-entry batch: failures are returned, successful entries are kept.
-const results = await client.createStreamsBatch({
+const results = await client.admin.createStreamsBatch({
   entries: [
     { sender: sender.publicKey(), recipient, token, deposit: 5_000_000n, startTime: now + 1n, endTime: now + 3_600n, cancelable: true },
     { sender: sender.publicKey(), recipient, token, deposit: 5_000_000n, startTime: now + 3_600n, endTime: now + 1n, cancelable: true },

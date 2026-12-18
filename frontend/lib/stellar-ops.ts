@@ -68,13 +68,14 @@ export function buildCreateStreamOperationForDays(
 }
 
 /**
- * Instantiate an approved template (#566/#792): the contract reads the
- * locked token/duration/cancelable/oracle fields and deposit bounds from
- * the pinned template itself and records lineage, so none of them are
- * caller-supplied here.
+ * Instantiate an approved template (#566/#792) on the stream-admin
+ * contract (templates moved there for the core Wasm-size budget): the
+ * contract reads the locked token/duration/cancelable/oracle fields and
+ * deposit bounds from the pinned template itself and records lineage, so
+ * none of them are caller-supplied here.
  */
 export function buildInstantiateTemplateOperation(
-  contractId: string,
+  adminContractId: string,
   templateId: number,
   templateVersion: number,
   sender: string,
@@ -82,7 +83,7 @@ export function buildInstantiateTemplateOperation(
   deposit: string,
   startTime: bigint
 ): xdr.Operation {
-  return new Contract(contractId).call(
+  return new Contract(adminContractId).call(
     "instantiate_template",
     u32(templateId),
     u32(templateVersion),

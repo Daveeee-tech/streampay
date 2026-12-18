@@ -2036,6 +2036,46 @@
     {
       "data": [
         {
+          "name": "stream_ids",
+          "type": "Vec<u64>"
+        }
+      ],
+      "name": "StreamsCreated",
+      "owner": "admin",
+      "topics": [
+        {
+          "name": "sender",
+          "type": "Address"
+        }
+      ]
+    },
+    {
+      "data": [
+        {
+          "name": "duration",
+          "type": "u64"
+        },
+        {
+          "name": "token",
+          "type": "Address"
+        },
+        {
+          "name": "version",
+          "type": "u32"
+        }
+      ],
+      "name": "TemplateApproved",
+      "owner": "admin",
+      "topics": [
+        {
+          "name": "template_id",
+          "type": "u32"
+        }
+      ]
+    },
+    {
+      "data": [
+        {
           "name": "deprecated_at",
           "type": "u64"
         },
@@ -2053,6 +2093,38 @@
         },
         {
           "name": "version",
+          "type": "u32"
+        }
+      ]
+    },
+    {
+      "data": [
+        {
+          "name": "deposit",
+          "type": "i128"
+        },
+        {
+          "name": "recipient",
+          "type": "Address"
+        },
+        {
+          "name": "sender",
+          "type": "Address"
+        },
+        {
+          "name": "stream_id",
+          "type": "u64"
+        },
+        {
+          "name": "version",
+          "type": "u32"
+        }
+      ],
+      "name": "TemplateInstantiated",
+      "owner": "admin",
+      "topics": [
+        {
+          "name": "template_id",
           "type": "u32"
         }
       ]
@@ -2785,22 +2857,6 @@
     {
       "data": [
         {
-          "name": "stream_ids",
-          "type": "Vec<u64>"
-        }
-      ],
-      "name": "StreamsCreated",
-      "owner": "core",
-      "topics": [
-        {
-          "name": "sender",
-          "type": "Address"
-        }
-      ]
-    },
-    {
-      "data": [
-        {
           "name": "executed_at",
           "type": "u64"
         },
@@ -2893,62 +2949,6 @@
     {
       "data": [
         {
-          "name": "duration",
-          "type": "u64"
-        },
-        {
-          "name": "token",
-          "type": "Address"
-        },
-        {
-          "name": "version",
-          "type": "u32"
-        }
-      ],
-      "name": "TemplateApproved",
-      "owner": "core",
-      "topics": [
-        {
-          "name": "template_id",
-          "type": "u32"
-        }
-      ]
-    },
-    {
-      "data": [
-        {
-          "name": "deposit",
-          "type": "i128"
-        },
-        {
-          "name": "recipient",
-          "type": "Address"
-        },
-        {
-          "name": "sender",
-          "type": "Address"
-        },
-        {
-          "name": "stream_id",
-          "type": "u64"
-        },
-        {
-          "name": "version",
-          "type": "u32"
-        }
-      ],
-      "name": "TemplateInstantiated",
-      "owner": "core",
-      "topics": [
-        {
-          "name": "template_id",
-          "type": "u32"
-        }
-      ]
-    },
-    {
-      "data": [
-        {
           "name": "cancelled_by",
           "type": "Address"
         }
@@ -3007,7 +3007,7 @@
       ]
     }
   ],
-  "fingerprint": "af503979f529b8c18a85fef972b1f9355808b5bf688be40fe9c476e8f5373dca",
+  "fingerprint": "3c2ccbb2a8cc425aa428ef611e9ffbe910c97962a8c4a05c518da5305b598a1f",
   "storage_keys": [
     {
       "kind": "enum",
@@ -3184,6 +3184,43 @@
             "Address",
             "Address",
             "u64"
+          ]
+        }
+      ]
+    },
+    {
+      "kind": "enum",
+      "name": "TemplateDataKey",
+      "owner": "admin",
+      "variants": [
+        {
+          "index": 0,
+          "name": "Template",
+          "payload": [
+            "u32",
+            "u32"
+          ]
+        },
+        {
+          "index": 1,
+          "name": "LatestTemplateVersion",
+          "payload": [
+            "u32"
+          ]
+        },
+        {
+          "index": 2,
+          "name": "StreamTemplateLineage",
+          "payload": [
+            "u64"
+          ]
+        },
+        {
+          "index": 3,
+          "name": "TemplateDeprecated",
+          "payload": [
+            "u32",
+            "u32"
           ]
         }
       ]
@@ -3861,41 +3898,6 @@
     {
       "fields": [
         {
-          "name": "cancelable",
-          "type": "bool"
-        },
-        {
-          "name": "deposit",
-          "type": "i128"
-        },
-        {
-          "name": "end_time",
-          "type": "u64"
-        },
-        {
-          "name": "recipient",
-          "type": "Address"
-        },
-        {
-          "name": "sender",
-          "type": "Address"
-        },
-        {
-          "name": "start_time",
-          "type": "u64"
-        },
-        {
-          "name": "token",
-          "type": "Address"
-        }
-      ],
-      "kind": "struct",
-      "name": "BatchEntry",
-      "owner": "core"
-    },
-    {
-      "fields": [
-        {
           "name": "error_code",
           "type": "u32"
         },
@@ -3961,45 +3963,6 @@
       "kind": "struct",
       "name": "ExportSession",
       "owner": "core"
-    },
-    {
-      "kind": "enum",
-      "name": "HookEventClass",
-      "owner": "core",
-      "variants": [
-        {
-          "discriminant": 1,
-          "index": 0,
-          "name": "Withdraw"
-        },
-        {
-          "discriminant": 2,
-          "index": 1,
-          "name": "Cancel"
-        },
-        {
-          "discriminant": 3,
-          "index": 2,
-          "name": "Complete"
-        }
-      ]
-    },
-    {
-      "kind": "enum",
-      "name": "HookFailurePolicy",
-      "owner": "core",
-      "variants": [
-        {
-          "discriminant": 0,
-          "index": 0,
-          "name": "EmitAndContinue"
-        },
-        {
-          "discriminant": 1,
-          "index": 1,
-          "name": "Revert"
-        }
-      ]
     },
     {
       "kind": "enum",
@@ -4262,60 +4225,6 @@
     {
       "fields": [
         {
-          "name": "callback_contract",
-          "type": "Address"
-        },
-        {
-          "name": "failure_policy",
-          "type": "HookFailurePolicy"
-        },
-        {
-          "name": "registered_by",
-          "type": "Address"
-        },
-        {
-          "name": "selector",
-          "type": "Symbol"
-        }
-      ],
-      "kind": "struct",
-      "name": "StreamHook",
-      "owner": "core"
-    },
-    {
-      "fields": [
-        {
-          "name": "cancelable",
-          "type": "bool"
-        },
-        {
-          "name": "deposit_amount",
-          "type": "i128"
-        },
-        {
-          "name": "end_time",
-          "type": "u64"
-        },
-        {
-          "name": "recipient",
-          "type": "Address"
-        },
-        {
-          "name": "start_time",
-          "type": "u64"
-        },
-        {
-          "name": "token",
-          "type": "Address"
-        }
-      ],
-      "kind": "struct",
-      "name": "StreamInput",
-      "owner": "core"
-    },
-    {
-      "fields": [
-        {
           "name": "children",
           "type": "Vec<u64>"
         },
@@ -4326,49 +4235,6 @@
       ],
       "kind": "struct",
       "name": "StreamLineage",
-      "owner": "core"
-    },
-    {
-      "fields": [
-        {
-          "name": "cancelable",
-          "type": "bool"
-        },
-        {
-          "name": "created_at",
-          "type": "u64"
-        },
-        {
-          "name": "duration",
-          "type": "u64"
-        },
-        {
-          "name": "id",
-          "type": "u32"
-        },
-        {
-          "name": "max_deposit",
-          "type": "i128"
-        },
-        {
-          "name": "min_deposit",
-          "type": "i128"
-        },
-        {
-          "name": "token",
-          "type": "Address"
-        },
-        {
-          "name": "use_oracle",
-          "type": "bool"
-        },
-        {
-          "name": "version",
-          "type": "u32"
-        }
-      ],
-      "kind": "struct",
-      "name": "StreamTemplate",
       "owner": "core"
     },
     {
@@ -4392,21 +4258,6 @@
       ],
       "kind": "struct",
       "name": "StreamVersionReport",
-      "owner": "core"
-    },
-    {
-      "fields": [
-        {
-          "name": "template_id",
-          "type": "u32"
-        },
-        {
-          "name": "version",
-          "type": "u32"
-        }
-      ],
-      "kind": "struct",
-      "name": "TemplateLineage",
       "owner": "core"
     },
     {
@@ -4582,6 +4433,41 @@
     {
       "fields": [
         {
+          "name": "cancelable",
+          "type": "bool"
+        },
+        {
+          "name": "deposit",
+          "type": "i128"
+        },
+        {
+          "name": "end_time",
+          "type": "u64"
+        },
+        {
+          "name": "recipient",
+          "type": "Address"
+        },
+        {
+          "name": "sender",
+          "type": "Address"
+        },
+        {
+          "name": "start_time",
+          "type": "u64"
+        },
+        {
+          "name": "token",
+          "type": "Address"
+        }
+      ],
+      "kind": "struct",
+      "name": "BatchEntry",
+      "owner": "shared"
+    },
+    {
+      "fields": [
+        {
           "name": "ledger_time",
           "type": "u64"
         },
@@ -4707,6 +4593,45 @@
       "kind": "struct",
       "name": "FeeScan",
       "owner": "shared"
+    },
+    {
+      "kind": "enum",
+      "name": "HookEventClass",
+      "owner": "shared",
+      "variants": [
+        {
+          "discriminant": 1,
+          "index": 0,
+          "name": "Withdraw"
+        },
+        {
+          "discriminant": 2,
+          "index": 1,
+          "name": "Cancel"
+        },
+        {
+          "discriminant": 3,
+          "index": 2,
+          "name": "Complete"
+        }
+      ]
+    },
+    {
+      "kind": "enum",
+      "name": "HookFailurePolicy",
+      "owner": "shared",
+      "variants": [
+        {
+          "discriminant": 0,
+          "index": 0,
+          "name": "EmitAndContinue"
+        },
+        {
+          "discriminant": 1,
+          "index": 1,
+          "name": "Revert"
+        }
+      ]
     },
     {
       "kind": "enum",
@@ -5285,6 +5210,60 @@
     {
       "fields": [
         {
+          "name": "callback_contract",
+          "type": "Address"
+        },
+        {
+          "name": "failure_policy",
+          "type": "HookFailurePolicy"
+        },
+        {
+          "name": "registered_by",
+          "type": "Address"
+        },
+        {
+          "name": "selector",
+          "type": "Symbol"
+        }
+      ],
+      "kind": "struct",
+      "name": "StreamHook",
+      "owner": "shared"
+    },
+    {
+      "fields": [
+        {
+          "name": "cancelable",
+          "type": "bool"
+        },
+        {
+          "name": "deposit_amount",
+          "type": "i128"
+        },
+        {
+          "name": "end_time",
+          "type": "u64"
+        },
+        {
+          "name": "recipient",
+          "type": "Address"
+        },
+        {
+          "name": "start_time",
+          "type": "u64"
+        },
+        {
+          "name": "token",
+          "type": "Address"
+        }
+      ],
+      "kind": "struct",
+      "name": "StreamInput",
+      "owner": "shared"
+    },
+    {
+      "fields": [
+        {
           "name": "max_duration",
           "type": "u64"
         },
@@ -5412,6 +5391,49 @@
       "owner": "shared"
     },
     {
+      "fields": [
+        {
+          "name": "cancelable",
+          "type": "bool"
+        },
+        {
+          "name": "created_at",
+          "type": "u64"
+        },
+        {
+          "name": "duration",
+          "type": "u64"
+        },
+        {
+          "name": "id",
+          "type": "u32"
+        },
+        {
+          "name": "max_deposit",
+          "type": "i128"
+        },
+        {
+          "name": "min_deposit",
+          "type": "i128"
+        },
+        {
+          "name": "token",
+          "type": "Address"
+        },
+        {
+          "name": "use_oracle",
+          "type": "bool"
+        },
+        {
+          "name": "version",
+          "type": "u32"
+        }
+      ],
+      "kind": "struct",
+      "name": "StreamTemplate",
+      "owner": "shared"
+    },
+    {
       "kind": "enum",
       "name": "SwapStatus",
       "owner": "shared",
@@ -5432,6 +5454,21 @@
           "name": "Unwound"
         }
       ]
+    },
+    {
+      "fields": [
+        {
+          "name": "template_id",
+          "type": "u32"
+        },
+        {
+          "name": "version",
+          "type": "u32"
+        }
+      ],
+      "kind": "struct",
+      "name": "TemplateLineage",
+      "owner": "shared"
     },
     {
       "fields": [

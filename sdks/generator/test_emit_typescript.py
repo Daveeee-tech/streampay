@@ -42,6 +42,19 @@ class TypeScriptEmitterTest(unittest.TestCase):
             source,
         )
 
+    def test_tuple_types_render_as_fixed_arity_arrays(self) -> None:
+        raw = minimal_spec()
+        raw["functions"][0]["args"][0]["type"] = {"tuple": ["i128", "u64"]}
+        raw["functions"][0]["returns"] = {"tuple": ["i128", "i128"]}
+        source = self.render(raw)
+        self.assertIn("  id: [Int128, U64];", source)
+        self.assertIn(
+            "xdr.ScVal.scvVec([nativeToScVal(asBigInt((args.id)[0]",
+            source,
+        )
+        self.assertIn("): [bigint, bigint] {", source)
+        self.assertIn('asTuple(asNative(value), "read_demo result", 2)', source)
+
     def test_admin_methods_get_their_own_map_and_class(self) -> None:
         raw = minimal_spec()
         raw["admin_contract"] = {
