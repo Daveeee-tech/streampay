@@ -261,6 +261,9 @@ jobs:
           cargo test -p streampay-contract --lib accrual_proof --locked
           cargo test -p stream-admin --lib lineage_proof --locked
 
+      - name: Paired core + admin upgrade rehearsal
+        run: bash scripts/paired_upgrade_rehearsal.sh
+
       - name: CEI operation-order goldens
         run: cargo test -p streampay-contract --lib operation_order_matches_golden --locked
 
