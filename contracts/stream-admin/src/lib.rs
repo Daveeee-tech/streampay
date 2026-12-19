@@ -118,6 +118,8 @@ mod sponsor_test;
 
 mod template_registry_test;
 #[cfg(test)]
+mod upgrade_rehearsal_test;
+#[cfg(test)]
 mod vesting_test;
 
 #[cfg(test)]

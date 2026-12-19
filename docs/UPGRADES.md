@@ -283,3 +283,61 @@ The `new_wasm_hash` returned by `pending_upgrade` must match byte-for-byte.
 | **Unauthorized Upgrade Proposal** | Non-governor account calls `propose_upgrade`, `execute_upgrade`, `cancel_upgrade`, `set_frozen`, or `migrate_storage`. | **Governance Auth Guard**: Reverts with `StreamError::NotGovernor` (#15). |
 | **Double Migration Attempt** | Calling `migrate_storage` after `schema_version >= TARGET_SCHEMA_VERSION`. | **Idempotency Guard**: Reverts with `StreamError::AlreadyMigrated` (#23). Prevents redundant storage rewrites. |
 | **Migration Attempt on Unfrozen Contract** | Governor calls `migrate_storage` while contract is still unfrozen. | **State Precondition Guard**: Reverts with `StreamError::ContractNotFrozen` (#19). Enforces that mutations must be halted first. |
+
+---
+
+## 6. Paired core + admin upgrade rehearsal (issue #835)
+
+Issue #835 makes the split-contract upgrade path reproducible and machine-checked. The admin contract has no self-upgrade entrypoint by design, so only the core contract is upgraded in place. The admin stays paired to the same core and governor before, during, and after the upgrade.
+
+### 6.1 Pairing order (one-shot)
+
+1. Deploy core with governor `G`.
+2. Deploy admin with the same core id and the same governor `G`.
+3. Call `core.set_admin_contract(G, admin)` exactly once. It verifies that `admin.core_contract() == core` and `admin.governor() == G`. A second call reverts with `StreamError::GovernanceAlreadyInitialized`.
+4. Bootstrap governance on admin with the two signers.
+5. Create and settle streams as needed.
+6. Freeze, migrate, upgrade, and unfreeze as in sections 2-6 above.
+
+### 6.2 Rehearsal command
+
+```sh
+bash scripts/paired_upgrade_rehearsal.sh
+```
+
+The script builds both Wasm artifacts and runs:
+
+```sh
+cargo test -p stream-admin --lib upgrade_rehearsal --locked -- --nocapture
+```
+
+It sets `UPGRADE_REHEARSAL_REQUIRE_WASM=1`, so a missing artifact fails instead of skipping the test.
+
+### 6.3 What the rehearsal proves
+
+- Happy path: freeze, propose/execute core upgrade, migrate storage, unfreeze, with exact conservation of escrow, deposits, withdrawn amounts, and floor accrual at every step.
+- Pending governance proposals and pending rate changes survive the upgrade.
+- A new stream works after unfreeze and all escrow settles to zero.
+- Interrupted upgrades are recoverable: a crash before execution leaves a pending upgrade; a crash mid-migration leaves a resumable cursor; restarting completes the migration exactly once.
+- Version-skew and wiring mismatches fail safe before any value moves:
+  - old core + new admin (rewire attempt): `GovernanceAlreadyInitialized`.
+  - unwired admin: `NotAuthorized`.
+  - admin wired to wrong core: refused at wiring with `NotAuthorized`.
+  - core wired to wrong admin: `NotAuthorized` on admin_apply.
+  - non-admin address wired: `NotAuthorized`.
+  - admin wired to wrong governor: `NotAuthorized`.
+  - new core + old admin: supported pair; the old admin stays wired after the core upgrade.
+
+### 6.4 Pre-flight pairing check
+
+Before unfreezing, run the pairing check in the rehearsal test or inspect these views:
+
+- `admin.core_contract()` must equal the core id.
+- `admin.governor()` must equal the core governor from `core.treasury_status(token).governor`.
+- `admin` must be a stream-admin contract (its `core_contract()` and `governor()` views must resolve).
+
+A mismatch in the first two views is named in the failure message. A core that is wired to a different admin cannot be detected from views alone; if the pre-flight passes but admin calls fail with `NotAuthorized`, treat the pair as unrecoverable without a fresh pair or a governance-gated core upgrade.
+
+### 6.5 Admin replacement
+
+The admin contract has no self-upgrade entrypoint. Replacing it requires a governance-gated core upgrade or a fresh core+admin pair plus emergency migration. Do not attempt to rewire an existing core; `set_admin_contract` is one-shot.
