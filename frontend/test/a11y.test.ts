@@ -952,6 +952,7 @@ describe("route a11y coverage inventory (#842)", () => {
     "/simulator",
     "/stream/[id]",
     "/templates",
+    "/templates/[id]/history",
     "/tx-builder",
   ]);
 

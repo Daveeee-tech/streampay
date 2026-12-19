@@ -649,16 +649,16 @@ function Home() {
       <PayrollPlanningPanel address={address} streams={streams} />
 
       <section className="card">
-        <h2>Template version history</h2>
-        <p className="muted">Inspect approved on-chain template versions and compare their parameters.</p>
+        <h2>{t("templateHistory.title")}</h2>
+        <p className="muted">{t("templateHistory.intro")}</p>
         <div className="row">
-          <label htmlFor="template-history-id">Template ID</label>
+          <label htmlFor="template-history-id">{t("templateHistory.idLabel")}</label>
           <input
             id="template-history-id"
             type="text"
             inputMode="numeric"
             pattern="[0-9]*"
-            placeholder="Enter template ID"
+            placeholder={t("templateHistory.idPlaceholder")}
             value={templateHistoryId}
             onChange={(event) => setTemplateHistoryId(event.target.value)}
           />
@@ -675,7 +675,7 @@ function Home() {
               alignSelf: "end",
             }}
           >
-            View history
+            {t("templateHistory.viewHistory")}
           </Link>
         </div>
       </section>

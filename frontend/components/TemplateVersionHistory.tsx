@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { formatAmount } from "@/lib/format";
+import { useLocale } from "@/lib/i18n/provider";
 import type { TemplateVersionHistoryEntry } from "@/lib/stellar-read";
 import { fetchAssetMeta } from "@/lib/stellar";
 
@@ -45,6 +46,7 @@ const fields: [keyof TemplateVersionHistoryEntry, string][] = [
 ];
 
 export default function TemplateVersionHistory({ history }: { history: History }) {
+  const { t } = useLocale();
   const [meta, setMeta] = useState<Record<string, { code: string; decimals: number }>>({});
 
   useEffect(() => {
@@ -76,19 +78,20 @@ export default function TemplateVersionHistory({ history }: { history: History }
   };
 
   return (
-    <section aria-label="Template version history">
+    <section aria-label={t("templateHistory.ariaLabel")}>
       <p>
-        Latest version: {history.latestVersion || "Unavailable"}.
-        Showing {history.entries.length} readable version(s), newest first.
+        {t("templateHistory.summary", {
+          latest: String(history.latestVersion || "Unavailable"),
+          count: history.entries.length,
+        })}
       </p>
       {history.gaps.length > 0 && (
         <p role="alert">
-          Missing or unreadable versions: {history.gaps.join(", ")}.
-          Comparisons are only made between directly consecutive readable versions.
+          {t("templateHistory.gaps", { versions: history.gaps.join(", ") })}
         </p>
       )}
       {history.entries.length === 0 ? (
-        <p>No readable versions were returned. Check the Soroban RPC and retry.</p>
+        <p>{t("templateHistory.empty")}</p>
       ) : (
         <ol>
           {history.entries.map((entry, index) => {
@@ -100,18 +103,18 @@ export default function TemplateVersionHistory({ history }: { history: History }
 
             return (
               <li key={entry.version}>
-                <h2>Version {entry.version}</h2>
-                <p>Created at: {createdAt(entry.createdAt)}</p>
+                <h2>{t("templateHistory.version", { version: entry.version })}</h2>
+                <p>{t("templateHistory.createdAt", { time: createdAt(entry.createdAt) })}</p>
                 {!previous && entry.version === 1 ? (
-                  <p>This is the first version; no earlier versions exist.</p>
+                  <p>{t("templateHistory.firstVersion")}</p>
                 ) : !previous ? (
-                  <p role="note">The preceding version is outside the loaded history window.</p>
+                  <p role="note">{t("templateHistory.outsideWindow")}</p>
                 ) : !consecutive ? (
                   <p role="note">
-                    Cannot compare with version {previous.version}: an intermediate version is missing.
+                    {t("templateHistory.missingIntermediate", { version: previous.version })}
                   </p>
                 ) : changes.length === 0 ? (
-                  <p>No parameter changes.</p>
+                  <p>{t("templateHistory.noChanges")}</p>
                 ) : (
                   <ul>
                     {changes.map(([key, name]) => (
@@ -123,7 +126,7 @@ export default function TemplateVersionHistory({ history }: { history: History }
                   </ul>
                 )}
                 <details>
-                  <summary>All parameters</summary>
+                  <summary>{t("templateHistory.allParameters")}</summary>
                   <dl>
                     {fields.map(([key, name]) => (
                       <div key={key}>
