@@ -13,6 +13,8 @@ How StreamPay works internally: the storage model, the accrual math, auth and
 reentrancy, TTL strategy, and the design decisions behind the v1 API. Read the
 [README](../README.md) first for the overview.
 
+For governance-approved reusable stream presets, see the [Template Authoring Guide](./TEMPLATE_AUTHORING.md).
+
 ## 1. Components
 
 ```text
