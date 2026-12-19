@@ -33,6 +33,9 @@ set -euo pipefail
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$REPO_ROOT"
 
+say() { printf '\n\033[1;36m==> %s\033[0m\n' "$*"; }
+die() { printf '\033[1;31mERROR: %s\033[0m\n' "$*" >&2; }
+
 AREA="${1:-all}"
 SELF_TEST=0
 if [ "${2:-}" = "--self-test" ]; then
@@ -41,9 +44,6 @@ elif [ -n "${2:-}" ]; then
   die "unknown argument '$2' (expected: --self-test)"
   exit 2
 fi
-
-say() { printf '\n\033[1;36m==> %s\033[0m\n' "$*"; }
-die() { printf '\033[1;31mERROR: %s\033[0m\n' "$*" >&2; }
 
 # check_drift <area-name> <path...> — fail if regeneration changed anything,
 # including files the generator newly created (untracked).
@@ -57,7 +57,10 @@ check_drift() {
         git commit --amend --no-edit   (or a follow-up commit)
     Diff that caused this:"
     git --no-pager diff --stat -- "$@"
-    git --no-pager diff -- "$@" | head -n 40
+    # sed, not `head`: head closes the pipe after 40 lines, git dies with
+    # SIGPIPE, and `set -o pipefail` turns this drift report into exit 141
+    # before the `exit 1` below (and the untracked-file check) can run.
+    git --no-pager diff -- "$@" | sed -n '1,40p'
     exit 1
   fi
   # A brand-new artifact (e.g. docs/errors/<new code>.md) is untracked, and

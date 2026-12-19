@@ -929,31 +929,37 @@ describe("WalletModal keyboard contract", () => {
 // rendered for real or explicitly recorded as uncovered.
 // ---------------------------------------------------------------------------
 describe("route a11y coverage inventory (#842)", () => {
-  // Rendered for real in tests/a11y-routes.spec.tsx.
+  // Rendered for real in tests/a11y-routes.spec.tsx: every app route,
+  // with chain/indexer/API reads fixture-stubbed at the module boundary
+  // and async server pages awaited with fixture params.
   const RENDERED_ROUTES = new Set([
+    "/",
+    "/address/[addr]",
+    "/analytics",
+    "/benchmarks",
     "/compare",
     "/docs",
+    "/embed/frame",
+    "/governance",
     "/listings",
+    "/passkey",
+    "/pay/[ref]",
     "/rum",
     "/settings",
+    "/settings/notifications",
     "/settings/telemetry",
+    "/settings/webhooks",
+    "/simulator",
+    "/stream/[id]",
+    "/templates",
+    "/templates/[id]/history",
+    "/tx-builder",
   ]);
 
-  const UNCOVERED_ROUTES: Record<string, string> = {
-    "/": "wallet/dashboard surface; needs connected-wallet + chain fixtures",
-    "/address/[addr]": "needs address param + indexer data fixtures",
-    "/analytics": "needs stream data fixtures for charts/tables",
-    "/benchmarks": "large data-table surface; no render fixture yet",
-    "/embed/frame": "needs search params + origin-guard fixture",
-    "/governance": "console component has its own spec; page needs wallet/governance fixtures",
-    "/passkey": "needs WebAuthn + toast-provider fixtures",
-    "/pay/[ref]": "needs payment-ref param + chain fixtures",
-    "/settings/notifications": "needs Freighter signing + notifications API fixtures",
-    "/settings/webhooks": "needs toast provider + webhooks API fixtures",
-    "/simulator": "no render fixture yet",
-    "/stream/[id]": "needs stream id param + chain fixtures",
-    "/tx-builder": "needs wallet-context fixture",
-  };
+  // Empty: no route is currently unrenderable in the gate. A future route
+  // that truly cannot render there goes here with its reason instead of
+  // being claimed as covered.
+  const UNCOVERED_ROUTES: Record<string, string> = {};
 
   test("every Next.js app route is rendered for real or recorded uncovered", async () => {
     const fs = await import("node:fs");

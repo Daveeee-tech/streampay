@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useEffect, useRef, useState } from "react";
+import { useT } from "../lib/i18n/provider";
 import {
   exportTravelRulePacket,
   importTravelRulePacket,
@@ -26,6 +27,7 @@ export default function TravelRulePanel({
   defaultAssetCode = "",
   defaultAmount = "",
 }: TravelRulePanelProps) {
+  const t = useT();
   // Data minimization: disabled by default; fields are not collected until operator enables.
   const [enabled, setEnabled] = useState(false);
   const [thresholdAmount, setThresholdAmount] = useState("1000");
@@ -156,7 +158,7 @@ export default function TravelRulePanel({
 
   return (
     <section className="card" aria-labelledby="travel-rule-title">
-      <h2 id="travel-rule-title">Off-Chain Travel-Rule Metadata Exchange</h2>
+      <h2 id="travel-rule-title">{t("travel.title")}</h2>
       <p className="muted" role="note">
         {TRAVEL_RULE_CHANNEL_NOTICE}
       </p>
@@ -167,99 +169,101 @@ export default function TravelRulePanel({
           checked={enabled}
           onChange={(e) => setEnabled(e.target.checked)}
         />
-        Enable optional originator/beneficiary metadata collection
+        {t("travel.enable")}
       </label>
 
       {!enabled ? (
         <p className="muted">
-          Disabled by default (data minimization). No originator or beneficiary fields are collected.
+          {t("travel.disabled")}
         </p>
       ) : (
         <div style={{ display: "grid", gap: "1rem" }}>
           <fieldset>
-            <legend>Operator Threshold (No Hard-Coded Jurisdiction)</legend>
+            <legend>{t("travel.thresholdLegend")}</legend>
             <div className="row" style={{ gap: "0.75rem", flexWrap: "wrap" }}>
               <label>
-                Threshold amount
+                {t("travel.thresholdAmount")}
                 <input
                   value={thresholdAmount}
                   onChange={(e) => setThresholdAmount(e.target.value)}
                 />
               </label>
               <label>
-                Currency label
+                {t("travel.currencyLabel")}
                 <input
                   value={thresholdCurrency}
                   onChange={(e) => setThresholdCurrency(e.target.value)}
                 />
               </label>
               <span>
-                Status: {thresholdTriggered ? "Threshold reached — packet recommended" : "Below operator threshold"}
+                {t("travel.status", {
+                  status: thresholdTriggered ? t("travel.statusReached") : t("travel.statusBelow"),
+                })}
               </span>
             </div>
           </fieldset>
 
           <fieldset>
-            <legend>Stream Reference (Public Correlation Only)</legend>
+            <legend>{t("travel.streamRefLegend")}</legend>
             <div className="row" style={{ gap: "0.75rem", flexWrap: "wrap" }}>
               <label>
-                Stream ID
+                {t("travel.streamId")}
                 <input value={streamId} onChange={(e) => { referenceEditedRef.current = true; setStreamId(e.target.value); }} />
               </label>
               <label>
-                Tx Hash (64 hex)
+                {t("travel.txHash")}
                 <input value={txHash} onChange={(e) => setTxHash(e.target.value)} />
               </label>
               <label>
-                Asset Code
+                {t("travel.assetCode")}
                 <input value={assetCode} onChange={(e) => { referenceEditedRef.current = true; setAssetCode(e.target.value); }} />
               </label>
               <label>
-                Amount
+                {t("travel.amount")}
                 <input value={amount} onChange={(e) => { referenceEditedRef.current = true; setAmount(e.target.value); }} />
               </label>
             </div>
           </fieldset>
 
           <fieldset>
-            <legend>Originator (Off-Chain Only)</legend>
+            <legend>{t("travel.originatorLegend")}</legend>
             <div className="row" style={{ gap: "0.75rem", flexWrap: "wrap" }}>
               <label>
-                Name *
+                {t("travel.name")}
                 <input value={origName} onChange={(e) => setOrigName(e.target.value)} />
               </label>
               <label>
-                Account Number *
+                {t("travel.accountNumber")}
                 <input value={origAccount} onChange={(e) => setOrigAccount(e.target.value)} />
               </label>
               <label>
-                Institution Name
+                {t("travel.institution")}
                 <input value={origInstitution} onChange={(e) => setOrigInstitution(e.target.value)} />
               </label>
               <label>
-                Country (ISO-2)
+                {t("travel.country")}
                 <input value={origCountry} maxLength={2} onChange={(e) => setOrigCountry(e.target.value)} />
               </label>
             </div>
           </fieldset>
 
           <fieldset>
-            <legend>Beneficiary (Off-Chain Only)</legend>
+            <legend>{t("travel.beneficiaryLegend")}</legend>
             <div className="row" style={{ gap: "0.75rem", flexWrap: "wrap" }}>
               <label>
-                Name *
+                {t("travel.name")}
                 <input value={beneName} onChange={(e) => setBeneName(e.target.value)} />
               </label>
               <label>
-                Account Number *
+                {t("travel.accountNumber")}
                 <input value={beneAccount} onChange={(e) => setBeneAccount(e.target.value)} />
               </label>
               <label>
-                Institution Name
+                {t("travel.institution")}
                 <input value={beneInstitution} onChange={(e) => setBeneInstitution(e.target.value)} />
               </label>
               <label>
-                Country (ISO-2)
+                {t("travel.country")}
                 <input value={beneCountry} maxLength={2} onChange={(e) => setBeneCountry(e.target.value)} />
               </label>
             </div>
@@ -267,14 +271,14 @@ export default function TravelRulePanel({
 
           <div className="row" style={{ gap: "0.75rem" }}>
             <button type="button" onClick={handleBuildAndExport}>
-              Validate &amp; Export JSON
+              {t("travel.validateExport")}
             </button>
           </div>
 
           {exportedJson && (
             <div>
               <label>
-                Exported Packet JSON
+                {t("travel.exportedPacket")}
                 <textarea readOnly rows={10} value={exportedJson} style={{ width: "100%" }} />
               </label>
             </div>
@@ -282,7 +286,7 @@ export default function TravelRulePanel({
 
           <div>
             <label>
-              Import Packet JSON
+                {t("travel.importPacket")}
               <textarea
                 rows={6}
                 value={importText}
@@ -291,7 +295,7 @@ export default function TravelRulePanel({
               />
             </label>
             <button type="button" onClick={handleImport}>
-              Import &amp; Validate JSON
+              {t("travel.importValidate")}
             </button>
           </div>
         </div>

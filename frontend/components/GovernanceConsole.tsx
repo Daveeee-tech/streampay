@@ -47,7 +47,7 @@ const MAX_AUDIT_ENTRIES = 100;
 export default function GovernanceConsole() {
   const { address, signTransaction, connectionState } = useWallet();
   const [snapshot, setSnapshot] = useState<GovernanceSnapshot | null>(null);
-  const [assetImpact, setAssetImpact] = useState<Record<string, number>>({});
+  const [assetImpact, setAssetImpact] = useState<Record<string, number> | null>(null);
   const [now, setNow] = useState(() => BigInt(Math.floor(Date.now() / 1000)));
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
@@ -73,7 +73,7 @@ export default function GovernanceConsole() {
       // snapshot on the indexer being reachable.
       void readAssetImpactPreview()
         .then(setAssetImpact)
-        .catch(() => setAssetImpact({}));
+        .catch(() => setAssetImpact(null));
       setNow(BigInt(Math.floor(Date.now() / 1000)));
     } catch (cause) {
       setSnapshot(null);

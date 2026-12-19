@@ -1,0 +1,190 @@
+.TH STREAMPAY 1 "" "StreamPay" "User Commands"
+.SH NAME
+streampay \- headless StreamPay Soroban CLI
+.SH SYNOPSIS
+.B streampay
+[global options] <command> [options]
+.SH DESCRIPTION
+Headless StreamPay Soroban CLI.
+.SH COMMANDS
+.SS create
+Create a stream
+.TP
+.B \-\-token <value>
+Token contract id
+.TP
+.B \-\-recipient <value>
+Recipient address
+.TP
+.B \-\-deposit <value>
+Deposit in smallest token units
+.TP
+.B \-\-days <value>
+Stream duration in days
+.TP
+.B \-\-cancelable
+Allow the sender to cancel
+.SS withdraw
+Withdraw from a stream
+.TP
+.B \-\-stream\-id <value>
+Stream id
+.TP
+.B \-\-amount <value>
+Amount in smallest token units
+.SS cancel
+Cancel a stream
+.TP
+.B \-\-stream\-id <value>
+Stream id
+.SS top\-up
+Top up a stream
+.TP
+.B \-\-stream\-id <value>
+Stream id
+.TP
+.B \-\-amount <value>
+Amount in smallest token units
+.SS claim\-all
+Withdraw every claimable recipient stream
+.SS status
+Read and print one decoded stream snapshot
+.TP
+.B \-\-stream\-id <value>
+Stream id
+.TP
+.B \-\-watch
+Poll and emit JSON Lines, one line per state change
+.TP
+.B \-\-interval <value>
+Watch poll interval in milliseconds (default 5000, minimum 1000)
+.SS get
+Alias for status
+.TP
+.B \-\-stream\-id <value>
+Stream id
+.TP
+.B \-\-watch
+Poll and emit JSON Lines, one line per state change
+.TP
+.B \-\-interval <value>
+Watch poll interval in milliseconds (default 5000, minimum 1000)
+.SS tui
+Interactive dashboard of a recipient's streams (JSON Lines when not a TTY)
+.TP
+.B \-\-recipient <value>
+Recipient address (default: \-\-source or the signing key)
+.TP
+.B \-\-interval <value>
+Watch poll interval in milliseconds (default 5000, minimum 1000)
+.SS key
+Manage encrypted signer keys
+.SS key encrypt
+Write an encrypted signer key file
+.TP
+.B \-\-out <file>
+Output key file
+.TP
+.B \-\-secret\-env <value>
+Env var holding the signing secret
+.TP
+.B \-\-password\-env <value>
+Env var holding the key file password
+.TP
+.B \-\-force
+Overwrite an existing key file
+.SS profile
+Manage named network profiles (secrets are never stored)
+.SS profile list
+List built\-in and configured profiles
+.SS profile show
+Show one profile: `profile show <name>`
+.SS profile set
+Create or update a profile: `profile set <name> \-\-network ... \-\-contract ...`
+.TP
+.B \-\-unset <value>
+Comma\-separated settings to remove from the profile
+.SS profile remove
+Delete a profile: `profile remove <name>`
+.SS profile use
+Make a profile the default: `profile use <name>`
+.SS profile resolve
+Show each effective setting and where it came from
+.SS completion
+Print a shell completion script
+.TP
+.B shell
+One of: bash, zsh, fish, powershell.
+.SS batch
+Execute a batch manifest offline (dry\-run preview unless \-\-confirm yes)
+.TP
+.B \-\-manifest <file>
+Batch manifest file (JSON)
+.TP
+.B \-\-confirm <value>
+Confirm execution: \-\-confirm yes executes, otherwise prints a dry\-run preview
+.TP
+.B \-\-checkpoint <file>
+Checkpoint file for resumable batch execution
+.SS abi
+Explore a contract spec offline
+.TP
+.B \-\-spec <file>
+Contract spec JSON file
+.TP
+.B \-\-kind <function|error|event>
+Surface kind to show
+.TP
+.B \-\-name <value>
+Filter surface entries by name
+.TP
+.B \-\-diff <file>
+Second contract spec JSON file to diff against
+.SS help
+Show usage
+.SH GLOBAL OPTIONS
+.TP
+.B \-\-contract <value>
+StreamPay contract id
+.TP
+.B \-\-network <testnet|mainnet>
+Stellar network (default: testnet)
+.TP
+.B \-\-rpc\-url <value>
+Soroban RPC endpoint
+.TP
+.B \-\-passphrase <value>
+Override the network passphrase
+.TP
+.B \-\-signer <env|file|ledger>
+Signer mode
+.TP
+.B \-\-source <value>
+Source address for ledger handoff or dry\-run
+.TP
+.B \-\-key\-file <file>
+Encrypted signer file (file mode)
+.TP
+.B \-\-secret\-env <value>
+Env var holding the signing secret
+.TP
+.B \-\-password\-env <value>
+Env var holding the key file password
+.TP
+.B \-\-dry\-run
+Simulate, report footprint and do not submit
+.TP
+.B \-\-signed\-xdr <file>
+Submit a ledger\-signed transaction XDR file
+.TP
+.B \-\-profile <value>
+Use a named profile from the config file
+.TP
+.B \-\-config <file>
+Config file path (default: platform config dir)
+.TP
+.B \-\-json
+Emit JSON schema v1
+.TP
+.B \-\-help
+Show usage

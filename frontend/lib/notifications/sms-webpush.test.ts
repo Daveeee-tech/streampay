@@ -7,6 +7,7 @@ import {
   WebPushNotifier,
   MockSinkNotifier,
   smsProviderFromEnv,
+  twilioSmsProviderFromEnv,
   SMS_NOT_CONFIGURED_MESSAGE,
   issuePhoneVerificationCode,
   verifyPhoneCode,
@@ -258,5 +259,108 @@ describe("SMS provider gating (fail-closed, no simulated send)", () => {
     const body = JSON.parse(String(calls[0].init?.body));
     assert.equal(body.to, "+15551234567");
     assert.equal(body.from, "+15550000000");
+  });
+});
+
+describe("Twilio SMS provider (env-gated, mocked fetch)", () => {
+  const SID = "AC" + "0123456789abcdef".repeat(2);
+  const ENV = {
+    TWILIO_ACCOUNT_SID: SID,
+    TWILIO_AUTH_TOKEN: "test-auth-token",
+    TWILIO_FROM_NUMBER: "+15550000000",
+  };
+
+  it("is unconfigured (fail-closed) without SID, token and sender", () => {
+    assert.equal(twilioSmsProviderFromEnv({}), undefined);
+    assert.equal(
+      twilioSmsProviderFromEnv({ TWILIO_ACCOUNT_SID: SID }),
+      undefined
+    );
+    assert.equal(
+      twilioSmsProviderFromEnv({ ...ENV, TWILIO_FROM_NUMBER: "5550000000" }),
+      undefined
+    );
+    assert.equal(
+      twilioSmsProviderFromEnv({ ...ENV, TWILIO_ACCOUNT_SID: "not-a-sid" }),
+      undefined
+    );
+    // smsProviderFromEnv also stays undefined -> route returns 503.
+    assert.equal(smsProviderFromEnv({}), undefined);
+  });
+
+  it("posts form-encoded message to Twilio REST with Basic auth", async () => {
+    const calls: Array<{ url: string; init?: RequestInit }> = [];
+    const provider = smsProviderFromEnv(
+      ENV,
+      (async (url: string, init?: RequestInit) => {
+        calls.push({ url, init });
+        return {
+          ok: true,
+          status: 201,
+          json: async () => ({ sid: "SM123", status: "queued" }),
+        } as Response;
+      }) as typeof fetch
+    );
+    assert.ok(provider);
+    const res = await provider.sendSms("+15551234567", "code 123456", "idem-1");
+    assert.equal(res.ok, true);
+    assert.equal(res.providerMessageId, "SM123");
+    assert.equal(
+      calls[0].url,
+      `https://api.twilio.com/2010-04-01/Accounts/${SID}/Messages.json`
+    );
+    const headers = calls[0].init?.headers as Record<string, string>;
+    assert.equal(
+      headers.Authorization,
+      `Basic ${Buffer.from(`${SID}:test-auth-token`).toString("base64")}`
+    );
+    const form = new URLSearchParams(String(calls[0].init?.body));
+    assert.equal(form.get("To"), "+15551234567");
+    assert.equal(form.get("From"), "+15550000000");
+    assert.equal(form.get("Body"), "code 123456");
+  });
+
+  it("never reports simulated success on Twilio rejection or STOP", async () => {
+    const rejected = twilioSmsProviderFromEnv(
+      ENV,
+      (async () =>
+        ({
+          ok: false,
+          status: 400,
+          json: async () => ({ code: 21211, message: "Invalid To number" }),
+        }) as Response) as typeof fetch
+    );
+    assert.ok(rejected);
+    const res1 = await rejected.sendSms("+15551234567", "hi", "idem-2");
+    assert.equal(res1.ok, false);
+    assert.match(res1.error ?? "", /21211/);
+    assert.equal(res1.unsubscribed, false);
+
+    const stopped = twilioSmsProviderFromEnv(
+      ENV,
+      (async () =>
+        ({
+          ok: false,
+          status: 400,
+          json: async () => ({ code: 21610, message: "unsubscribed" }),
+        }) as Response) as typeof fetch
+    );
+    assert.ok(stopped);
+    const res2 = await stopped.sendSms("+15551234567", "hi", "idem-3");
+    assert.equal(res2.ok, false);
+    assert.equal(res2.unsubscribed, true);
+
+    // 2xx without a Message SID is not success either.
+    const noSid = twilioSmsProviderFromEnv(
+      ENV,
+      (async () =>
+        ({
+          ok: true,
+          status: 201,
+          json: async () => ({ status: "queued" }),
+        }) as Response) as typeof fetch
+    );
+    assert.ok(noSid);
+    assert.equal((await noSid.sendSms("+15551234567", "hi", "idem-4")).ok, false);
   });
 });

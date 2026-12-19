@@ -47,6 +47,8 @@ class PythonEmitterTest(unittest.TestCase):
             return self.sample(type_ref.item, stack)
         if type_ref.kind == "vec":
             return [self.sample(type_ref.item, stack)]
+        if type_ref.kind == "tuple":
+            return tuple(self.sample(item, stack) for item in type_ref.items)
         if type_ref.kind == "primitive":
             return {
                 "address": ADDRESS,
@@ -113,7 +115,7 @@ class PythonEmitterTest(unittest.TestCase):
                 for f in self.spec.functions_for("admin")
             },
         )
-        self.assertEqual(len(generated.FUNCTIONS), 166)
+        self.assertEqual(len(generated.FUNCTIONS), 187)
         read_names = {function.name for function in self.spec.read_functions}
         emitted = {
             name
@@ -126,8 +128,8 @@ class PythonEmitterTest(unittest.TestCase):
             if callable(value) and name != "_read"
         }
         self.assertEqual(emitted | emitted_admin, read_names)
-        self.assertEqual(len(emitted), 30)
-        self.assertEqual(len(emitted_admin), 25)
+        self.assertEqual(len(emitted), 32)
+        self.assertEqual(len(emitted_admin), 27)
 
     def test_every_argument_codec_and_result_decoder_roundtrips(self) -> None:
         for function in self.spec.functions:

@@ -532,6 +532,17 @@ def _encode_vec(value: Any, encode: Callable[[Any], ScVal], context: str) -> ScV
     return ScVal("vec", tuple(encode(item) for item in value))
 
 
+def _encode_tuple(
+    value: Any, encoders: tuple[Callable[[Any], ScVal], ...], context: str
+) -> ScVal:
+    """Encode a Rust tuple as its fixed-arity Soroban vec."""
+    if not isinstance(value, (list, tuple)) or len(value) != len(encoders):
+        raise EncodeError(f"{context}: expected a {len(encoders)}-tuple")
+    return ScVal(
+        "vec", tuple(encode(item) for encode, item in zip(encoders, value))
+    )
+
+
 def _expect(value: ScVal, kind: str, context: str) -> Any:
     if value.kind != kind:
         raise DecodeError(f"{context}: expected {kind}, got {value.kind}")
@@ -634,6 +645,18 @@ def _vec_items(value: ScVal, context: str) -> tuple[ScVal, ...]:
 
 def _decode_vec(value: ScVal, decode: Callable[[ScVal], Any], context: str) -> list[Any]:
     return [decode(item) for item in _vec_items(value, context)]
+
+
+def _decode_tuple(
+    value: ScVal, decoders: tuple[Callable[[ScVal], Any], ...], context: str
+) -> tuple[Any, ...]:
+    """Decode a Rust tuple from its fixed-arity Soroban vec."""
+    items = _vec_items(value, context)
+    if len(items) != len(decoders):
+        raise DecodeError(
+            f"{context}: expected a {len(decoders)}-tuple, got {len(items)} value(s)"
+        )
+    return tuple(decode(item) for decode, item in zip(decoders, items))
 
 
 def _struct_fields(value: ScVal, context: str) -> dict[str, ScVal]:

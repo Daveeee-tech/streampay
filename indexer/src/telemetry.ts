@@ -255,13 +255,63 @@ export function spanKindToOtlp(kind: SpanKind): number {
 
 export class OtlpHttpSpanExporter implements SpanExporter {
   private endpoint: string;
+  private queue: ReadableSpan[] = [];
+  private timer: ReturnType<typeof setTimeout> | null = null;
+  private readonly batchSize: number;
+  private readonly flushIntervalMs: number;
+  private readonly maxQueueSize: number;
 
-  constructor(endpoint?: string) {
+  constructor(
+    endpoint?: string,
+    options: { batchSize?: number; flushIntervalMs?: number; maxQueueSize?: number } = {}
+  ) {
     const raw = endpoint || process.env.OTEL_EXPORTER_OTLP_ENDPOINT || "http://localhost:4318";
     this.endpoint = raw.endsWith("/v1/traces") ? raw : `${raw.replace(/\/$/, "")}/v1/traces`;
+    this.batchSize = Math.max(1, options.batchSize ?? 100);
+    this.flushIntervalMs = Math.max(0, options.flushIntervalMs ?? 250);
+    this.maxQueueSize = Math.max(this.batchSize, options.maxQueueSize ?? 10_000);
   }
 
+  /**
+   * Queue spans for batched export. Ingestion ends two spans per event, so
+   * sending one HTTP POST per span put a fetch (and, with no collector
+   * listening, a refused connection) on the ingest hot path — measured at
+   * roughly half the 500-event catch-up budget. Batching keeps the same
+   * endpoint and payload shape; only the request count changes.
+   */
   async export(spans: ReadableSpan[]): Promise<void> {
+    if (spans.length === 0) return;
+    this.queue.push(...spans);
+    if (this.queue.length > this.maxQueueSize) {
+      // A dead collector must not turn the queue into unbounded memory:
+      // drop the oldest spans, keep the newest.
+      this.queue.splice(0, this.queue.length - this.maxQueueSize);
+    }
+    if (this.queue.length >= this.batchSize) {
+      await this.flush();
+      return;
+    }
+    if (this.timer === null) {
+      this.timer = setTimeout(() => {
+        this.timer = null;
+        void this.flush();
+      }, this.flushIntervalMs);
+    }
+  }
+
+  /** Send every queued span now, in batchSize-sized requests. */
+  async flush(): Promise<void> {
+    if (this.timer !== null) {
+      clearTimeout(this.timer);
+      this.timer = null;
+    }
+    while (this.queue.length > 0) {
+      const batch = this.queue.splice(0, this.batchSize);
+      await this.sendBatch(batch);
+    }
+  }
+
+  private async sendBatch(spans: ReadableSpan[]): Promise<void> {
     if (spans.length === 0) return;
 
     const payload = {

@@ -34,6 +34,10 @@ vi.mock("next/link", () => ({
   default: ({ href, children, ...props }: ComponentPropsWithoutRef<"a">) => <a href={href} {...props}>{children}</a>,
 }));
 vi.mock("@/lib/wallet-context", () => ({ useWallet: () => mocks.wallet }));
+vi.mock("@/lib/i18n/provider", async () => {
+  const { makeFormatter } = await import("@/lib/i18n/format");
+  return { useT: () => makeFormatter("en") };
+});
 vi.mock("@/lib/stellar", () => ({
   NETWORK_LABEL: "testnet",
   NATIVE_XLM: "native",

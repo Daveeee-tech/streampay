@@ -1,0 +1,109 @@
+{
+  "$comment": "Aged journal fixture for the retention half of indexer/src/retention-redaction.fixtures.test.ts (#874). Ledger N closes at base_ms + N * ledger_ms. Integer strings in data are loaded as bigint. See README.md.",
+  "base_ms": 1767225600000,
+  "ledger_ms": 5000,
+  "tip_ledger": 1000,
+  "retention_window_ledgers": 500,
+  "events": [
+    {
+      "id": "0000000100-00001",
+      "ledger": 100,
+      "name": "stream_created",
+      "streamId": "10",
+      "data": {
+        "sender": "GAAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQDZ7H",
+        "recipient": "GABAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEJXA",
+        "token": "CACQKBIFAUCQKBIFAUCQKBIFAUCQKBIFAUCQKBIFAUCQKBIFAUCQLC2U",
+        "deposit": "1000000",
+        "start_time": "1767225600",
+        "end_time": "1767235600",
+        "cancelable": true
+      }
+    },
+    {
+      "id": "0000000400-00001",
+      "ledger": 400,
+      "name": "withdrawn",
+      "streamId": "10",
+      "data": {
+        "recipient": "GABAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEJXA",
+        "amount": "100000",
+        "withdrawn_total": "100000"
+      }
+    },
+    {
+      "id": "0000000499-00001",
+      "ledger": 499,
+      "name": "stream_created",
+      "streamId": "12",
+      "data": {
+        "sender": "GACAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAJJHP",
+        "recipient": "GABAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEJXA",
+        "token": "CACQKBIFAUCQKBIFAUCQKBIFAUCQKBIFAUCQKBIFAUCQKBIFAUCQLC2U",
+        "deposit": "7000",
+        "start_time": "1767228100",
+        "end_time": "1767238100",
+        "cancelable": false
+      }
+    },
+    {
+      "id": "0000000500-00001",
+      "ledger": 500,
+      "name": "stream_created",
+      "streamId": "11",
+      "data": {
+        "sender": "GAAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQDZ7H",
+        "recipient": "GABQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQHGPC",
+        "token": "CACQKBIFAUCQKBIFAUCQKBIFAUCQKBIFAUCQKBIFAUCQKBIFAUCQLC2U",
+        "deposit": "5000",
+        "start_time": "1767228100",
+        "end_time": "1767238100",
+        "cancelable": true
+      }
+    },
+    {
+      "id": "0000000501-00001",
+      "ledger": 501,
+      "name": "withdrawn",
+      "streamId": "12",
+      "data": {
+        "recipient": "GABAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEJXA",
+        "amount": "1000",
+        "withdrawn_total": "1000"
+      }
+    },
+    {
+      "id": "0000000700-00001",
+      "ledger": 700,
+      "name": "stream_cancelled",
+      "streamId": "11",
+      "data": {
+        "cancelled_by": "GAAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQDZ7H",
+        "recipient_amount": "3000",
+        "sender_amount": "2000"
+      }
+    },
+    {
+      "id": "0000000900-00001",
+      "ledger": 900,
+      "name": "stream_topped_up",
+      "streamId": "10",
+      "data": {
+        "sender": "GAAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQDZ7H",
+        "amount": "500000",
+        "new_deposit": "1500000"
+      }
+    },
+    {
+      "id": "0000001000-00001",
+      "ledger": 1000,
+      "name": "withdrawn",
+      "streamId": "10",
+      "data": {
+        "recipient": "GABAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEJXA",
+        "amount": "200000",
+        "withdrawn_total": "300000"
+      }
+    }
+  ]
+}

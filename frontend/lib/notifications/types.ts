@@ -99,6 +99,28 @@ export interface Subscription {
   bounceReason?: string;
   unsubscribedAt?: number;
   unsubscribeReason?: string;
+  /**
+   * IANA time zone the digest schedule is evaluated in (e.g. "America/New_York").
+   * Absent on subscriptions created before #875: those keep their original
+   * behaviour exactly (the existing non-timezone digest queue and quiet hours).
+   */
+  timeZone?: string;
+  /** Local hour (0-23) a `daily_digest` fires at. Only set alongside `timeZone`. */
+  digestHourLocal?: number;
+  /** Unix seconds of the next scheduled digest fire (timezone digests only). */
+  nextDigestAt?: number;
+  /** Unix seconds of the scheduled fire time of the last served digest period. */
+  lastDigestPeriodAt?: number;
+  /** Consecutive failed digest deliveries; cleared on success. */
+  digestFailures?: number;
+  /** Unix seconds when a failed digest is retried. */
+  digestRetryAt?: number;
+  /** Unix seconds of the period a pending retry belongs to (keeps its idempotency key). */
+  digestRetryPeriodAt?: number;
+  /** Total buffered digest events discarded (expired or over the buffer cap). */
+  droppedDigestEvents?: number;
+  /** The most recent discard of buffered digest events. */
+  lastDigestDrop?: { reason: string; count: number; at: number };
   createdAt: number;
   updatedAt: number;
 }
@@ -123,6 +145,8 @@ export interface OutgoingNotification {
   config: SubscriptionConfig;
   attempt: number;
   createdAt: number;
+  /** Every event batched into this notification when it is a scheduled digest. */
+  digestEvents?: StreamEvent[];
 }
 
 /**

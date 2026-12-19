@@ -65,8 +65,8 @@ class PythonEmitterTest(unittest.TestCase):
 
     def test_admin_read_operations_live_in_the_admin_client(self) -> None:
         admin_reads = readonly_emitter.admin_read_functions(self.spec)
-        self.assertEqual(len(admin_reads), 25)
-        self.assertEqual(len(self.read_only), 30)
+        self.assertEqual(len(admin_reads), 27)
+        self.assertEqual(len(self.read_only), 32)
         client = next(
             node
             for node in self.tree.body

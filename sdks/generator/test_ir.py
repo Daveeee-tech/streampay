@@ -87,18 +87,18 @@ class IRParsingTest(unittest.TestCase):
     def test_canonical_spec_counts_and_fingerprint(self) -> None:
         spec = ir.load_spec()
         self.assertEqual(spec.schema, "streampay-spec/v3")
-        self.assertEqual(len(spec.functions), 166)
-        self.assertEqual(len(spec.functions_for("core")), 91)
-        self.assertEqual(len(spec.functions_for("admin")), 75)
-        self.assertEqual(len(spec.read_functions), 55)
-        self.assertEqual(len(spec.structs), 45)
-        self.assertEqual(len(spec.enums), 8)
+        self.assertEqual(len(spec.functions), 187)
+        self.assertEqual(len(spec.functions_for("core")), 93)
+        self.assertEqual(len(spec.functions_for("admin")), 94)
+        self.assertEqual(len(spec.read_functions), 59)
+        self.assertEqual(len(spec.structs), 50)
+        self.assertEqual(len(spec.enums), 11)
         self.assertEqual(len(spec.unions), 4)
-        self.assertEqual(len(spec.events), 71)
-        self.assertEqual(len(spec.constants), 44)
+        self.assertEqual(len(spec.events), 77)
+        self.assertEqual(len(spec.constants), 47)
         self.assertEqual(
             spec.fingerprint,
-            "401c399bea3b989bd4f4f492e659c72f24905965ac458bfb5d36e7bde58479f5",
+            "13d11737bda1181cba479049b4464dfc9f85dee8b2b8f9334abc729cc4eac096",
         )
         self.assertIs(ir.parse_spec(spec), spec)
 
@@ -283,6 +283,27 @@ class IRParsingTest(unittest.TestCase):
                 raw["functions"][0]["returns"] = return_type
                 with self.assertRaisesRegex(ir.SpecError, "return-only"):
                     ir.parse_spec(raw)
+
+    def test_tuple_types_parse_label_and_validate(self) -> None:
+        raw = minimal_spec()
+        raw["functions"][0]["returns"] = {"tuple": ["i128", {"option": "u64"}]}
+        returns = ir.parse_spec(raw).functions[0].returns
+        self.assertEqual(returns.kind, "tuple")
+        self.assertEqual(returns.label, "tuple:<i128,option:u64>")
+        self.assertEqual([item.label for item in returns.items], ["i128", "option:u64"])
+
+        for bad in ({"tuple": ["i128"]}, {"tuple": ["i128", "void"]}):
+            raw = minimal_spec()
+            raw["functions"][0]["returns"] = bad
+            with self.subTest(bad=bad), self.assertRaises(ir.SpecError):
+                ir.parse_spec(raw)
+
+        raw = minimal_spec()
+        raw["functions"][0]["returns"] = {
+            "tuple": ["i128", {"result": {"ok": "u32", "err": "StreamError"}}]
+        }
+        with self.assertRaisesRegex(ir.SpecError, "return-only"):
+            ir.parse_spec(raw)
 
     def test_unsupported_schema_and_invalid_json_are_rejected(self) -> None:
         raw = minimal_spec()

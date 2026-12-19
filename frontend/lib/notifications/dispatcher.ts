@@ -1,11 +1,13 @@
-import { randomBytes } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
 import type {
   StreamEvent,
   OutgoingNotification,
   Notifier,
   NotificationChannelType,
+  Subscription,
 } from "./types.ts";
-import { SubscriptionStore, defaultSubscriptionStore } from "./store.ts";
+import { SubscriptionStore, defaultSubscriptionStore, digestScheduleOf } from "./store.ts";
+import { digestPeriodKey, previousDigestAt } from "./digest-schedule.ts";
 import {
   WebhookNotifier,
   EmailNotifier,
@@ -92,6 +94,8 @@ export class NotificationDispatcher {
     successCount: number;
     failureCount: number;
     deferredCount?: number;
+    /** Events buffered for a timezone-scheduled digest instead of sent now. */
+    queuedCount: number;
   }> {
     return globalFrontendTracer.withSpan(
       "push.dispatch",
@@ -108,6 +112,7 @@ export class NotificationDispatcher {
         let successCount = 0;
         let failureCount = 0;
         let deferredCount = 0;
+        let queuedCount = 0;
 
         for (const sub of matchingSubscriptions) {
           if (this.store.isDestinationDisabled(sub.channel, sub.config)) {
@@ -119,6 +124,14 @@ export class NotificationDispatcher {
 
           const idempotencyKey = `${event.id}:${sub.id}`;
           if (this.store.hasDeliveredIdempotencyKey(idempotencyKey)) {
+            continue;
+          }
+
+          // Timezone-scheduled email digests (#875) are buffered for the
+          // subscription's next local fire time and sent by flushDueDigests().
+          if (!options.isTest && digestScheduleOf(sub)) {
+            await this.store.enqueueDigestEvent(sub.id, event, Date.now());
+            queuedCount++;
             continue;
           }
 
@@ -157,6 +170,7 @@ export class NotificationDispatcher {
         span.setAttribute("push.dispatched_count", dispatchedCount);
         span.setAttribute("push.success_count", successCount);
         span.setAttribute("push.failure_count", failureCount);
+        span.setAttribute("push.queued_count", queuedCount);
 
         if (failureCount > 0 && successCount === 0 && dispatchedCount > 0) {
           span.setStatus("ERROR", "All notification deliveries failed");
@@ -169,6 +183,7 @@ export class NotificationDispatcher {
           successCount,
           failureCount,
           deferredCount,
+          queuedCount,
         };
       },
       { parent: options.parentSpan, kind: "PRODUCER" }
@@ -230,6 +245,123 @@ export class NotificationDispatcher {
       await this.store.recordDeliverySuccess(sub.id);
     }
     return delivered;
+  }
+
+  /**
+   * Sends every digest that is due at `nowMs`. Production calls it once a
+   * minute from the digest ticker (`startDigestTicker`, started by
+   * `instrumentation.ts`) and from the authenticated tick route
+   * `POST /api/notifications/digests`. Each due subscription receives at most
+   * one digest per call, covering everything buffered since its last digest;
+   * its schedule then jumps to the next future period. A worker that was down
+   * across several periods therefore sends one overdue digest on recovery, not
+   * a burst. Periods with nothing buffered are marked served without sending
+   * an empty email.
+   *
+   * No buffered event is lost silently: a failed delivery puts the events back
+   * and retries with backoff; events left behind when a schedule is removed
+   * are sent at once; and events that still cannot be delivered after
+   * `DIGEST_EVENT_MAX_AGE_MS` expire with a drop record
+   * (`SubscriptionStore.getDigestDropLog`).
+   */
+  async flushDueDigests(nowMs: number = Date.now()): Promise<{
+    dueCount: number;
+    deliveredCount: number;
+    failedCount: number;
+    emptyCount: number;
+    expiredCount: number;
+  }> {
+    const expired = await this.store.expireStaleDigestEvents(nowMs);
+    const expiredCount = expired.reduce((n, r) => n + r.eventIds.length, 0);
+    const due = await this.store.findDueDigestSubscriptions(nowMs);
+    let deliveredCount = 0;
+    let failedCount = 0;
+    let emptyCount = 0;
+
+    for (const sub of due) {
+      const outcome = await this.flushSubscriptionDigest(sub, nowMs);
+      if (outcome === "delivered") deliveredCount++;
+      else if (outcome === "failed") failedCount++;
+      else if (outcome === "empty") emptyCount++;
+    }
+
+    return { dueCount: due.length, deliveredCount, failedCount, emptyCount, expiredCount };
+  }
+
+  /**
+   * Delivers whatever is buffered for one subscription right now, whatever its
+   * schedule. Used when a schedule is removed (switched to instant or its time
+   * zone cleared) so the buffered events go out instead of being stranded. A
+   * failure keeps the events and schedules a retry for the next tick.
+   */
+  async flushPendingDigest(
+    subscriptionId: string,
+    nowMs: number = Date.now()
+  ): Promise<"delivered" | "failed" | "empty" | "skipped"> {
+    if ((await this.store.pendingDigestCount(subscriptionId)) === 0) return "empty";
+    const due = await this.store.findDueDigestSubscriptions(nowMs);
+    const sub = due.find((s) => s.id === subscriptionId);
+    if (!sub) return "skipped";
+    return this.flushSubscriptionDigest(sub, nowMs);
+  }
+
+  private async flushSubscriptionDigest(
+    sub: Subscription,
+    nowMs: number
+  ): Promise<"delivered" | "failed" | "empty" | "skipped"> {
+    const schedule = digestScheduleOf(sub);
+    const scheduleDue =
+      schedule !== null && sub.nextDigestAt !== undefined && sub.nextDigestAt * 1000 <= nowMs;
+
+    // Which period this digest belongs to, which fixes its idempotency key.
+    let periodAtMs: number | undefined;
+    if (scheduleDue && schedule) periodAtMs = previousDigestAt(nowMs, schedule);
+    else if (sub.digestRetryPeriodAt !== undefined) periodAtMs = sub.digestRetryPeriodAt * 1000;
+
+    const pending = await this.store.takeDigestEvents(sub.id);
+    if (pending.length === 0) {
+      if (scheduleDue && periodAtMs !== undefined) {
+        await this.store.markDigestServed(sub.id, periodAtMs, nowMs);
+      }
+      await this.store.clearDigestRetryState(sub.id);
+      return scheduleDue ? "empty" : "skipped";
+    }
+
+    const events = pending.map((p) => p.event);
+    const idempotencyKey =
+      schedule && periodAtMs !== undefined
+        ? `digest:${sub.id}:${digestPeriodKey(periodAtMs, schedule)}`
+        : `digest:${sub.id}:flush:${createHash("sha256")
+            .update(events.map((e) => e.id).join("\n"))
+            .digest("hex")
+            .slice(0, 16)}`;
+
+    const notification: OutgoingNotification = {
+      id: `notif_${randomBytes(12).toString("hex")}`,
+      idempotencyKey,
+      subscriptionId: sub.id,
+      address: sub.address,
+      channel: sub.channel,
+      event: events[events.length - 1],
+      digestEvents: events,
+      config: { ...sub.config },
+      attempt: 0,
+      createdAt: Math.floor(nowMs / 1000),
+    };
+
+    const delivered = await this.deliverWithRetry(notification);
+    if (scheduleDue && periodAtMs !== undefined) {
+      await this.store.markDigestServed(sub.id, periodAtMs, nowMs);
+    }
+    if (delivered) {
+      await this.store.recordDeliverySuccess(sub.id);
+      await this.store.clearDigestRetryState(sub.id);
+      return "delivered";
+    }
+    // Keep the events and retry with backoff rather than dropping them.
+    await this.store.restoreDigestEvents(sub.id, pending);
+    await this.store.scheduleDigestRetry(sub.id, schedule ? periodAtMs : undefined, nowMs);
+    return "failed";
   }
 
   /**

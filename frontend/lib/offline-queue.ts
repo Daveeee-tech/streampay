@@ -5,7 +5,59 @@
  * Refuses submissions with sequence number drift or expired ledger/time bounds.
  */
 
-export type PendingTxAction = "withdraw" | "withdraw_max" | "top_up" | "cancel" | "create";
+export type PendingTxAction =
+  | "withdraw"
+  | "withdraw_max"
+  | "withdraw_many"
+  | "top_up"
+  | "cancel"
+  | "create";
+
+export const CLAIM_ALL_MAX_CHUNK_SIZE = 20;
+
+export type ClaimChunkStatus = "queued" | "signing" | "submitting" | "confirmed" | "rejected";
+
+export interface ClaimStreamOutcome {
+  streamId: string;
+  status: "claimed" | "skipped" | "failed";
+  asset?: string;
+  amount?: string;
+  reason?: string;
+}
+
+export interface ClaimAllChunkEntry {
+  chunkIndex: number;
+  streamIds: string[];
+  status: ClaimChunkStatus;
+  requiresSignature: boolean;
+  sequenceNumber?: string;
+  signedXdr?: string;
+  minLedger?: number;
+  maxLedger?: number;
+  minTime?: number;
+  maxTime?: number;
+  txHash?: string;
+  rejectionReason?: RejectionReason;
+  errorMessage?: string;
+  outcomes?: ClaimStreamOutcome[];
+}
+
+export interface ClaimAllJob {
+  id: string;
+  scope: string;
+  network: string;
+  recipient: string;
+  action: "withdraw_many";
+  status: "queued" | "partial" | "completed" | "needs_resign" | "failed";
+  chunks: ClaimAllChunkEntry[];
+  settledStreamIds: string[];
+  assetTotals: Record<string, string>;
+  skippedStreams: Array<{ streamId: string; reason: string }>;
+  /** Policy when recipient receives a brand-new stream while a claim job is already queued. */
+  newStreamPolicy: "exclude" | "include";
+  createdAt: number;
+  updatedAt: number;
+}
 
 export type PendingTxStatus = "queued" | "submitting" | "confirmed" | "rejected";
 
@@ -231,4 +283,385 @@ export async function processQueue(
     remaining: nextQueue.filter((t) => t.status === "queued").length,
     results,
   };
+}
+
+const CLAIM_JOB_STORAGE_PREFIX = "streampay:offline-claim-jobs:v1:";
+
+function getClaimJobStorageKey(scope: string): string {
+  return `${CLAIM_JOB_STORAGE_PREFIX}${scope}`;
+}
+
+export function loadClaimAllJobs(scope: string): ClaimAllJob[] {
+  if (typeof globalThis === "undefined" || !("localStorage" in globalThis)) {
+    return [];
+  }
+  try {
+    const raw = globalThis.localStorage.getItem(getClaimJobStorageKey(scope));
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
+export function saveClaimAllJobs(scope: string, jobs: ClaimAllJob[]): void {
+  if (typeof globalThis === "undefined" || !("localStorage" in globalThis)) {
+    return;
+  }
+  try {
+    globalThis.localStorage.setItem(getClaimJobStorageKey(scope), JSON.stringify(jobs));
+  } catch {
+    // Quota failures are non-fatal
+  }
+}
+
+export function chunkStreamIds(
+  streamIds: readonly string[],
+  chunkSize: number = CLAIM_ALL_MAX_CHUNK_SIZE,
+): string[][] {
+  const bounded = Math.max(1, Math.min(CLAIM_ALL_MAX_CHUNK_SIZE, chunkSize));
+  const unique = Array.from(new Set(streamIds.filter((id) => id.trim().length > 0)));
+  const chunks: string[][] = [];
+  for (let i = 0; i < unique.length; i += bounded) {
+    chunks.push(unique.slice(i, i + bounded));
+  }
+  return chunks;
+}
+
+export interface EnqueueClaimAllInput {
+  network: string;
+  recipient: string;
+  streamIds: string[];
+  chunkSize?: number;
+  newStreamPolicy?: "exclude" | "include";
+  preSignedChunks?: Array<{
+    sequenceNumber: string;
+    signedXdr: string;
+    minLedger?: number;
+    maxLedger?: number;
+    minTime?: number;
+    maxTime?: number;
+  }>;
+}
+
+/**
+ * Enqueues a chunked `withdraw_many` claim-all job (<=20 streams/chunk) scoped to account+network.
+ * If an active claim job already exists for the same scope, merges any additional stream IDs
+ * sequentially into that job so two claim jobs for the same recipient never race sequence numbers.
+ */
+export function enqueueClaimAllJob(scope: string, input: EnqueueClaimAllInput): ClaimAllJob {
+  const jobs = loadClaimAllJobs(scope);
+  const now = Math.floor(Date.now() / 1000);
+  const active = jobs.find(
+    (j) =>
+      j.recipient === input.recipient &&
+      j.network === input.network &&
+      (j.status === "queued" || j.status === "partial" || j.status === "needs_resign"),
+  );
+
+  if (active) {
+    const existingIds = new Set<string>([
+      ...active.settledStreamIds,
+      ...active.chunks.flatMap((c) => c.streamIds),
+    ]);
+    const additional = input.streamIds.filter((id) => !existingIds.has(id));
+    if (additional.length > 0) {
+      const nextChunks = chunkStreamIds(additional, input.chunkSize);
+      const baseIndex = active.chunks.length;
+      for (let i = 0; i < nextChunks.length; i++) {
+        active.chunks.push({
+          chunkIndex: baseIndex + i,
+          streamIds: nextChunks[i],
+          status: "queued",
+          requiresSignature: true,
+        });
+      }
+      active.updatedAt = now;
+      saveClaimAllJobs(scope, jobs);
+    }
+    return active;
+  }
+
+  const grouped = chunkStreamIds(input.streamIds, input.chunkSize);
+  const chunks: ClaimAllChunkEntry[] = grouped.map((streamIds, idx) => {
+    const pre = input.preSignedChunks?.[idx];
+    return {
+      chunkIndex: idx,
+      streamIds,
+      status: "queued",
+      requiresSignature: !pre?.signedXdr,
+      ...(pre
+        ? {
+            sequenceNumber: pre.sequenceNumber,
+            signedXdr: pre.signedXdr,
+            minLedger: pre.minLedger,
+            maxLedger: pre.maxLedger,
+            minTime: pre.minTime,
+            maxTime: pre.maxTime,
+          }
+        : {}),
+    };
+  });
+
+  const job: ClaimAllJob = {
+    id: `claim-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+    scope,
+    network: input.network,
+    recipient: input.recipient,
+    action: "withdraw_many",
+    status: chunks.every((c) => c.requiresSignature) && chunks.length > 0 ? "needs_resign" : "queued",
+    chunks,
+    settledStreamIds: [],
+    assetTotals: {},
+    skippedStreams: [],
+    newStreamPolicy: input.newStreamPolicy ?? "exclude",
+    createdAt: now,
+    updatedAt: now,
+  };
+
+  jobs.push(job);
+  saveClaimAllJobs(scope, jobs);
+  return job;
+}
+
+export interface ResumeClaimAllContext {
+  currentNetwork: string;
+  currentAccountSeq: string;
+  currentLedger: number;
+  currentTimeSeconds: number;
+  /** Re-pages recipient_streams on reconnect to identify which streams are still unsettled. */
+  fetchUnsettledStreamIds: (recipient: string) => Promise<string[]>;
+  /** Optional interactive signing callback when an unsigned or drifted chunk requires re-signing. */
+  signChunk?: (
+    chunk: ClaimAllChunkEntry,
+    nextSequence: string,
+  ) => Promise<{
+    signedXdr: string;
+    sequenceNumber: string;
+    minLedger?: number;
+    maxLedger?: number;
+    minTime?: number;
+    maxTime?: number;
+  }>;
+  /** Submits a validated signed chunk XDR on-chain and returns per-stream outcomes. */
+  submitChunk: (chunk: ClaimAllChunkEntry) => Promise<{
+    success: boolean;
+    txHash?: string;
+    outcomes?: ClaimStreamOutcome[];
+    error?: string;
+  }>;
+}
+
+function addDecimalStrings(a: string, b: string): string {
+  try {
+    return (BigInt(a) + BigInt(b)).toString();
+  } catch {
+    return String((Number(a) || 0) + (Number(b) || 0));
+  }
+}
+
+/**
+ * Idempotently resumes a queued `withdraw_many` claim-all job on reconnect:
+ * - Verifies account/network scope (rejects `network_mismatch` without submitting)
+ * - Re-pages `recipient_streams` to drop already-settled streams (no double-claim, no false failures)
+ * - Runs stale-safety prechecks (`sequence_drift`, `expired_bounds`, `precondition_failed`) per chunk
+ * - Submits chunks in order and reconciles per-asset totals & skipped stream reasons
+ */
+export async function resumeClaimAllJob(
+  scope: string,
+  jobId: string,
+  ctx: ResumeClaimAllContext,
+): Promise<ClaimAllJob> {
+  const jobs = loadClaimAllJobs(scope);
+  const job = jobs.find((j) => j.id === jobId);
+  if (!job) {
+    throw new Error(`Claim job '${jobId}' not found in scope '${scope}'.`);
+  }
+
+  // Scope/network guard
+  if (job.network !== ctx.currentNetwork) {
+    for (const chunk of job.chunks) {
+      if (chunk.status !== "confirmed") {
+        chunk.status = "rejected";
+        chunk.rejectionReason = "network_mismatch";
+        chunk.requiresSignature = true;
+        chunk.errorMessage = `Network mismatch: queued on ${job.network}, active network is ${ctx.currentNetwork}.`;
+      }
+    }
+    job.status = "needs_resign";
+    job.updatedAt = Math.floor(Date.now() / 1000);
+    saveClaimAllJobs(scope, jobs);
+    return job;
+  }
+
+  // Re-page recipient_streams to exclude already-settled streams
+  const liveUnsettled = new Set(await ctx.fetchUnsettledStreamIds(job.recipient));
+  const settledSet = new Set(job.settledStreamIds);
+
+  if (job.newStreamPolicy === "include") {
+    const known = new Set([
+      ...settledSet,
+      ...job.chunks.flatMap((c) => c.streamIds),
+    ]);
+    const brandNew = Array.from(liveUnsettled).filter((id) => !known.has(id));
+    if (brandNew.length > 0) {
+      const extraChunks = chunkStreamIds(brandNew);
+      const baseIndex = job.chunks.length;
+      extraChunks.forEach((streamIds, idx) => {
+        job.chunks.push({
+          chunkIndex: baseIndex + idx,
+          streamIds,
+          status: "queued",
+          requiresSignature: true,
+        });
+      });
+    }
+  }
+
+  let currentSeq = BigInt(ctx.currentAccountSeq);
+  let encounteredDisconnect = false;
+
+  for (const chunk of job.chunks) {
+    if (chunk.status === "confirmed") {
+      continue;
+    }
+
+    // Filter out streams that are already settled on-chain so we never double-claim
+    const remainingIds = chunk.streamIds.filter((id) => {
+      if (!liveUnsettled.has(id)) {
+        settledSet.add(id);
+        return false;
+      }
+      return true;
+    });
+
+    if (remainingIds.length === 0) {
+      chunk.status = "confirmed";
+      chunk.requiresSignature = false;
+      chunk.rejectionReason = undefined;
+      chunk.errorMessage = undefined;
+      continue;
+    }
+
+    if (remainingIds.length !== chunk.streamIds.length) {
+      // Chunk membership shrank due to already-settled streams -> existing XDR is stale, must re-sign
+      chunk.streamIds = remainingIds;
+      chunk.signedXdr = undefined;
+      chunk.requiresSignature = true;
+    }
+
+    // Honest signing requirement: if unsigned, invoke signChunk if supplied or pause for user signature
+    if (!chunk.signedXdr || !chunk.sequenceNumber) {
+      if (!ctx.signChunk) {
+        chunk.status = "queued";
+        chunk.requiresSignature = true;
+        continue;
+      }
+      chunk.status = "signing";
+      const nextSeqStr = (currentSeq + 1n).toString();
+      const signed = await ctx.signChunk(chunk, nextSeqStr);
+      chunk.signedXdr = signed.signedXdr;
+      chunk.sequenceNumber = signed.sequenceNumber;
+      chunk.minLedger = signed.minLedger;
+      chunk.maxLedger = signed.maxLedger;
+      chunk.minTime = signed.minTime;
+      chunk.maxTime = signed.maxTime;
+      chunk.requiresSignature = false;
+      chunk.rejectionReason = undefined;
+      chunk.errorMessage = undefined;
+    }
+
+    const precheck = validatePreconditions(
+      {
+        id: `${job.id}-chunk-${chunk.chunkIndex}`,
+        scope: job.scope,
+        action: "withdraw_many",
+        sourceAccount: job.recipient,
+        sequenceNumber: chunk.sequenceNumber,
+        signedXdr: chunk.signedXdr,
+        minLedger: chunk.minLedger,
+        maxLedger: chunk.maxLedger,
+        minTime: chunk.minTime,
+        maxTime: chunk.maxTime,
+        createdAt: job.createdAt,
+        status: "queued",
+      },
+      currentSeq.toString(),
+      ctx.currentLedger,
+      ctx.currentTimeSeconds,
+    );
+
+    if (!precheck.valid) {
+      chunk.status = "rejected";
+      chunk.rejectionReason = precheck.reason;
+      chunk.errorMessage = precheck.message;
+      chunk.requiresSignature = true;
+      continue;
+    }
+
+    chunk.status = "submitting";
+    try {
+      const res = await ctx.submitChunk(chunk);
+      if (res.success) {
+        chunk.status = "confirmed";
+        chunk.txHash = res.txHash;
+        chunk.outcomes = res.outcomes ?? remainingIds.map((streamId) => ({ streamId, status: "claimed" }));
+        chunk.requiresSignature = false;
+        chunk.rejectionReason = undefined;
+        chunk.errorMessage = undefined;
+        currentSeq = BigInt(chunk.sequenceNumber);
+
+        for (const outcome of chunk.outcomes) {
+          if (outcome.status === "claimed") {
+            settledSet.add(outcome.streamId);
+            if (outcome.asset && outcome.amount) {
+              job.assetTotals[outcome.asset] = addDecimalStrings(
+                job.assetTotals[outcome.asset] ?? "0",
+                outcome.amount,
+              );
+            }
+          } else if (outcome.status === "skipped") {
+            settledSet.add(outcome.streamId);
+            job.skippedStreams.push({
+              streamId: outcome.streamId,
+              reason: outcome.reason ?? "already_settled_or_zero",
+            });
+          }
+        }
+      } else {
+        chunk.status = "rejected";
+        chunk.errorMessage = res.error ?? "Chunk submission failed";
+        chunk.requiresSignature = true;
+      }
+    } catch (err) {
+      // Connectivity loss mid-queue: keep chunk queued for idempotent resume
+      chunk.status = "queued";
+      chunk.errorMessage = err instanceof Error ? err.message : String(err);
+      encounteredDisconnect = true;
+      break;
+    }
+  }
+
+  job.settledStreamIds = Array.from(settledSet);
+  job.updatedAt = Math.floor(Date.now() / 1000);
+
+  const allConfirmed = job.chunks.every((c) => c.status === "confirmed");
+  const anyConfirmed = job.chunks.some((c) => c.status === "confirmed");
+  const anyRejectedOrNeedsSign = job.chunks.some(
+    (c) => c.status === "rejected" || (c.status !== "confirmed" && c.requiresSignature),
+  );
+
+  if (allConfirmed) {
+    job.status = "completed";
+  } else if (encounteredDisconnect || anyConfirmed) {
+    job.status = "partial";
+  } else if (anyRejectedOrNeedsSign) {
+    job.status = "needs_resign";
+  } else {
+    job.status = "queued";
+  }
+
+  saveClaimAllJobs(scope, jobs);
+  return job;
 }

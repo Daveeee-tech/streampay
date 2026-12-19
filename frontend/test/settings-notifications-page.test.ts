@@ -549,4 +549,70 @@ describe("NotificationsSettingsPage", () => {
     assert.ok(container.textContent?.includes("Subscription removed."));
     assert.ok(container.textContent?.includes("No notification channels registered for this address yet."));
   });
+  it("email digest lets the user pick a time zone (browser zone by default) and hour", async () => {
+    setMockFreighter({
+      connected: true,
+      address: TEST_ADDR,
+      signedMessage: "valid_sig",
+    });
+
+    let subscribeBody: Record<string, unknown> | null = null;
+    mockRoute(async (url, init) => {
+      if (url === "/api/notifications" && init?.method === "POST") {
+        const body = JSON.parse(init.body as string);
+        if (body.action === "challenge") {
+          return jsonResponse({ challenge: { message: "msg" } });
+        }
+        if (body.action === "subscribe") {
+          subscribeBody = body;
+          return jsonResponse({ subscription: { id: "sub_tz", ...body, status: "active" } });
+        }
+      }
+      return null;
+    });
+
+    await renderPage();
+
+    const signBtn = Array.from(container.querySelectorAll("button")).find((b) =>
+      b.textContent?.includes("Sign Verification Challenge")
+    );
+    if (signBtn) {
+      await act(async () => {
+        fireClick(signBtn);
+      });
+    }
+
+    await act(async () => {
+      fireChange(container.querySelector("#channel-select") as HTMLElement, "email");
+    });
+    assert.equal(container.querySelector("#digest-timezone"), null, "instant delivery has no schedule");
+
+    await act(async () => {
+      fireChange(container.querySelector("#digest-select") as HTMLElement, "daily_digest");
+    });
+
+    const tzSelect = container.querySelector("#digest-timezone") as HTMLSelectElement;
+    const hourSelect = container.querySelector("#digest-hour") as HTMLSelectElement;
+    assert.ok(tzSelect, "time zone picker is shown for digests");
+    assert.ok(hourSelect, "hour picker is shown for daily digests");
+    const browserZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+    assert.equal(tzSelect.value, browserZone);
+    assert.equal(hourSelect.options.length, 24);
+    assert.ok(container.querySelector("#digest-schedule-help")?.textContent?.includes("daylight-saving"));
+
+    await act(async () => {
+      fireChange(container.querySelector("#email-addr") as HTMLElement, "tz@example.com");
+      fireChange(tzSelect, "America/New_York");
+      fireChange(hourSelect, "18");
+    });
+    await act(async () => {
+      fireSubmit(container.querySelector("form") as HTMLFormElement);
+    });
+
+    assert.ok(subscribeBody, "subscribe request was sent");
+    const sent = subscribeBody as unknown as Record<string, unknown>;
+    assert.equal(sent.digest, "daily_digest");
+    assert.equal(sent.timeZone, "America/New_York");
+    assert.equal(sent.digestHourLocal, 18);
+  });
 });

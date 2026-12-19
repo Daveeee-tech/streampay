@@ -115,10 +115,14 @@ READ_ONLY = {
     "get_condition_attestation",
     "get_dispute",
     "get_intent",
+    "get_latest_vesting_tpl_ver",
     "get_reputation",
     "get_sponsor",
     "get_stream",
     "get_stream_policy",
+    "get_stream_swap_id",
+    "get_swap",
+    "get_vesting_template",
     "governance_is_initialized",
     "governance_proposal",
     "governance_proposal_count",
@@ -363,6 +367,16 @@ def parse_type(rust: str) -> object:
     if value == "()":
         return "void"
 
+    if value.startswith("(") and value.endswith(")"):
+        # A Rust tuple type, e.g. settle_swap's `(i128, i128)`. Soroban
+        # encodes it as a fixed-arity vec, one element per component.
+        parts = split_top_level(value[1:-1])
+        if len(parts) == 1 and not value[1:-1].rstrip().endswith(","):
+            return parse_type(parts[0])  # parenthesised single type
+        if len(parts) < 2:
+            raise ValueError(f"cannot map Rust type {rust!r} to the spec IR")
+        return {"tuple": [parse_type(part) for part in parts]}
+
     vec = re.fullmatch(r"Vec<(.+)>", value)
     if vec:
         return {"vec": parse_type(vec.group(1))}
@@ -423,6 +437,9 @@ def type_names(value: object) -> set[str]:
         for key, inner in value.items():
             if key in ("vec", "option"):
                 names |= type_names(inner)
+            elif key == "tuple":
+                for item in inner:
+                    names |= type_names(item)
             elif key == "result":
                 names |= type_names(inner["ok"])
             else:

@@ -56,6 +56,9 @@ export type BigQueryStagingUploader = (
   sha256: string
 ) => Promise<void>;
 
+/** Reads one staged object back (manifest round-trip verification). */
+export type BigQueryStagingReader = (uri: string) => Promise<string>;
+
 /**
  * BigQuery sink that stages NDJSON objects in an S3/GCS-compatible URI prefix
  * and triggers idempotent BigQuery load jobs keyed by `runId + dataset`.
@@ -67,7 +70,7 @@ export type BigQueryStagingUploader = (
  */
 export class BigQueryWarehouseSink implements WarehouseSink {
   readonly name = "bigquery";
-  private readonly stagedKeys: string[] = [];
+  private readonly staged = new Map<string, string>();
 
   constructor(
     private readonly client: BigQueryClientLike,
@@ -76,6 +79,7 @@ export class BigQueryWarehouseSink implements WarehouseSink {
       stagingUriPrefix: string;
       tablePrefix?: string;
       uploadObject?: BigQueryStagingUploader;
+      readObject?: BigQueryStagingReader;
     }
   ) {}
 
@@ -96,18 +100,62 @@ export class BigQueryWarehouseSink implements WarehouseSink {
       );
     }
     await this.options.uploadObject(this.stagingUri(objectKey), content, sha256);
-    this.stagedKeys.push(objectKey);
+    this.staged.set(objectKey, sha256);
   }
 
   async commitManifest(manifest: WarehouseManifest): Promise<void> {
-    const missing = manifest.files.filter((f) => !this.stagedKeys.includes(f.objectKey));
-    if (missing.length > 0) {
+    if (!this.options.uploadObject) {
       throw new Error(
-        `BigQuery warehouse sink cannot commit manifest ${manifest.runId}: ` +
-          `${missing.length} file(s) were never uploaded to staging ` +
-          `(${missing.map((f) => f.objectKey).join(", ")}). Refusing to start load jobs ` +
-          "against missing objects or advance the export checkpoint."
+        "BigQuery warehouse sink is not configured: no staging uploader (uploadObject) " +
+          "is wired, so the manifest cannot be uploaded. Refusing to start load jobs " +
+          "or advance the export checkpoint."
       );
+    }
+    // Manifest verify: every listed file must have been uploaded by this
+    // sink with exactly the hash the manifest claims.
+    for (const file of manifest.files) {
+      const uploadedHash = this.staged.get(file.objectKey);
+      if (uploadedHash === undefined) {
+        throw new Error(
+          `BigQuery warehouse sink cannot commit manifest ${manifest.runId}: ` +
+            `${file.objectKey} was never uploaded to staging. Refusing to start load jobs ` +
+            "against missing objects or advance the export checkpoint."
+        );
+      }
+      if (uploadedHash !== file.sha256) {
+        throw new Error(
+          `BigQuery warehouse sink cannot commit manifest ${manifest.runId}: ` +
+            `${file.objectKey} uploaded sha256 ${uploadedHash} does not match manifest sha256 ${file.sha256}.`
+        );
+      }
+    }
+    // Persist the manifest itself next to the staged partitions and, when
+    // a reader is wired, read it back and verify it before loading.
+    const manifestKey = `_manifests/${manifest.runId}.json`;
+    const manifestJson = JSON.stringify(manifest, null, 2);
+    const manifestHash = createHash("sha256").update(manifestJson).digest("hex");
+    await this.options.uploadObject(this.stagingUri(manifestKey), manifestJson, manifestHash);
+    if (this.options.readObject) {
+      const roundTripped = await this.options.readObject(this.stagingUri(manifestKey));
+      let parsed: WarehouseManifest;
+      try {
+        parsed = JSON.parse(roundTripped) as WarehouseManifest;
+      } catch {
+        throw new Error(
+          `BigQuery manifest verify failed for ${manifest.runId}: staged manifest is not JSON`
+        );
+      }
+      const expected = new Map(manifest.files.map((f) => [f.objectKey, f.sha256]));
+      const actual = new Map((parsed.files ?? []).map((f) => [f.objectKey, f.sha256]));
+      const sameFiles =
+        expected.size === actual.size &&
+        [...expected].every(([key, hash]) => actual.get(key) === hash);
+      if (parsed.runId !== manifest.runId || !sameFiles) {
+        throw new Error(
+          `BigQuery manifest verify failed for ${manifest.runId}: staged manifest does not match ` +
+            "the committed files/hashes. Refusing to start load jobs or advance the checkpoint."
+        );
+      }
     }
     const datasets = new Set<WarehouseDataset>(manifest.files.map((f) => f.dataset));
     for (const dataset of datasets) {
@@ -120,6 +168,7 @@ export class BigQueryWarehouseSink implements WarehouseSink {
       const tableId = `${this.options.tablePrefix ?? ""}${dataset}`;
       const job: BigQueryLoadJob = {
         jobId: `${manifest.runId}-${dataset}`,
+        dataset,
         datasetId: this.options.datasetId,
         tableId,
         sourceUris: uris,

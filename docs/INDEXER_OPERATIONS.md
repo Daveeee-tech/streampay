@@ -496,6 +496,45 @@ Diagnostic order that resolves most pages: `/health` (`ok`, `caughtUp`,
 `resumeAt`) → `/api/ingest/stats` (`error`, `budget`) → `/api/outbox/stats`
 (`dead`, `pending`) → `/metrics` (outbox trend) → the console lines above.
 
+### 8.1 Audit log search (`GET /api/audit/search`)
+
+Bounded search over the indexed event journal for incident investigation —
+for example, cancellations for one stream/asset inside a window — without
+paging raw history or grepping logs. This is search over records the
+indexer already serves; it is not audit export or proof generation (see
+[docs/AUDIT_EXPORT.md](./AUDIT_EXPORT.md)).
+
+Filters (all optional, combined with AND): `event_type`, `stream_id`,
+`token` (exact asset address), `actor` (exact address, matched against
+actor-bearing payload fields such as `sender`, `recipient`,
+`cancelled_by`), `from_ledger`/`to_ledger`, and `from_time`/`to_time`
+(ISO-8601 ledger close times). Unknown or malformed parameters are
+rejected with `400` and a clear message; an actor with no events returns
+an empty page, not an error.
+
+Bounds: the ledger window spans at most 200,000 ledgers and the time
+window at most 90 days; an omitted bound defaults to the most recent
+maximum-size window, so no query scans unboundedly. `limit` defaults to
+100 and is capped at 500 — an oversized limit is rejected, not clamped.
+Pagination is cursor-based over the deterministic `(ledger, id)` order:
+pass `next_cursor` back as `cursor` for the next page. The cursor carries
+the resolved window, so pages stay stable while ingestion advances;
+resending different window parameters with a cursor is a `400`.
+
+Each response carries `events`, `next_cursor`, `limit`,
+`journal_floor_ledger`, and `truncated` — `true` when the requested
+window reaches before the journal's coverage (pruned/retained-out data),
+so a page is never silently read as complete history. Payloads pass
+through the same address redaction as the history read paths
+(`REDACT_ADDRESSES=1`); search is not a redaction bypass.
+
+Auth and rate limiting match the analytics/operator routes: a scoped API
+key carrying `operator:admin` when API-key enforcement is configured, or
+the legacy analytics bearer token. The search fails closed: with neither
+configured it answers `503` rather than serving audit data
+unauthenticated. A per-client rate limit applies (120 requests/minute by
+default, `429` with `Retry-After` past it).
+
 ---
 
 ## 9. Cross-references
@@ -536,22 +575,51 @@ Diagnostic order that resolves most pages: `/health` (`ok`, `caughtUp`,
 
 - **Format choice (NDJSON)**: Selected over native Parquet so the indexer has zero native C++ build dependencies, streams rows deterministically, and supports both BigQuery `NEWLINE_DELIMITED_JSON` load jobs and S3/Athena external tables natively.
 - **Schema registry (`indexer/src/warehouse/schema.ts`)**: Currently at `1.0.0`. Additive columns stay within `1.x.y`; breaking changes bump the major version (`2.0.0`).
-- **Crash-safe exactly-once**: `warehouse_export_checkpoints` advances *only* after all sinks (`LocalFsS3Sink`, `BigQueryWarehouseSink`) commit objects and manifest. Fail-closed: an export with no sinks, or a `BigQueryWarehouseSink` without a real staging `uploadObject` uploader, throws and the checkpoint does not move — bytes are never discarded and load jobs never point at never-uploaded URIs. The CLI likewise refuses `WAREHOUSE_BIGQUERY_*` env until a real BigQuery client + uploader are wired in code (no live cloud client ships yet; tests use a mock load client with a capturing uploader). Re-running after a crash resumes from the last committed `seq`/`ledger` without skipping or duplicating rows.
+- **Crash-safe exactly-once**: `warehouse_export_checkpoints` advances *only* after all sinks commit objects and manifest. Fail-closed: an export with no sinks, or a `BigQueryWarehouseSink` without a real staging `uploadObject` uploader, throws and the checkpoint does not move — bytes are never discarded and load jobs never point at never-uploaded URIs. Re-running after a crash resumes from the last committed `seq`/`ledger` without skipping or duplicating rows.
+- **Real cloud clients** (`indexer/src/warehouse/clients.ts`, no cloud SDK dependency): `S3WarehouseSink` PUTs Hive-partitioned objects to any S3-compatible store with SigV4-signed `fetch`, then HEAD-verifies size + `x-amz-meta-sha256` per file, writes `_manifests/<runId>.json`, and reads it back to verify run id and per-file hashes before committing. `BigQueryRestClient` exchanges a service-account JWT (RS256) for an OAuth2 token, stages NDJSON + manifest in GCS (`gs://` only — load jobs cannot read `s3://`), verifies the staged manifest round-trip, then creates idempotent load jobs (deterministic `runId-dataset` job ids; a 409 polls the existing job) with DAY time-partitioning on `dt` (a `DATE` column) and clustering on `token`, polling to `DONE` and failing on `errorResult`. An existing unpartitioned destination table must be recreated by the operator before the first partitioned load. Unit tests mock `fetch` end-to-end; no live cloud call is made in CI.
 - **Retractions**: Reorged events (`retracted_at IS NOT NULL`) are emitted with `_op: "retract"`, `retracted_at`, and `retract_reason`.
 - **PII/Privacy review**: `sanitizeWarehousePayload()` strips `trace_id`, `span_id`, `traceparent`, `ip`, `email`, `phone`, `user_agent`, `secret`, `webhook_url`, `kyc`, `iban`, and `bank_account` per [docs/PRIVACY.md](./PRIVACY.md), retaining only public on-chain identifiers (`stream_id`, `sender`, `recipient`, `token`, `ledger`, amounts).
 
 ### 11.2 CLI & Scheduled Usage
 
+Sinks are env-gated and fail closed on partial configuration (the error
+names the missing variables). With no sink configured, a non-dry-run
+export refuses to run instead of silently writing to a default directory.
+
 ```bash
-# Dry-run (reports row counts and byte sizes without writing)
+# Dry-run (reports row counts and byte sizes without writing; no sink needed)
 npm run warehouse:export -- --mode incremental --dry-run
 
-# Incremental export to S3/local staging
+# Local filesystem export (explicit --out or WAREHOUSE_S3_LOCAL_DIR)
 npm run warehouse:export -- --mode incremental --out ./warehouse-out
+
+# S3-compatible export
+WAREHOUSE_S3_BUCKET=my-bucket WAREHOUSE_S3_REGION=eu-west-1 \
+AWS_ACCESS_KEY_ID=... AWS_SECRET_ACCESS_KEY=... \
+  npm run warehouse:export -- --mode incremental
+# Optional: WAREHOUSE_S3_ENDPOINT (MinIO/R2/...), WAREHOUSE_S3_PREFIX,
+# WAREHOUSE_S3_SESSION_TOKEN/AWS_SESSION_TOKEN, WAREHOUSE_S3_PATH_STYLE=1
+
+# BigQuery export (GCS staging + REST load jobs)
+WAREHOUSE_BIGQUERY_PROJECT_ID=my-project \
+WAREHOUSE_BIGQUERY_DATASET=streampay_payroll \
+WAREHOUSE_BIGQUERY_STAGING_URI=gs://my-staging-bucket/wh \
+WAREHOUSE_GCP_CREDENTIALS_JSON='{"client_email":"...","private_key":"-----BEGIN PRIVATE KEY-----\n..."}' \
+  npm run warehouse:export -- --mode incremental
+# Credentials may instead be WAREHOUSE_GCP_SERVICE_ACCOUNT_EMAIL +
+# WAREHOUSE_GCP_PRIVATE_KEY. Optional: WAREHOUSE_BIGQUERY_TABLE_PREFIX,
+# WAREHOUSE_BIGQUERY_LOCATION (must match the dataset location).
+# WAREHOUSE_SINK=local|s3|bigquery (comma list) forces exactly those sinks.
 
 # Full backfill
 npm run warehouse:export -- --mode backfill --out ./warehouse-out
 ```
+
+Scheduled export inside the indexer is opt-in: set
+`WAREHOUSE_EXPORT_INTERVAL_MS` (minimum 60000) together with a fully
+configured sink and the indexer runs incremental exports on that
+interval, logging failures without advancing the checkpoint. Setting the
+interval without a sink fails the boot.
 
 ### 11.3 Example Queries (Payroll Totals by Month & Token)
 

@@ -1,0 +1,57 @@
+{
+  "schema_version": "1.0.0",
+  "recipes": [
+    {
+      "id": "spreadsheet-payroll-log",
+      "title": "Log Stream Withdrawals to Google Sheets / Airtable",
+      "platforms": ["zapier", "make", "n8n"],
+      "trigger_event": "stream_withdrawn",
+      "polling_endpoint": "/api/integrations/events/poll?event_types=stream_withdrawn",
+      "dedupe_field": "dedupe_key",
+      "privacy_mode": "redacted_default",
+      "mapped_fields": ["event_id", "stream_id", "timestamp", "dedupe_key"]
+    },
+    {
+      "id": "chat-stream-created-alert",
+      "title": "Post New Stream Notification to Slack / Discord",
+      "platforms": ["zapier", "make", "n8n"],
+      "trigger_event": "stream_created",
+      "polling_endpoint": "/api/integrations/events/poll?event_types=stream_created",
+      "dedupe_field": "dedupe_key",
+      "privacy_mode": "redacted_default",
+      "mapped_fields": ["event_id", "stream_id", "timestamp", "dedupe_key"]
+    },
+    {
+      "id": "cancellation-support-ticket",
+      "title": "Create Linear / Jira Ticket on Stream Cancellation",
+      "platforms": ["zapier", "make", "n8n"],
+      "trigger_event": "stream_cancelled",
+      "polling_endpoint": "/api/integrations/events/poll?event_types=stream_cancelled",
+      "dedupe_field": "dedupe_key",
+      "privacy_mode": "redacted_default",
+      "mapped_fields": ["event_id", "stream_id", "timestamp", "dedupe_key"]
+    },
+    {
+      "id": "ending-soon-renewal-reminder",
+      "title": "Send Renewal Reminder & Non-Custodial Draft Link Before Stream Ends",
+      "platforms": ["zapier", "make", "n8n"],
+      "trigger_event": "stream_ending_soon",
+      "polling_endpoint": "/api/integrations/events/poll?event_types=stream_ending_soon",
+      "action_endpoint": "/api/integrations/draft-stream",
+      "dedupe_field": "dedupe_key",
+      "privacy_mode": "redacted_default",
+      "mapped_fields": ["event_id", "stream_id", "timestamp", "dedupe_key"]
+    },
+    {
+      "id": "weekly-payroll-summary",
+      "title": "Weekly Payroll Summary via Bounded Stream Listing & Accrual Snapshot",
+      "platforms": ["zapier", "make", "n8n"],
+      "action_endpoint": "/api/integrations/streams",
+      "snapshot_endpoint": "/api/integrations/streams/{id}",
+      "dedupe_field": "dedupe_key",
+      "privacy_mode": "redacted_default",
+      "mapped_fields": ["stream_id", "status", "computed_at"]
+    }
+  ]
+}
+

@@ -486,6 +486,8 @@ def check_lockfile(
 
 def normalize_severity(raw: object) -> str:
     value = str(raw or "").strip().lower()
+    if value == "moderate":  # npm's name for medium
+        value = "medium"
     if value in SEVERITIES:
         return value
     return "unknown"

@@ -167,6 +167,8 @@ def value_type(t: TypeRef) -> str:
         return f"Option<{value_type(t.item)}>"
     if t.kind == "result":
         raise ValueError("read methods never return a bare Result in the IR")
+    if t.kind == "tuple":
+        return "(" + ", ".join(value_type(item) for item in t.items) + ")"
     if t.kind not in ("primitive", "named"):
         raise ValueError(f"unknown IR type {t!r}")
     if t.name in VALUE_TYPES:
@@ -235,6 +237,15 @@ def decode_expr(t: TypeRef, expr: str, context: str) -> str:
             inner = decode_expr(t.item, "item", context)
             decode = f"|item| {inner}"
         return f"crate::decode_option({expr}, {quote(context)}, {decode})"
+    if t.kind == "tuple":
+        values = ", ".join(
+            decode_expr(item, f"items[{index}]", f"{context}[{index}]") + "?"
+            for index, item in enumerate(t.items)
+        )
+        return (
+            f"crate::decode_tuple({expr}, {quote(context)}, {len(t.items)})"
+            f".and_then(|items| Ok(({values})))"
+        )
     if t.kind == "result":
         raise ValueError("read results are already unwrapped in the IR")
     if t.kind not in ("primitive", "named"):

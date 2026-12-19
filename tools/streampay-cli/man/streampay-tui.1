@@ -1,0 +1,60 @@
+.TH STREAMPAY-TUI 1 "" "StreamPay" "User Commands"
+.SH NAME
+streampay tui \- Interactive dashboard of a recipient's streams (JSON Lines when not a TTY)
+.SH SYNOPSIS
+.B streampay tui [options]
+.SH DESCRIPTION
+.SS tui
+Interactive dashboard of a recipient's streams (JSON Lines when not a TTY)
+.TP
+.B \-\-recipient <value>
+Recipient address (default: \-\-source or the signing key)
+.TP
+.B \-\-interval <value>
+Watch poll interval in milliseconds (default 5000, minimum 1000)
+.SH GLOBAL OPTIONS
+.TP
+.B \-\-contract <value>
+StreamPay contract id
+.TP
+.B \-\-network <testnet|mainnet>
+Stellar network (default: testnet)
+.TP
+.B \-\-rpc\-url <value>
+Soroban RPC endpoint
+.TP
+.B \-\-passphrase <value>
+Override the network passphrase
+.TP
+.B \-\-signer <env|file|ledger>
+Signer mode
+.TP
+.B \-\-source <value>
+Source address for ledger handoff or dry\-run
+.TP
+.B \-\-key\-file <file>
+Encrypted signer file (file mode)
+.TP
+.B \-\-secret\-env <value>
+Env var holding the signing secret
+.TP
+.B \-\-password\-env <value>
+Env var holding the key file password
+.TP
+.B \-\-dry\-run
+Simulate, report footprint and do not submit
+.TP
+.B \-\-signed\-xdr <file>
+Submit a ledger\-signed transaction XDR file
+.TP
+.B \-\-profile <value>
+Use a named profile from the config file
+.TP
+.B \-\-config <file>
+Config file path (default: platform config dir)
+.TP
+.B \-\-json
+Emit JSON schema v1
+.TP
+.B \-\-help
+Show usage

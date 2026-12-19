@@ -98,6 +98,10 @@
       "value": 10,
       "type": "u32"
     },
+    "MAX_TEMPLATE_PAGE_LIMIT": {
+      "value": 50,
+      "type": "u32"
+    },
     "MAX_WITHDRAW_BATCH": {
       "value": 20,
       "type": "u32"
@@ -174,6 +178,10 @@
       "value": 2,
       "type": "u32"
     },
+    "SWAP_PROPOSAL_TTL_SECONDS": {
+      "value": 604800,
+      "type": "u64"
+    },
     "SWEEP_GRACE_SECONDS": {
       "value": 2592000,
       "type": "u64"
@@ -188,6 +196,10 @@
     },
     "TTL_THRESHOLD_LEDGERS": {
       "value": 200000,
+      "type": "u32"
+    },
+    "VESTING_BPS_DENOMINATOR": {
+      "value": 10000,
       "type": "u32"
     }
   },
@@ -390,51 +402,6 @@
         }
       ],
       "returns": "void",
-      "error": "StreamError",
-      "mutating": true,
-      "contract": "core"
-    },
-    {
-      "name": "create_streams",
-      "doc": "Creates multiple streams atomically, authorizing the sender once and\ngrouping deposits into one token pull per token. Every item uses the\nsame validation and fee rules as `create_stream`; if any item is\ninvalid, the entire transaction (including transfers and state writes)\nis rolled back. An empty input returns an empty vector without auth.\n\nEmits one `StreamCreated` event per stream followed by a\n`StreamsCreated` summary; individual `FeeCharged` events are still\nemitted when fees apply.",
-      "args": [
-        {
-          "name": "sender",
-          "type": "address"
-        },
-        {
-          "name": "inputs",
-          "type": {
-            "vec": "StreamInput"
-          }
-        }
-      ],
-      "returns": {
-        "vec": "u64"
-      },
-      "error": "StreamError",
-      "mutating": true,
-      "contract": "core"
-    },
-    {
-      "name": "create_streams_batch",
-      "doc": "Creates a batch of payment streams in a single transaction.\n\nSemantics are all-or-nothing per entry but best-effort across the batch:\neach entry validates its parameters and attempts its own deposit pull.\nFailures are reported per-entry in the returned vector without aborting\nor rolling back successfully created sibling streams.\n\nThe entire batch call reverts if `entries` is empty ([`StreamError::BatchEmpty`])\nor exceeds [`MAX_BATCH`] ([`StreamError::BatchTooLarge`]).",
-      "args": [
-        {
-          "name": "entries",
-          "type": {
-            "vec": "BatchEntry"
-          }
-        }
-      ],
-      "returns": {
-        "vec": {
-          "result": {
-            "ok": "u64",
-            "err": "StreamError"
-          }
-        }
-      },
       "error": "StreamError",
       "mutating": true,
       "contract": "core"
@@ -1274,6 +1241,30 @@
       "contract": "core"
     },
     {
+      "name": "admin_set_rate_segments",
+      "doc": "Installs pre-validated rate segments on an active stream (used by stream-admin\nwhen instantiating vesting schedule templates). Only the wired admin contract may call it.",
+      "args": [
+        {
+          "name": "admin",
+          "type": "address"
+        },
+        {
+          "name": "stream_id",
+          "type": "u64"
+        },
+        {
+          "name": "segments",
+          "type": {
+            "vec": "RateSegment"
+          }
+        }
+      ],
+      "returns": "void",
+      "error": "StreamError",
+      "mutating": true,
+      "contract": "core"
+    },
+    {
       "name": "admin_refund_intent",
       "doc": "Refunds `amount` of `token` from this contract's escrow to\n`recipient` (a scheduled-intent cancellation / expiry refund). Only\nthe wired admin contract may call it.",
       "args": [
@@ -1722,57 +1713,19 @@
       "contract": "core"
     },
     {
-      "name": "approve_template",
-      "doc": "",
+      "name": "propose_swap",
+      "doc": "Proposes a two-party stream rate swap linking `leg_a_id` and `leg_b_id`.",
       "args": [
         {
           "name": "caller",
           "type": "address"
         },
         {
-          "name": "template_id",
-          "type": "u32"
+          "name": "leg_a_id",
+          "type": "u64"
         },
         {
-          "name": "version",
-          "type": "u32"
-        },
-        {
-          "name": "template",
-          "type": "StreamTemplate"
-        }
-      ],
-      "returns": "void",
-      "error": "StreamError",
-      "mutating": true,
-      "contract": "core"
-    },
-    {
-      "name": "instantiate_template",
-      "doc": "",
-      "args": [
-        {
-          "name": "template_id",
-          "type": "u32"
-        },
-        {
-          "name": "version",
-          "type": "u32"
-        },
-        {
-          "name": "sender",
-          "type": "address"
-        },
-        {
-          "name": "recipient",
-          "type": "address"
-        },
-        {
-          "name": "deposit",
-          "type": "i128"
-        },
-        {
-          "name": "start_time",
+          "name": "leg_b_id",
           "type": "u64"
         }
       ],
@@ -1782,28 +1735,101 @@
       "contract": "core"
     },
     {
-      "name": "get_template",
-      "doc": "",
+      "name": "accept_swap",
+      "doc": "Counterparty accepts and executes a proposed stream rate swap.",
       "args": [
         {
-          "name": "template_id",
-          "type": "u32"
+          "name": "caller",
+          "type": "address"
         },
         {
-          "name": "version",
-          "type": "u32"
+          "name": "swap_id",
+          "type": "u64"
         }
       ],
-      "returns": {
-        "option": "StreamTemplate"
-      },
-      "error": null,
+      "returns": "void",
+      "error": "StreamError",
       "mutating": true,
       "contract": "core"
     },
     {
-      "name": "get_stream_lineage",
-      "doc": "",
+      "name": "cancel_swap_proposal",
+      "doc": "Cancels a pending stream rate swap proposal.",
+      "args": [
+        {
+          "name": "caller",
+          "type": "address"
+        },
+        {
+          "name": "swap_id",
+          "type": "u64"
+        }
+      ],
+      "returns": "void",
+      "error": "StreamError",
+      "mutating": true,
+      "contract": "core"
+    },
+    {
+      "name": "settle_swap",
+      "doc": "Net-settles the accrued difference between the two swap legs.",
+      "args": [
+        {
+          "name": "caller",
+          "type": "address"
+        },
+        {
+          "name": "swap_id",
+          "type": "u64"
+        }
+      ],
+      "returns": {
+        "tuple": [
+          "i128",
+          "i128"
+        ]
+      },
+      "error": "StreamError",
+      "mutating": true,
+      "contract": "core"
+    },
+    {
+      "name": "unwind_swap",
+      "doc": "Unwinds a stream rate swap and restores original routing.",
+      "args": [
+        {
+          "name": "caller",
+          "type": "address"
+        },
+        {
+          "name": "swap_id",
+          "type": "u64"
+        }
+      ],
+      "returns": "void",
+      "error": "StreamError",
+      "mutating": true,
+      "contract": "core"
+    },
+    {
+      "name": "get_swap",
+      "doc": "Reads a stream rate swap record by id.",
+      "args": [
+        {
+          "name": "swap_id",
+          "type": "u64"
+        }
+      ],
+      "returns": {
+        "option": "StreamSwap"
+      },
+      "error": null,
+      "mutating": false,
+      "contract": "core"
+    },
+    {
+      "name": "get_stream_swap_id",
+      "doc": "Returns the swap id linked to `stream_id`, if any.",
       "args": [
         {
           "name": "stream_id",
@@ -1811,16 +1837,20 @@
         }
       ],
       "returns": {
-        "option": "TemplateLineage"
+        "option": "u64"
       },
       "error": null,
-      "mutating": true,
+      "mutating": false,
       "contract": "core"
     },
     {
-      "name": "register_hook",
-      "doc": "",
+      "name": "admin_set_hook",
+      "doc": "Registers a callback hook the admin contract authorized: the caller\nmust be a party to the stream (checked here, with the caller's own\nauthorization). Only the wired admin contract may call this.",
       "args": [
+        {
+          "name": "admin",
+          "type": "address"
+        },
         {
           "name": "caller",
           "type": "address"
@@ -1852,9 +1882,13 @@
       "contract": "core"
     },
     {
-      "name": "unregister_hook",
-      "doc": "",
+      "name": "admin_unset_hook",
+      "doc": "Removes a callback hook the admin contract authorized. Only the\nwired admin contract may call this.",
       "args": [
+        {
+          "name": "admin",
+          "type": "address"
+        },
         {
           "name": "caller",
           "type": "address"
@@ -1874,9 +1908,13 @@
       "contract": "core"
     },
     {
-      "name": "get_hook",
-      "doc": "",
+      "name": "admin_get_hook",
+      "doc": "Hook lookup backing the admin contract's\n`get_hook` view. Only the wired admin contract may call this.",
       "args": [
+        {
+          "name": "admin",
+          "type": "address"
+        },
         {
           "name": "stream_id",
           "type": "u64"
@@ -1889,7 +1927,7 @@
       "returns": {
         "option": "StreamHook"
       },
-      "error": null,
+      "error": "StreamError",
       "mutating": true,
       "contract": "core"
     },
@@ -3369,71 +3407,458 @@
       "error": "StreamError",
       "mutating": true,
       "contract": "admin"
-    }
-  ],
-  "structs": [
+    },
     {
-      "name": "StreamInput",
-      "doc": "Parameters for one stream in a [`StreamingPayments::create_streams`] call.",
-      "fields": [
+      "name": "approve_vesting_template",
+      "doc": "Approves a versioned vesting schedule template (governor-only).",
+      "args": [
+        {
+          "name": "caller",
+          "type": "address"
+        },
+        {
+          "name": "template_id",
+          "type": "u32"
+        },
+        {
+          "name": "version",
+          "type": "u32"
+        },
+        {
+          "name": "template",
+          "type": "VestingTemplate"
+        }
+      ],
+      "returns": "void",
+      "error": "StreamError",
+      "mutating": true,
+      "contract": "admin"
+    },
+    {
+      "name": "instantiate_vesting_template",
+      "doc": "Instantiates an approved vesting template into a core stream with rate segments.",
+      "args": [
+        {
+          "name": "template_id",
+          "type": "u32"
+        },
+        {
+          "name": "version",
+          "type": "u32"
+        },
+        {
+          "name": "sender",
+          "type": "address"
+        },
         {
           "name": "recipient",
-          "type": "address",
-          "doc": ""
+          "type": "address"
         },
         {
-          "name": "token",
-          "type": "address",
-          "doc": ""
-        },
-        {
-          "name": "deposit_amount",
-          "type": "i128",
-          "doc": ""
+          "name": "deposit",
+          "type": "i128"
         },
         {
           "name": "start_time",
-          "type": "u64",
-          "doc": ""
-        },
-        {
-          "name": "end_time",
-          "type": "u64",
-          "doc": ""
-        },
-        {
-          "name": "cancelable",
-          "type": "bool",
-          "doc": ""
+          "type": "u64"
         }
-      ]
+      ],
+      "returns": "u64",
+      "error": "StreamError",
+      "mutating": true,
+      "contract": "admin"
     },
     {
-      "name": "StreamHook",
-      "doc": "Registered callback hook definition.",
-      "fields": [
+      "name": "get_vesting_template",
+      "doc": "Reads a vesting template by id and version.",
+      "args": [
+        {
+          "name": "template_id",
+          "type": "u32"
+        },
+        {
+          "name": "version",
+          "type": "u32"
+        }
+      ],
+      "returns": {
+        "option": "VestingTemplate"
+      },
+      "error": null,
+      "mutating": false,
+      "contract": "admin"
+    },
+    {
+      "name": "get_latest_vesting_tpl_ver",
+      "doc": "Returns the latest approved version for a vesting template id.",
+      "args": [
+        {
+          "name": "template_id",
+          "type": "u32"
+        }
+      ],
+      "returns": "u32",
+      "error": null,
+      "mutating": false,
+      "contract": "admin"
+    },
+    {
+      "name": "register_template",
+      "doc": "",
+      "args": [
+        {
+          "name": "caller",
+          "type": "address"
+        },
+        {
+          "name": "template_id",
+          "type": "u32"
+        },
+        {
+          "name": "version",
+          "type": "u32"
+        }
+      ],
+      "returns": "TemplateRegistryEntry",
+      "error": "StreamError",
+      "mutating": true,
+      "contract": "admin"
+    },
+    {
+      "name": "deprecate_template",
+      "doc": "",
+      "args": [
+        {
+          "name": "caller",
+          "type": "address"
+        },
+        {
+          "name": "template_id",
+          "type": "u32"
+        },
+        {
+          "name": "version",
+          "type": "u32"
+        },
+        {
+          "name": "reason_hash",
+          "type": {
+            "option": "bytes32"
+          }
+        }
+      ],
+      "returns": "TemplateRegistryEntry",
+      "error": "StreamError",
+      "mutating": true,
+      "contract": "admin"
+    },
+    {
+      "name": "supersede_template",
+      "doc": "",
+      "args": [
+        {
+          "name": "caller",
+          "type": "address"
+        },
+        {
+          "name": "template_id",
+          "type": "u32"
+        },
+        {
+          "name": "version",
+          "type": "u32"
+        },
+        {
+          "name": "superseded_by",
+          "type": "u32"
+        },
+        {
+          "name": "reason_hash",
+          "type": {
+            "option": "bytes32"
+          }
+        }
+      ],
+      "returns": "TemplateRegistryEntry",
+      "error": "StreamError",
+      "mutating": true,
+      "contract": "admin"
+    },
+    {
+      "name": "get_template_status",
+      "doc": "",
+      "args": [
+        {
+          "name": "template_id",
+          "type": "u32"
+        },
+        {
+          "name": "version",
+          "type": "u32"
+        }
+      ],
+      "returns": {
+        "option": "TemplateRegistryEntry"
+      },
+      "error": null,
+      "mutating": true,
+      "contract": "admin"
+    },
+    {
+      "name": "list_templates",
+      "doc": "",
+      "args": [
+        {
+          "name": "cursor",
+          "type": "u32"
+        },
+        {
+          "name": "limit",
+          "type": "u32"
+        }
+      ],
+      "returns": "TemplatePage",
+      "error": null,
+      "mutating": true,
+      "contract": "admin"
+    },
+    {
+      "name": "create_streams",
+      "doc": "Creates multiple streams atomically, authorizing the sender once.\nEvery item uses the same validation and fee rules as the core\n`create_stream`; if any item is invalid, the whole call (including\ntransfers and state writes) is rolled back. An empty input returns\nan empty vector without auth. Emits one `StreamCreated` event per\nstream (from the core contract) followed by a `StreamsCreated`\nsummary (from this contract); individual `FeeCharged` events are\nstill emitted when fees apply.",
+      "args": [
+        {
+          "name": "sender",
+          "type": "address"
+        },
+        {
+          "name": "inputs",
+          "type": {
+            "vec": "StreamInput"
+          }
+        }
+      ],
+      "returns": {
+        "vec": "u64"
+      },
+      "error": "StreamError",
+      "mutating": true,
+      "contract": "admin"
+    },
+    {
+      "name": "create_streams_batch",
+      "doc": "Creates a batch of payment streams in a single transaction.\n\nSemantics are all-or-nothing per entry but best-effort across the batch:\neach entry validates its parameters and attempts its own deposit pull.\nFailures are reported per-entry in the returned vector without aborting\nor rolling back successfully created sibling streams.\n\nThe entire batch call reverts if `entries` is empty ([`StreamError::BatchEmpty`])\nor exceeds [`MAX_BATCH`] ([`StreamError::BatchTooLarge`]).",
+      "args": [
+        {
+          "name": "entries",
+          "type": {
+            "vec": "BatchEntry"
+          }
+        }
+      ],
+      "returns": {
+        "vec": {
+          "result": {
+            "ok": "u64",
+            "err": "StreamError"
+          }
+        }
+      },
+      "error": "StreamError",
+      "mutating": true,
+      "contract": "admin"
+    },
+    {
+      "name": "approve_template",
+      "doc": "",
+      "args": [
+        {
+          "name": "caller",
+          "type": "address"
+        },
+        {
+          "name": "template_id",
+          "type": "u32"
+        },
+        {
+          "name": "version",
+          "type": "u32"
+        },
+        {
+          "name": "template",
+          "type": "StreamTemplate"
+        }
+      ],
+      "returns": "void",
+      "error": "StreamError",
+      "mutating": true,
+      "contract": "admin"
+    },
+    {
+      "name": "instantiate_template",
+      "doc": "",
+      "args": [
+        {
+          "name": "template_id",
+          "type": "u32"
+        },
+        {
+          "name": "version",
+          "type": "u32"
+        },
+        {
+          "name": "sender",
+          "type": "address"
+        },
+        {
+          "name": "recipient",
+          "type": "address"
+        },
+        {
+          "name": "deposit",
+          "type": "i128"
+        },
+        {
+          "name": "start_time",
+          "type": "u64"
+        }
+      ],
+      "returns": "u64",
+      "error": "StreamError",
+      "mutating": true,
+      "contract": "admin"
+    },
+    {
+      "name": "get_template",
+      "doc": "",
+      "args": [
+        {
+          "name": "template_id",
+          "type": "u32"
+        },
+        {
+          "name": "version",
+          "type": "u32"
+        }
+      ],
+      "returns": {
+        "option": "StreamTemplate"
+      },
+      "error": null,
+      "mutating": true,
+      "contract": "admin"
+    },
+    {
+      "name": "get_stream_lineage",
+      "doc": "",
+      "args": [
+        {
+          "name": "stream_id",
+          "type": "u64"
+        }
+      ],
+      "returns": {
+        "option": "TemplateLineage"
+      },
+      "error": null,
+      "mutating": true,
+      "contract": "admin"
+    },
+    {
+      "name": "is_template_deprecated",
+      "doc": "",
+      "args": [
+        {
+          "name": "template_id",
+          "type": "u32"
+        },
+        {
+          "name": "version",
+          "type": "u32"
+        }
+      ],
+      "returns": "bool",
+      "error": null,
+      "mutating": true,
+      "contract": "admin"
+    },
+    {
+      "name": "register_hook",
+      "doc": "",
+      "args": [
+        {
+          "name": "caller",
+          "type": "address"
+        },
+        {
+          "name": "stream_id",
+          "type": "u64"
+        },
+        {
+          "name": "event_class",
+          "type": "HookEventClass"
+        },
         {
           "name": "callback_contract",
-          "type": "address",
-          "doc": ""
+          "type": "address"
         },
         {
           "name": "selector",
-          "type": "symbol",
-          "doc": ""
+          "type": "symbol"
         },
         {
           "name": "failure_policy",
-          "type": "HookFailurePolicy",
-          "doc": ""
+          "type": "HookFailurePolicy"
+        }
+      ],
+      "returns": "void",
+      "error": "StreamError",
+      "mutating": true,
+      "contract": "admin"
+    },
+    {
+      "name": "unregister_hook",
+      "doc": "",
+      "args": [
+        {
+          "name": "caller",
+          "type": "address"
         },
         {
-          "name": "registered_by",
-          "type": "address",
-          "doc": ""
+          "name": "stream_id",
+          "type": "u64"
+        },
+        {
+          "name": "event_class",
+          "type": "HookEventClass"
         }
-      ]
+      ],
+      "returns": "void",
+      "error": "StreamError",
+      "mutating": true,
+      "contract": "admin"
     },
+    {
+      "name": "get_hook",
+      "doc": "",
+      "args": [
+        {
+          "name": "stream_id",
+          "type": "u64"
+        },
+        {
+          "name": "event_class",
+          "type": "HookEventClass"
+        }
+      ],
+      "returns": {
+        "option": "StreamHook"
+      },
+      "error": null,
+      "mutating": true,
+      "contract": "admin"
+    }
+  ],
+  "structs": [
     {
       "name": "StreamLineage",
       "doc": "Split/merge lineage of one stream, stored under `DataKey::StreamLineage`.\n`parents` are the streams this one was created from (one for a split\nchild, two for a merge child); `children` are the streams its value moved\nto when it was split or merged.",
@@ -3696,47 +4121,6 @@
       ]
     },
     {
-      "name": "BatchEntry",
-      "doc": "Parameters for creating a single stream within a batch creation call.",
-      "fields": [
-        {
-          "name": "sender",
-          "type": "address",
-          "doc": ""
-        },
-        {
-          "name": "recipient",
-          "type": "address",
-          "doc": ""
-        },
-        {
-          "name": "token",
-          "type": "address",
-          "doc": ""
-        },
-        {
-          "name": "deposit",
-          "type": "i128",
-          "doc": ""
-        },
-        {
-          "name": "start_time",
-          "type": "u64",
-          "doc": ""
-        },
-        {
-          "name": "end_time",
-          "type": "u64",
-          "doc": ""
-        },
-        {
-          "name": "cancelable",
-          "type": "bool",
-          "doc": ""
-        }
-      ]
-    },
-    {
       "name": "PendingUpgrade",
       "doc": "Proposed contract upgrade pending timelock expiration.",
       "fields": [
@@ -3779,73 +4163,6 @@
         {
           "name": "is_complete",
           "type": "bool",
-          "doc": ""
-        }
-      ]
-    },
-    {
-      "name": "StreamTemplate",
-      "doc": "Immutable, versioned stream template preset.",
-      "fields": [
-        {
-          "name": "id",
-          "type": "u32",
-          "doc": ""
-        },
-        {
-          "name": "version",
-          "type": "u32",
-          "doc": ""
-        },
-        {
-          "name": "token",
-          "type": "address",
-          "doc": ""
-        },
-        {
-          "name": "duration",
-          "type": "u64",
-          "doc": ""
-        },
-        {
-          "name": "cancelable",
-          "type": "bool",
-          "doc": ""
-        },
-        {
-          "name": "use_oracle",
-          "type": "bool",
-          "doc": ""
-        },
-        {
-          "name": "min_deposit",
-          "type": "i128",
-          "doc": ""
-        },
-        {
-          "name": "max_deposit",
-          "type": "i128",
-          "doc": ""
-        },
-        {
-          "name": "created_at",
-          "type": "u64",
-          "doc": ""
-        }
-      ]
-    },
-    {
-      "name": "TemplateLineage",
-      "doc": "Lineage linking an instantiated stream to its template preset.",
-      "fields": [
-        {
-          "name": "template_id",
-          "type": "u32",
-          "doc": ""
-        },
-        {
-          "name": "version",
-          "type": "u32",
           "doc": ""
         }
       ]
@@ -3958,6 +4275,68 @@
         {
           "name": "executed",
           "type": "bool",
+          "doc": ""
+        }
+      ]
+    },
+    {
+      "name": "TemplateRegistryEntry",
+      "doc": "",
+      "fields": [
+        {
+          "name": "template_id",
+          "type": "u32",
+          "doc": ""
+        },
+        {
+          "name": "version",
+          "type": "u32",
+          "doc": ""
+        },
+        {
+          "name": "status",
+          "type": "TemplateStatus",
+          "doc": ""
+        },
+        {
+          "name": "superseded_by",
+          "type": {
+            "option": "u32"
+          },
+          "doc": ""
+        },
+        {
+          "name": "deprecated_at",
+          "type": {
+            "option": "u64"
+          },
+          "doc": ""
+        },
+        {
+          "name": "reason_hash",
+          "type": {
+            "option": "bytes32"
+          },
+          "doc": ""
+        }
+      ]
+    },
+    {
+      "name": "TemplatePage",
+      "doc": "",
+      "fields": [
+        {
+          "name": "entries",
+          "type": {
+            "vec": "TemplateRegistryEntry"
+          },
+          "doc": ""
+        },
+        {
+          "name": "next_cursor",
+          "type": {
+            "option": "u32"
+          },
           "doc": ""
         }
       ]
@@ -4760,48 +5139,369 @@
           "doc": "Ledger timestamp at or after which the change can be executed."
         }
       ]
+    },
+    {
+      "name": "StreamSwap",
+      "doc": "Two-party stream rate swap linking two sibling streams of the same token.",
+      "fields": [
+        {
+          "name": "id",
+          "type": "u64",
+          "doc": ""
+        },
+        {
+          "name": "leg_a_id",
+          "type": "u64",
+          "doc": ""
+        },
+        {
+          "name": "leg_b_id",
+          "type": "u64",
+          "doc": ""
+        },
+        {
+          "name": "token",
+          "type": "address",
+          "doc": ""
+        },
+        {
+          "name": "proposed_by",
+          "type": "address",
+          "doc": ""
+        },
+        {
+          "name": "counterparty",
+          "type": "address",
+          "doc": ""
+        },
+        {
+          "name": "status",
+          "type": "SwapStatus",
+          "doc": ""
+        },
+        {
+          "name": "proposed_at",
+          "type": "u64",
+          "doc": ""
+        },
+        {
+          "name": "expires_at",
+          "type": "u64",
+          "doc": ""
+        },
+        {
+          "name": "executed_at",
+          "type": "u64",
+          "doc": ""
+        },
+        {
+          "name": "last_settled_at",
+          "type": "u64",
+          "doc": ""
+        },
+        {
+          "name": "last_streamed_a",
+          "type": "i128",
+          "doc": ""
+        },
+        {
+          "name": "last_streamed_b",
+          "type": "i128",
+          "doc": ""
+        },
+        {
+          "name": "last_withdrawn_a",
+          "type": "i128",
+          "doc": ""
+        },
+        {
+          "name": "last_withdrawn_b",
+          "type": "i128",
+          "doc": ""
+        },
+        {
+          "name": "netted_a",
+          "type": "i128",
+          "doc": ""
+        },
+        {
+          "name": "netted_b",
+          "type": "i128",
+          "doc": ""
+        },
+        {
+          "name": "total_net_to_b",
+          "type": "i128",
+          "doc": ""
+        },
+        {
+          "name": "total_net_to_a",
+          "type": "i128",
+          "doc": ""
+        }
+      ]
+    },
+    {
+      "name": "VestingScheduleDescriptor",
+      "doc": "Validated vesting schedule descriptor stored in stream-admin.",
+      "fields": [
+        {
+          "name": "kind",
+          "type": "VestingKind",
+          "doc": ""
+        },
+        {
+          "name": "cliff_seconds",
+          "type": "u64",
+          "doc": ""
+        },
+        {
+          "name": "step_count",
+          "type": "u32",
+          "doc": ""
+        },
+        {
+          "name": "interval_seconds",
+          "type": "u64",
+          "doc": ""
+        },
+        {
+          "name": "cliff_weight_bps",
+          "type": "u32",
+          "doc": ""
+        },
+        {
+          "name": "tranche_weights",
+          "type": {
+            "vec": "u32"
+          },
+          "doc": ""
+        }
+      ]
+    },
+    {
+      "name": "VestingTemplate",
+      "doc": "Versioned vesting stream template preset stored in stream-admin.",
+      "fields": [
+        {
+          "name": "id",
+          "type": "u32",
+          "doc": ""
+        },
+        {
+          "name": "version",
+          "type": "u32",
+          "doc": ""
+        },
+        {
+          "name": "token",
+          "type": "address",
+          "doc": ""
+        },
+        {
+          "name": "duration",
+          "type": "u64",
+          "doc": ""
+        },
+        {
+          "name": "cancelable",
+          "type": "bool",
+          "doc": ""
+        },
+        {
+          "name": "min_deposit",
+          "type": "i128",
+          "doc": ""
+        },
+        {
+          "name": "max_deposit",
+          "type": "i128",
+          "doc": ""
+        },
+        {
+          "name": "schedule",
+          "type": "VestingScheduleDescriptor",
+          "doc": ""
+        },
+        {
+          "name": "created_at",
+          "type": "u64",
+          "doc": ""
+        }
+      ]
+    },
+    {
+      "name": "StreamInput",
+      "doc": "Parameters for one stream in a `create_streams` call (admin contract).",
+      "fields": [
+        {
+          "name": "recipient",
+          "type": "address",
+          "doc": ""
+        },
+        {
+          "name": "token",
+          "type": "address",
+          "doc": ""
+        },
+        {
+          "name": "deposit_amount",
+          "type": "i128",
+          "doc": ""
+        },
+        {
+          "name": "start_time",
+          "type": "u64",
+          "doc": ""
+        },
+        {
+          "name": "end_time",
+          "type": "u64",
+          "doc": ""
+        },
+        {
+          "name": "cancelable",
+          "type": "bool",
+          "doc": ""
+        }
+      ]
+    },
+    {
+      "name": "BatchEntry",
+      "doc": "Parameters for creating a single stream within a batch creation call.",
+      "fields": [
+        {
+          "name": "sender",
+          "type": "address",
+          "doc": ""
+        },
+        {
+          "name": "recipient",
+          "type": "address",
+          "doc": ""
+        },
+        {
+          "name": "token",
+          "type": "address",
+          "doc": ""
+        },
+        {
+          "name": "deposit",
+          "type": "i128",
+          "doc": ""
+        },
+        {
+          "name": "start_time",
+          "type": "u64",
+          "doc": ""
+        },
+        {
+          "name": "end_time",
+          "type": "u64",
+          "doc": ""
+        },
+        {
+          "name": "cancelable",
+          "type": "bool",
+          "doc": ""
+        }
+      ]
+    },
+    {
+      "name": "StreamTemplate",
+      "doc": "Immutable, versioned stream template preset.",
+      "fields": [
+        {
+          "name": "id",
+          "type": "u32",
+          "doc": ""
+        },
+        {
+          "name": "version",
+          "type": "u32",
+          "doc": ""
+        },
+        {
+          "name": "token",
+          "type": "address",
+          "doc": ""
+        },
+        {
+          "name": "duration",
+          "type": "u64",
+          "doc": ""
+        },
+        {
+          "name": "cancelable",
+          "type": "bool",
+          "doc": ""
+        },
+        {
+          "name": "use_oracle",
+          "type": "bool",
+          "doc": ""
+        },
+        {
+          "name": "min_deposit",
+          "type": "i128",
+          "doc": ""
+        },
+        {
+          "name": "max_deposit",
+          "type": "i128",
+          "doc": ""
+        },
+        {
+          "name": "created_at",
+          "type": "u64",
+          "doc": ""
+        }
+      ]
+    },
+    {
+      "name": "TemplateLineage",
+      "doc": "Lineage linking an instantiated stream to its template preset.",
+      "fields": [
+        {
+          "name": "template_id",
+          "type": "u32",
+          "doc": ""
+        },
+        {
+          "name": "version",
+          "type": "u32",
+          "doc": ""
+        }
+      ]
+    },
+    {
+      "name": "StreamHook",
+      "doc": "Registered callback hook definition.",
+      "fields": [
+        {
+          "name": "callback_contract",
+          "type": "address",
+          "doc": ""
+        },
+        {
+          "name": "selector",
+          "type": "symbol",
+          "doc": ""
+        },
+        {
+          "name": "failure_policy",
+          "type": "HookFailurePolicy",
+          "doc": ""
+        },
+        {
+          "name": "registered_by",
+          "type": "address",
+          "doc": ""
+        }
+      ]
     }
   ],
   "enums": [
-    {
-      "name": "HookEventClass",
-      "doc": "Lifecycle transition event classes supported for callbacks.",
-      "encoding": "u32",
-      "cases": [
-        {
-          "name": "Withdraw",
-          "value": 1,
-          "doc": ""
-        },
-        {
-          "name": "Cancel",
-          "value": 2,
-          "doc": ""
-        },
-        {
-          "name": "Complete",
-          "value": 3,
-          "doc": ""
-        }
-      ]
-    },
-    {
-      "name": "HookFailurePolicy",
-      "doc": "Failure policy for a callback invocation.",
-      "encoding": "u32",
-      "cases": [
-        {
-          "name": "EmitAndContinue",
-          "value": 0,
-          "doc": ""
-        },
-        {
-          "name": "Revert",
-          "value": 1,
-          "doc": ""
-        }
-      ]
-    },
     {
       "name": "ExportPhase",
       "doc": "Export lifecycle phase.",
@@ -4829,6 +5529,28 @@
         {
           "name": "Imported",
           "doc": "Conservation asserted; the migration is complete and irreversible."
+        }
+      ]
+    },
+    {
+      "name": "TemplateStatus",
+      "doc": "",
+      "encoding": "u32",
+      "cases": [
+        {
+          "name": "Active",
+          "value": 0,
+          "doc": ""
+        },
+        {
+          "name": "Deprecated",
+          "value": 1,
+          "doc": ""
+        },
+        {
+          "name": "Superseded",
+          "value": 2,
+          "doc": ""
         }
       ]
     },
@@ -4908,6 +5630,89 @@
         {
           "name": "Recipient",
           "doc": "The claimant: may withdraw accrued funds."
+        }
+      ]
+    },
+    {
+      "name": "SwapStatus",
+      "doc": "Lifecycle state of a two-party stream rate swap.",
+      "encoding": "u32",
+      "cases": [
+        {
+          "name": "Proposed",
+          "value": 0,
+          "doc": ""
+        },
+        {
+          "name": "Active",
+          "value": 1,
+          "doc": ""
+        },
+        {
+          "name": "Unwound",
+          "value": 2,
+          "doc": ""
+        }
+      ]
+    },
+    {
+      "name": "VestingKind",
+      "doc": "Vesting schedule preset kind (issue #790).",
+      "encoding": "u32",
+      "cases": [
+        {
+          "name": "CliffLinear",
+          "value": 0,
+          "doc": ""
+        },
+        {
+          "name": "Graded",
+          "value": 1,
+          "doc": ""
+        },
+        {
+          "name": "SteppedTranche",
+          "value": 2,
+          "doc": ""
+        }
+      ]
+    },
+    {
+      "name": "HookEventClass",
+      "doc": "Lifecycle transition event classes supported for callbacks.",
+      "encoding": "u32",
+      "cases": [
+        {
+          "name": "Withdraw",
+          "value": 1,
+          "doc": ""
+        },
+        {
+          "name": "Cancel",
+          "value": 2,
+          "doc": ""
+        },
+        {
+          "name": "Complete",
+          "value": 3,
+          "doc": ""
+        }
+      ]
+    },
+    {
+      "name": "HookFailurePolicy",
+      "doc": "Failure policy for a callback invocation.",
+      "encoding": "u32",
+      "cases": [
+        {
+          "name": "EmitAndContinue",
+          "value": 0,
+          "doc": ""
+        },
+        {
+          "name": "Revert",
+          "value": 1,
+          "doc": ""
         }
       ]
     }
@@ -5263,27 +6068,6 @@
         {
           "name": "cancelable",
           "type": "bool",
-          "doc": ""
-        }
-      ]
-    },
-    {
-      "name": "StreamsCreated",
-      "topic": "streams_created",
-      "doc": "Emitted once after an atomic batch creates its streams.",
-      "topicFields": [
-        {
-          "name": "sender",
-          "type": "address",
-          "doc": ""
-        }
-      ],
-      "dataFields": [
-        {
-          "name": "stream_ids",
-          "type": {
-            "vec": "u64"
-          },
           "doc": ""
         }
       ]
@@ -5845,74 +6629,6 @@
       ]
     },
     {
-      "name": "TemplateApproved",
-      "topic": "template_approved",
-      "doc": "Emitted when governance approves a new stream template or version.",
-      "topicFields": [
-        {
-          "name": "template_id",
-          "type": "u32",
-          "doc": ""
-        }
-      ],
-      "dataFields": [
-        {
-          "name": "version",
-          "type": "u32",
-          "doc": ""
-        },
-        {
-          "name": "token",
-          "type": "address",
-          "doc": ""
-        },
-        {
-          "name": "duration",
-          "type": "u64",
-          "doc": ""
-        }
-      ]
-    },
-    {
-      "name": "TemplateInstantiated",
-      "topic": "template_instantiated",
-      "doc": "Emitted when a stream is instantiated from an approved template.",
-      "topicFields": [
-        {
-          "name": "template_id",
-          "type": "u32",
-          "doc": ""
-        }
-      ],
-      "dataFields": [
-        {
-          "name": "version",
-          "type": "u32",
-          "doc": ""
-        },
-        {
-          "name": "stream_id",
-          "type": "u64",
-          "doc": ""
-        },
-        {
-          "name": "sender",
-          "type": "address",
-          "doc": ""
-        },
-        {
-          "name": "recipient",
-          "type": "address",
-          "doc": ""
-        },
-        {
-          "name": "deposit",
-          "type": "i128",
-          "doc": ""
-        }
-      ]
-    },
-    {
       "name": "HookRegistered",
       "topic": "hook_registered",
       "doc": "Emitted when an integrator callback hook is registered.",
@@ -6203,6 +6919,118 @@
         {
           "name": "completed_streams",
           "type": "u32",
+          "doc": ""
+        }
+      ]
+    },
+    {
+      "name": "SwapProposed",
+      "topic": "swap_proposed",
+      "doc": "Emitted when one party proposes a stream rate swap linking two sibling streams.",
+      "topicFields": [
+        {
+          "name": "swap_id",
+          "type": "u64",
+          "doc": ""
+        }
+      ],
+      "dataFields": [
+        {
+          "name": "leg_a_id",
+          "type": "u64",
+          "doc": ""
+        },
+        {
+          "name": "leg_b_id",
+          "type": "u64",
+          "doc": ""
+        },
+        {
+          "name": "proposed_by",
+          "type": "address",
+          "doc": ""
+        },
+        {
+          "name": "counterparty",
+          "type": "address",
+          "doc": ""
+        },
+        {
+          "name": "expires_at",
+          "type": "u64",
+          "doc": ""
+        }
+      ]
+    },
+    {
+      "name": "SwapExecuted",
+      "topic": "swap_executed",
+      "doc": "Emitted when the counterparty accepts and activates a stream rate swap.",
+      "topicFields": [
+        {
+          "name": "swap_id",
+          "type": "u64",
+          "doc": ""
+        }
+      ],
+      "dataFields": [
+        {
+          "name": "leg_a_id",
+          "type": "u64",
+          "doc": ""
+        },
+        {
+          "name": "leg_b_id",
+          "type": "u64",
+          "doc": ""
+        },
+        {
+          "name": "executed_by",
+          "type": "address",
+          "doc": ""
+        },
+        {
+          "name": "executed_at",
+          "type": "u64",
+          "doc": ""
+        }
+      ]
+    },
+    {
+      "name": "SwapUnwound",
+      "topic": "swap_unwound",
+      "doc": "Emitted when a stream rate swap is unwound on cancel, expiry, or explicit unwind.",
+      "topicFields": [
+        {
+          "name": "swap_id",
+          "type": "u64",
+          "doc": ""
+        }
+      ],
+      "dataFields": [
+        {
+          "name": "leg_a_id",
+          "type": "u64",
+          "doc": ""
+        },
+        {
+          "name": "leg_b_id",
+          "type": "u64",
+          "doc": ""
+        },
+        {
+          "name": "reason",
+          "type": "symbol",
+          "doc": ""
+        },
+        {
+          "name": "total_net_to_b",
+          "type": "i128",
+          "doc": ""
+        },
+        {
+          "name": "total_net_to_a",
+          "type": "i128",
           "doc": ""
         }
       ]
@@ -7286,6 +8114,180 @@
           "name": "skipped",
           "type": "u32",
           "doc": "`requested - settled.len()`: entries skipped with a per-entry error."
+        }
+      ]
+    },
+    {
+      "name": "TemplateRegistered",
+      "topic": "template_registered",
+      "doc": "",
+      "topicFields": [
+        {
+          "name": "template_id",
+          "type": "u32",
+          "doc": ""
+        },
+        {
+          "name": "version",
+          "type": "u32",
+          "doc": ""
+        }
+      ],
+      "dataFields": []
+    },
+    {
+      "name": "TemplateDeprecated",
+      "topic": "template_deprecated",
+      "doc": "",
+      "topicFields": [
+        {
+          "name": "template_id",
+          "type": "u32",
+          "doc": ""
+        },
+        {
+          "name": "version",
+          "type": "u32",
+          "doc": ""
+        }
+      ],
+      "dataFields": [
+        {
+          "name": "deprecated_at",
+          "type": "u64",
+          "doc": ""
+        },
+        {
+          "name": "reason_hash",
+          "type": {
+            "option": "bytes32"
+          },
+          "doc": ""
+        }
+      ]
+    },
+    {
+      "name": "TemplateSuperseded",
+      "topic": "template_superseded",
+      "doc": "",
+      "topicFields": [
+        {
+          "name": "template_id",
+          "type": "u32",
+          "doc": ""
+        },
+        {
+          "name": "version",
+          "type": "u32",
+          "doc": ""
+        }
+      ],
+      "dataFields": [
+        {
+          "name": "superseded_by",
+          "type": "u32",
+          "doc": ""
+        },
+        {
+          "name": "deprecated_at",
+          "type": "u64",
+          "doc": ""
+        },
+        {
+          "name": "reason_hash",
+          "type": {
+            "option": "bytes32"
+          },
+          "doc": ""
+        }
+      ]
+    },
+    {
+      "name": "StreamsCreated",
+      "topic": "streams_created",
+      "doc": "Emitted once after an atomic batch creates its streams.",
+      "topicFields": [
+        {
+          "name": "sender",
+          "type": "address",
+          "doc": ""
+        }
+      ],
+      "dataFields": [
+        {
+          "name": "stream_ids",
+          "type": {
+            "vec": "u64"
+          },
+          "doc": ""
+        }
+      ]
+    },
+    {
+      "name": "TemplateApproved",
+      "topic": "template_approved",
+      "doc": "Emitted when governance approves a new stream template or version.",
+      "topicFields": [
+        {
+          "name": "template_id",
+          "type": "u32",
+          "doc": ""
+        }
+      ],
+      "dataFields": [
+        {
+          "name": "version",
+          "type": "u32",
+          "doc": ""
+        },
+        {
+          "name": "token",
+          "type": "address",
+          "doc": ""
+        },
+        {
+          "name": "duration",
+          "type": "u64",
+          "doc": ""
+        }
+      ]
+    },
+    {
+      "name": "TemplateInstantiated",
+      "topic": "template_instantiated",
+      "doc": "Emitted when a stream is instantiated from an approved template.",
+      "topicFields": [
+        {
+          "name": "template_id",
+          "type": "u32",
+          "doc": ""
+        }
+      ],
+      "dataFields": [
+        {
+          "name": "version",
+          "type": "u32",
+          "doc": ""
+        },
+        {
+          "name": "stream_id",
+          "type": "u64",
+          "doc": ""
+        },
+        {
+          "name": "sender",
+          "type": "address",
+          "doc": ""
+        },
+        {
+          "name": "recipient",
+          "type": "address",
+          "doc": ""
+        },
+        {
+          "name": "deposit",
+          "type": "i128",
+          "doc": ""
         }
       ]
     }

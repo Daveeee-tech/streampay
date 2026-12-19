@@ -28,6 +28,8 @@ import ts from "typescript";
 import { Keypair, Networks } from "@stellar/stellar-sdk";
 
 import { StreamStore } from "../store.js";
+import { AnalyticsMetrics } from "../analytics/metrics.js";
+import { AnalyticsRefresher } from "../analytics/refresh.js";
 import { createApp, type IngestStats, type ProofConfig } from "../index.js";
 import { decodeEvent } from "../decoder.js";
 import type { RpcEvent, Stream } from "../types.js";
@@ -528,7 +530,7 @@ describe("indexer read-API routes conform to openapi.json", () => {
     // in this harness so the historical read routes answer as before, while
     // the management routes authenticate the seeded keys:admin key themselves.
     const seededKey = store.apiKeys.createKey(
-      { tenantId: "acme", name: "contract", scopes: ["keys:admin"] },
+      { tenantId: "acme", name: "contract", scopes: ["keys:admin", "streams:read"] },
       "contract-test",
       Date.now(),
     );
@@ -787,6 +789,123 @@ describe("indexer read-API routes conform to openapi.json", () => {
     const invalid = await request(baseUrl, "/api/audit/export?fromLedger=120&toLedger=100");
     assert.equal(invalid.status, 400);
     assertResponse("getAuditExport", invalid.status, invalid.json);
+  });
+
+  it("GET /api/audit/search", async () => {
+    // The shared harness configures no operator token, so the search must
+    // fail closed there rather than serve audit data unauthenticated.
+    const blocked = await request(baseUrl, "/api/audit/search?event_type=stream_created");
+    assert.equal(blocked.status, 503);
+    assertResponse("getAuditSearch", blocked.status, blocked.json);
+
+    // Exercise the success and validation shapes on an app that carries a
+    // configured operator token, over the same fixture journal.
+    const metrics = new AnalyticsMetrics();
+    const refresher = new AnalyticsRefresher(store.analytics, metrics);
+    const operatorApp = createApp(
+      store,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      { refresher, metrics, apiToken: "contract-operator-token" },
+    );
+    const operatorServer = http.createServer(operatorApp);
+    await new Promise<void>((resolve) => operatorServer.listen(0, "127.0.0.1", resolve));
+    try {
+      const address = operatorServer.address() as { port: number };
+      const operatorBase = `http://127.0.0.1:${address.port}`;
+      const headers = { authorization: "Bearer contract-operator-token" };
+      const response = await request(
+        operatorBase,
+        "/api/audit/search?event_type=stream_created&from_ledger=100&to_ledger=120",
+        "GET",
+        undefined,
+        headers,
+      );
+      assert.equal(response.status, 200);
+      assertResponse("getAuditSearch", response.status, response.json);
+      assert.equal(response.json.events.length, 1);
+      assert.equal(response.json.events[0].event_type, "stream_created");
+      assert.equal(response.json.truncated, false);
+
+      const invalid = await request(operatorBase, "/api/audit/search?actor=not-an-address", "GET", undefined, headers);
+      assert.equal(invalid.status, 400);
+      assertResponse("getAuditSearch", invalid.status, invalid.json);
+    } finally {
+      operatorServer.closeAllConnections?.();
+      await new Promise<void>((resolve) => operatorServer.close(() => resolve()));
+    }
+});
+
+  it("exercises #810 webhook self-service and #813 integration endpoints", async () => {
+    const keysList = await request(baseUrl, `/api/webhooks/endpoints/${webhookEndpointId}/keys`);
+    assertResponse("listWebhookSigningKeys", keysList.status, keysList.json);
+
+    const inspectDel = await request(baseUrl, `/api/webhooks/endpoints/${webhookEndpointId}/deliveries`);
+    assertResponse("inspectWebhookEndpointDeliveries", inspectDel.status, inspectDel.json);
+
+    const auditLogs = await request(baseUrl, "/api/webhooks/audit");
+    assertResponse("listWebhookAuditLogs", auditLogs.status, auditLogs.json);
+
+    // Integrations require auth (#813): no key -> 401, streams:read key -> 200.
+    const unauthPoll = await request(baseUrl, "/api/integrations/events/poll?limit=10");
+    assert.equal(unauthPoll.status, 401);
+    assertResponse("pollIntegrationEvents", unauthPoll.status, unauthPoll.json);
+    const unauthDraft = await request(baseUrl, "/api/integrations/draft-stream", "POST", {});
+    assert.equal(unauthDraft.status, 401);
+
+    const poll = await request(baseUrl, "/api/integrations/events/poll?limit=10", "GET", undefined, { "x-api-key": apiKeyPlaintext });
+    assert.equal(poll.status, 200);
+    assertResponse("pollIntegrationEvents", poll.status, poll.json);
+    assert.equal(poll.json.resync_required, false);
+
+    const streamsByAddr = await request(baseUrl, "/api/integrations/streams?address=GAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAWHF", "GET", undefined, { "x-api-key": apiKeyPlaintext });
+    assert.equal(streamsByAddr.status, 200);
+    assertResponse("listIntegrationStreamsByAddress", streamsByAddr.status, streamsByAddr.json);
+
+    const streamSnap = await request(baseUrl, "/api/integrations/streams/1", "GET", undefined, { "x-api-key": apiKeyPlaintext });
+    assert.equal(streamSnap.status, 200);
+    assertResponse("getIntegrationStreamSnapshot", streamSnap.status, streamSnap.json);
+
+    const draft = await request(baseUrl, "/api/integrations/draft-stream", "POST", {
+      recipient: Keypair.random().publicKey(),
+      token: "USDC",
+      amount: "500",
+      duration_seconds: 86400,
+    }, { "x-api-key": apiKeyPlaintext });
+    assert.equal(draft.status, 201);
+    assert.equal(draft.json.custodial, false);
+
+    // Polling pages past the oldest 1000 rows (#813 regression): seed 1005
+    // events and walk the cursor to the newest one.
+    const insert = store.db.prepare(
+      "INSERT INTO events (id, stream_id, name, ledger, ledger_closed_at, payload) VALUES (?, '1', 'created', ?, ?, '{}')",
+    );
+    const baseMs = Date.now() - 2000_000;
+    for (let i = 0; i < 1005; i++) {
+      insert.run(`evt_poll_${String(i).padStart(4, "0")}`, 1000 + i, new Date(baseMs + i * 1000).toISOString());
+    }
+    const seen = new Set<string>();
+    let cursor: string | undefined;
+    for (let page = 0; page < 30; page++) {
+      const q = cursor ? `?limit=100&cursor=${encodeURIComponent(cursor)}` : "?limit=100";
+      const res = await request(baseUrl, `/api/integrations/events/poll${q}`, "GET", undefined, { "x-api-key": apiKeyPlaintext });
+      assert.equal(res.status, 200);
+      for (const item of res.json.items) seen.add(item.event_id);
+      if (!res.json.has_more) break;
+      cursor = res.json.next_cursor;
+      assert.ok(cursor);
+    }
+    assert.ok(seen.has("evt_poll_1004"), "polling never reached events past the oldest 1000");
+    assert.ok(seen.size >= 1005);
   });
 
   it("exercises every documented operation", () => {

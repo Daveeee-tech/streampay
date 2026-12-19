@@ -90,7 +90,7 @@ fn assert_sweep_refused(f: &Fixture, id: u64, expected: StreamError) {
 }
 
 fn register_hook(f: &Fixture, id: u64, class: HookEventClass) {
-    f.client.mock_all_auths().register_hook(
+    f.admin_client.mock_all_auths().register_hook(
         &f.sender,
         &id,
         &class,
@@ -187,7 +187,7 @@ fn create_streams_rejects_a_sub_floor_entry_atomically() {
     };
     let inputs = Vec::from_array(&f.env, [input(DEPOSIT / 2), input(MIN_STREAM_DEPOSIT - 1)]);
     let res = f
-        .client
+        .admin_client
         .mock_all_auths()
         .try_create_streams(&f.sender, &inputs);
     assert_eq!(res.unwrap_err().unwrap(), StreamError::DepositBelowMinimum);
@@ -209,7 +209,10 @@ fn create_streams_batch_reports_the_floor_per_entry() {
         cancelable: false,
     };
     let entries = Vec::from_array(&f.env, [entry(MIN_STREAM_DEPOSIT - 1), entry(DEPOSIT / 2)]);
-    let results = f.client.mock_all_auths().create_streams_batch(&entries);
+    let results = f
+        .admin_client
+        .mock_all_auths()
+        .create_streams_batch(&entries);
     assert_eq!(results.get(0), Some(Err(StreamError::DepositBelowMinimum)));
     assert!(matches!(results.get(1), Some(Ok(_))));
 }
@@ -499,7 +502,7 @@ fn sweep_refuses_a_registered_hook_of_every_class() {
         assert_sweep_refused(&f, id, StreamError::StreamNotSweepable);
 
         // Unregistering the hook is all it takes to qualify.
-        f.client
+        f.admin_client
             .mock_all_auths()
             .unregister_hook(&f.sender, &id, &class);
         assert!(f.client.is_sweepable(&id));

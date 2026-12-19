@@ -1,7 +1,7 @@
 import { Suspense } from "react";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { StreamPayClient, type Stream } from "@streampay/sdk";
-import { StreamPayProvider, useAccrual, useStream, useWithdraw } from "../src/index.js";
+import { StreamPayProvider, useAccrual, useClaimAll, useStream, useWithdraw } from "../src/index.js";
 
 const contractId = "CABQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQGCK3";
 const networkPassphrase = "Test SDF Network ; September 2015";
@@ -88,4 +88,57 @@ export const Default: Story = {
       </StreamPayProvider>
     );
   },
+};
+
+const storyStreamIds = Array.from({ length: 45 }, (_, i) => BigInt(i + 1));
+
+class ClaimAllStoryClient extends StreamPayClient {
+  constructor() {
+    super({ contractId, networkPassphrase });
+  }
+  override async recipientStreams({ offset, limit }: { recipient: string; offset: number; limit: number }) {
+    return storyStreamIds.slice(offset, offset + limit);
+  }
+  override get admin() {
+    return {
+      async withdrawMany({ streamIds }: { recipient: string; streamIds: bigint[]; strict: boolean }) {
+        await new Promise((resolve) => setTimeout(resolve, 400));
+        return streamIds.map((streamId) => ({ streamId, amount: 10n, code: 0 }));
+      },
+    } as StreamPayClient["admin"];
+  }
+}
+
+function ClaimAllExample() {
+  const claim = useClaimAll("GRECIPIENT");
+  return (
+    <section style={{ fontFamily: "sans-serif", maxWidth: 420, padding: 24 }}>
+      <h2>Claim all</h2>
+      <p>
+        Status: {claim.status} · chunk {claim.chunkIndex}/{claim.chunkCount} · claimed{" "}
+        {String(claim.claimedTotal)}
+      </p>
+      <progress value={claim.chunkIndex} max={Math.max(claim.chunkCount, 1)} />
+      <div>
+        <button disabled={claim.pending} onClick={() => void claim.claimAll()}>
+          Claim all
+        </button>
+        <button disabled={!claim.pending} onClick={() => claim.cancel()}>
+          Cancel
+        </button>
+        {claim.status === "partial" && (
+          <button onClick={() => void claim.resume()}>Resume</button>
+        )}
+      </div>
+      {claim.error && <p role="alert">{claim.error.message}</p>}
+    </section>
+  );
+}
+
+export const ClaimAll: Story = {
+  render: () => (
+    <StreamPayProvider client={new ClaimAllStoryClient()}>
+      <ClaimAllExample />
+    </StreamPayProvider>
+  ),
 };

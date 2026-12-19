@@ -177,7 +177,7 @@ fn test_swap_rejects_incompatible_tokens_and_wrong_counterparty() {
         client,
         sender_a,
         _recipient_a,
-        sender_b,
+        _sender_b,
         _recipient_b,
         _token_id,
         _token_client,

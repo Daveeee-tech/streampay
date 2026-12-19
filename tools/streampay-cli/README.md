@@ -141,7 +141,7 @@ secret) fails with error code `CONFIG` and exit code 2, names the file, and is
 
 ## Shell completions
 
-`streampay completion <bash|zsh|fish>` prints a static completion script for
+`streampay completions <bash|zsh|fish|powershell>` (alias: `completion`) prints a static completion script for
 every command, subcommand, and flag, including the `--network` and `--signer`
 values. The script is generated from the same command registry the CLI parses,
 and it never runs node while completing.
@@ -171,8 +171,26 @@ Fish:
 streampay completion fish > ~/.config/fish/completions/streampay.fish
 ```
 
+PowerShell (add to your `$PROFILE`):
+
+```powershell
+streampay completions powershell | Out-String | Invoke-Expression
+```
+
 Open a new shell afterwards. Regenerate the script after upgrading the CLI.
 `completion` prints a shell script, so it refuses `--json` with a `USAGE` error.
+
+## Man pages
+
+Checked-in man pages live in `man/` (`streampay.1` plus one page per command),
+generated from the same registry with `npm run man`. Regeneration is
+byte-stable (no timestamps); a test fails if the checked-in pages drift.
+
+```bash
+mkdir -p ~/.local/share/man/man1
+cp man/*.1 ~/.local/share/man/man1/
+man streampay
+```
 
 ## Signers
 

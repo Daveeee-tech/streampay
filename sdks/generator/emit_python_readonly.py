@@ -58,6 +58,7 @@ from ._xdr import (
     _decode_string,
     _decode_symbol,
     _decode_timepoint,
+    _decode_tuple,
     _decode_u128,
     _decode_u32,
     _decode_u256,
@@ -77,6 +78,7 @@ from ._xdr import (
     _encode_string,
     _encode_symbol,
     _encode_timepoint,
+    _encode_tuple,
     _encode_u128,
     _encode_u32,
     _encode_u256,
@@ -109,6 +111,8 @@ def _type_spec(value: ir.TypeRef) -> object:
     if value.kind == "result":
         assert value.ok is not None and value.err is not None
         return {"result": {"ok": _type_spec(value.ok), "err": _type_spec(value.err)}}
+    if value.kind == "tuple":
+        return {"tuple": [_type_spec(item) for item in value.items]}
     raise ValueError(f"unsupported IR type kind {value.kind!r}")
 
 
@@ -265,6 +269,11 @@ def types_in(value: object) -> set[str]:
             return types_in(value["option"])
         if "vec" in value:
             return types_in(value["vec"])
+        if "tuple" in value:
+            found: set[str] = set()
+            for item in value["tuple"]:
+                found |= types_in(item)
+            return found
         if "map" in value:
             return types_in(value["key"]) | types_in(value["value"])
     return set()
@@ -325,6 +334,8 @@ def python_type(value: object) -> str:
         if "vec" in value:
             inner = python_type(value["vec"])
             return f"list[{inner}]" if inner != "None" else "list[None]"
+        if "tuple" in value:
+            return "tuple[" + ", ".join(python_type(item) for item in value["tuple"]) + "]"
         if "map" in value:
             return f"dict[{python_type(value['key'])}, {python_type(value['value'])}]"
     raise ValueError(f"unsupported spec type {value!r}")
@@ -351,6 +362,12 @@ def decode_expr(value: object, expression: str, context: str) -> str:
             return f"_decode_option({expression}, lambda item: {inner}, {context!r})"
         if "vec" in value:
             return decode_expr(["vec", value["vec"]], expression, context)
+        if "tuple" in value:
+            decoders = ", ".join(
+                f"lambda item: {decode_expr(item_type, 'item', f'{context}[{index}]')}"
+                for index, item_type in enumerate(value["tuple"])
+            )
+            return f"_decode_tuple({expression}, ({decoders},), {context!r})"
         if "map" in value:
             key = decode_expr(value["key"], "key", f"{context}.key")
             item = decode_expr(value["value"], "item", f"{context}.value")
@@ -382,6 +399,12 @@ def encode_expr(value: object, expression: str, context: str) -> str:
             return f"_encode_option({expression}, lambda item: {inner}, {context!r})"
         if "vec" in value:
             return encode_expr(["vec", value["vec"]], expression, context)
+        if "tuple" in value:
+            encoders = ", ".join(
+                f"lambda item: {encode_expr(item_type, 'item', f'{context}[{index}]')}"
+                for index, item_type in enumerate(value["tuple"])
+            )
+            return f"_encode_tuple({expression}, ({encoders},), {context!r})"
         if "map" in value:
             key = encode_expr(value["key"], "key", f"{context}.key")
             item = encode_expr(value["value"], "item", f"{context}.value")

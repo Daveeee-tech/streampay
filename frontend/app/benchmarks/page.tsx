@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { useT } from "@/lib/i18n/provider";
 import { useState, useId } from "react";
 import {
   BENCHMARK_METADATA,
@@ -13,6 +14,7 @@ import {
 } from "@/lib/benchmark-data";
 
 export default function BenchmarkDashboardPage() {
+  const t = useT();
   const [unitMode, setUnitMode] = useState<"usd" | "native">("usd");
   const [durationDays, setDurationDays] = useState<number>(30);
   const [claimsCount, setClaimsCount] = useState<number>(4);
@@ -43,7 +45,7 @@ export default function BenchmarkDashboardPage() {
   return (
     <div style={{ maxWidth: 1160, margin: "0 auto", padding: "2.5rem 1.5rem 5rem" }}>
       {/* Navigation Header */}
-      <nav aria-label="Breadcrumb" style={{ marginBottom: "1.5rem" }}>
+      <nav aria-label={t("benchmarks.breadcrumb")} style={{ marginBottom: "1.5rem" }}>
         <Link
           href="/"
           id="back-home-link"
@@ -57,8 +59,7 @@ export default function BenchmarkDashboardPage() {
             fontWeight: 500,
           }}
         >
-          <span aria-hidden="true">←</span> Back to StreamPay App
-        </Link>
+          <span aria-hidden="true">←</span> {t("benchmarks.backToApp")}</Link>
       </nav>
 
       {/* Hero Section */}
@@ -75,8 +76,7 @@ export default function BenchmarkDashboardPage() {
               border: "1px solid var(--status-info-border)",
             }}
           >
-            Public &amp; Reproducible
-          </span>
+            {t("benchmarks.publicReproducible")}</span>
           <span
             style={{
               background: "var(--status-success-subtle)",
@@ -88,21 +88,16 @@ export default function BenchmarkDashboardPage() {
               border: "1px solid var(--status-success-border)",
             }}
           >
-            CI Verified Fresh
-          </span>
+            {t("benchmarks.ciVerified")}</span>
           <span style={{ color: "var(--muted)", fontSize: "0.8125rem" }}>
-            Updated: {BENCHMARK_METADATA.updatedAt}
+            {t("benchmarks.updated")}{" "}{BENCHMARK_METADATA.updatedAt}
           </span>
         </div>
 
         <h1 style={{ fontSize: "2.5rem", fontWeight: 800, margin: "0 0 1rem", letterSpacing: "-0.02em" }}>
-          Protocol Streaming Benchmark
-        </h1>
+          {t("benchmarks.title")}</h1>
         <p style={{ color: "var(--muted)", fontSize: "1.125rem", lineHeight: 1.6, maxWidth: 840, margin: 0 }}>
-          An open, mathematically normalized evaluation comparing <strong style={{ color: "var(--text)" }}>StreamPay</strong> (Stellar / Soroban)
-          against <strong style={{ color: "var(--text)" }}>Sablier V2</strong> and <strong style={{ color: "var(--text)" }}>Superfluid CFA</strong> on the
-          fundamental axes of streaming performance: storage footprint, ongoing state rent, claim efficiency, and cancellation settlement.
-        </p>
+          {t("benchmarks.introBefore")}{" "}<strong style={{ color: "var(--text)" }}>StreamPay</strong> {t("benchmarks.introAgainst")}{" "}<strong style={{ color: "var(--text)" }}>{t("benchmarks.sablier")}</strong> {t("benchmarks.and")}{" "}<strong style={{ color: "var(--text)" }}>{t("benchmarks.superfluid")}</strong> {t("benchmarks.introAfter")}</p>
       </header>
 
       {/* Interactive Controls & Normalization Toggle */}
@@ -123,11 +118,9 @@ export default function BenchmarkDashboardPage() {
       >
         <div>
           <h2 id="controls-heading" style={{ fontSize: "1.1rem", margin: "0 0 0.35rem", color: "var(--text)" }}>
-            Display &amp; Currency Mode
-          </h2>
+            {t("benchmarks.displayMode")}</h2>
           <p style={{ color: "var(--muted)", fontSize: "0.875rem", margin: 0 }}>
-            Toggle between real-world normalized USD fees and protocol-native execution metrics (Gas vs CPU Instructions vs Stroops).
-          </p>
+            {t("benchmarks.displayModeHelp")}</p>
         </div>
 
         <div style={{ display: "flex", gap: "0.5rem", alignItems: "center" }} id={unitToggleId}>
@@ -147,8 +140,7 @@ export default function BenchmarkDashboardPage() {
             }}
             aria-pressed={unitMode === "usd"}
           >
-            💵 USD Normalized
-          </button>
+            {t("benchmarks.usdNormalized")}</button>
           <button
             type="button"
             id="unit-mode-native-btn"
@@ -165,8 +157,7 @@ export default function BenchmarkDashboardPage() {
             }}
             aria-pressed={unitMode === "native"}
           >
-            ⚡ Native Units (Gas / CPU)
-          </button>
+            {t("benchmarks.nativeUnits")}</button>
         </div>
       </section>
 
@@ -183,11 +174,9 @@ export default function BenchmarkDashboardPage() {
       >
         <div style={{ marginBottom: "1.75rem" }}>
           <h2 id="simulator-heading" style={{ fontSize: "1.45rem", margin: "0 0 0.5rem" }}>
-            🧮 Interactive Stream Cost Simulator
-          </h2>
+            {t("benchmarks.simulatorTitle")}</h2>
           <p style={{ color: "var(--muted)", fontSize: "0.95rem", margin: 0 }}>
-            Simulate total end-to-end lifecycle cost (Creation + Claims + State Rent / Collateral + Cancellation) for any stream configuration.
-          </p>
+            {t("benchmarks.simulatorHelp")}</p>
         </div>
 
         {/* Input Controls */}
@@ -204,7 +193,7 @@ export default function BenchmarkDashboardPage() {
               htmlFor={durationInputId}
               style={{ display: "block", fontSize: "0.875rem", fontWeight: 600, marginBottom: "0.5rem", color: "var(--text)" }}
             >
-              Stream Duration: <span style={{ color: "var(--accent2)" }}>{durationDays} Days</span>
+              {t("benchmarks.duration")}{" "}<span style={{ color: "var(--accent2)" }}>{durationDays} {t("benchmarks.days")}</span>
             </label>
             <input
               id={durationInputId}
@@ -223,7 +212,7 @@ export default function BenchmarkDashboardPage() {
               htmlFor={claimsInputId}
               style={{ display: "block", fontSize: "0.875rem", fontWeight: 600, marginBottom: "0.5rem", color: "var(--text)" }}
             >
-              Claim Withdrawals: <span style={{ color: "var(--accent2)" }}>{claimsCount} Claims</span>
+              {t("benchmarks.claimWithdrawals")}{" "}<span style={{ color: "var(--accent2)" }}>{claimsCount} {t("benchmarks.claims")}</span>
             </label>
             <input
               id={claimsInputId}
@@ -242,7 +231,7 @@ export default function BenchmarkDashboardPage() {
               htmlFor={depositInputId}
               style={{ display: "block", fontSize: "0.875rem", fontWeight: 600, marginBottom: "0.5rem", color: "var(--text)" }}
             >
-              Total Stream Deposit: <span style={{ color: "var(--accent2)" }}>${depositUsd.toLocaleString()} USD</span>
+              {t("benchmarks.totalDeposit")}{" "}<span style={{ color: "var(--accent2)" }}>${depositUsd.toLocaleString()} {t("benchmarks.usd")}</span>
             </label>
             <input
               id={depositInputId}
@@ -292,10 +281,10 @@ export default function BenchmarkDashboardPage() {
               ${lifecycle.streampay.totalUsd < 0.01 ? lifecycle.streampay.totalUsd.toFixed(4) : lifecycle.streampay.totalUsd.toFixed(2)}
             </div>
             <div style={{ fontSize: "0.8125rem", color: "var(--muted)", display: "flex", flexDirection: "column", gap: "0.3rem" }}>
-              <div>Create: ${lifecycle.streampay.createUsd.toFixed(6)}</div>
-              <div>Claims ({claimsCount}×): ${lifecycle.streampay.claimsUsd.toFixed(6)}</div>
-              <div>State Rent: ${lifecycle.streampay.rentUsd.toFixed(4)}</div>
-              <div>Cancel: ${lifecycle.streampay.cancelUsd.toFixed(6)}</div>
+              <div>{t("benchmarks.createCost")}{lifecycle.streampay.createUsd.toFixed(6)}</div>
+              <div>{t("benchmarks.claimsCount")}{claimsCount}×): ${lifecycle.streampay.claimsUsd.toFixed(6)}</div>
+              <div>{t("benchmarks.stateRentCost")}{lifecycle.streampay.rentUsd.toFixed(4)}</div>
+              <div>{t("benchmarks.cancelCost")}{lifecycle.streampay.cancelUsd.toFixed(6)}</div>
             </div>
           </div>
 
@@ -310,17 +299,17 @@ export default function BenchmarkDashboardPage() {
             }}
           >
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "0.5rem" }}>
-              <span style={{ fontSize: "0.9rem", fontWeight: 700, color: "var(--text)" }}>Sablier V2</span>
-              <span style={{ fontSize: "0.75rem", background: "var(--panel)", padding: "0.2rem 0.5rem", borderRadius: "4px" }}>Arbitrum L2</span>
+              <span style={{ fontSize: "0.9rem", fontWeight: 700, color: "var(--text)" }}>{t("benchmarks.sablier")}</span>
+              <span style={{ fontSize: "0.75rem", background: "var(--panel)", padding: "0.2rem 0.5rem", borderRadius: "4px" }}>{t("benchmarks.arbitrum")}</span>
             </div>
             <div style={{ fontSize: "1.85rem", fontWeight: 800, color: "var(--text)", marginBottom: "0.75rem" }}>
               ${lifecycle.sablierArbitrum.totalUsd.toFixed(2)}
             </div>
             <div style={{ fontSize: "0.8125rem", color: "var(--muted)", display: "flex", flexDirection: "column", gap: "0.3rem" }}>
-              <div>Create: ${lifecycle.sablierArbitrum.createUsd.toFixed(3)}</div>
-              <div>Claims ({claimsCount}×): ${lifecycle.sablierArbitrum.claimsUsd.toFixed(3)}</div>
-              <div>State Rent: $0.00 (Perpetual)</div>
-              <div>Cancel: ${lifecycle.sablierArbitrum.cancelUsd.toFixed(3)}</div>
+              <div>{t("benchmarks.createCost")}{lifecycle.sablierArbitrum.createUsd.toFixed(3)}</div>
+              <div>{t("benchmarks.claimsCount")}{claimsCount}×): ${lifecycle.sablierArbitrum.claimsUsd.toFixed(3)}</div>
+              <div>{t("benchmarks.stateRentPerpetual")}</div>
+              <div>{t("benchmarks.cancelCost")}{lifecycle.sablierArbitrum.cancelUsd.toFixed(3)}</div>
             </div>
           </div>
 
@@ -335,17 +324,17 @@ export default function BenchmarkDashboardPage() {
             }}
           >
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "0.5rem" }}>
-              <span style={{ fontSize: "0.9rem", fontWeight: 700, color: "var(--text)" }}>Superfluid CFA</span>
-              <span style={{ fontSize: "0.75rem", background: "var(--panel)", padding: "0.2rem 0.5rem", borderRadius: "4px" }}>Arbitrum L2</span>
+              <span style={{ fontSize: "0.9rem", fontWeight: 700, color: "var(--text)" }}>{t("benchmarks.superfluid")}</span>
+              <span style={{ fontSize: "0.75rem", background: "var(--panel)", padding: "0.2rem 0.5rem", borderRadius: "4px" }}>{t("benchmarks.arbitrum")}</span>
             </div>
             <div style={{ fontSize: "1.85rem", fontWeight: 800, color: "var(--text)", marginBottom: "0.75rem" }}>
               ${lifecycle.superfluidArbitrum.totalUsd.toFixed(2)}
             </div>
             <div style={{ fontSize: "0.8125rem", color: "var(--muted)", display: "flex", flexDirection: "column", gap: "0.3rem" }}>
-              <div>Create: ${lifecycle.superfluidArbitrum.createUsd.toFixed(3)}</div>
-              <div>Claims: $0.00 (Passive Flow)</div>
-              <div>Buffer Drag (5%): ${lifecycle.superfluidArbitrum.bufferOpportunityCostUsd.toFixed(3)}</div>
-              <div>Cancel: ${lifecycle.superfluidArbitrum.cancelUsd.toFixed(3)}</div>
+              <div>{t("benchmarks.createCost")}{lifecycle.superfluidArbitrum.createUsd.toFixed(3)}</div>
+              <div>{t("benchmarks.claimsPassive")}</div>
+              <div>{t("benchmarks.bufferDrag")}{lifecycle.superfluidArbitrum.bufferOpportunityCostUsd.toFixed(3)}</div>
+              <div>{t("benchmarks.cancelCost")}{lifecycle.superfluidArbitrum.cancelUsd.toFixed(3)}</div>
             </div>
           </div>
 
@@ -360,17 +349,17 @@ export default function BenchmarkDashboardPage() {
             }}
           >
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "0.5rem" }}>
-              <span style={{ fontSize: "0.9rem", fontWeight: 700, color: "var(--text)" }}>Sablier V2</span>
-              <span style={{ fontSize: "0.75rem", background: "var(--panel)", padding: "0.2rem 0.5rem", borderRadius: "4px" }}>Ethereum L1</span>
+              <span style={{ fontSize: "0.9rem", fontWeight: 700, color: "var(--text)" }}>{t("benchmarks.sablier")}</span>
+              <span style={{ fontSize: "0.75rem", background: "var(--panel)", padding: "0.2rem 0.5rem", borderRadius: "4px" }}>{t("benchmarks.ethereum")}</span>
             </div>
             <div style={{ fontSize: "1.85rem", fontWeight: 800, color: "var(--red)", marginBottom: "0.75rem" }}>
               ${lifecycle.sablierEthereum.totalUsd.toFixed(2)}
             </div>
             <div style={{ fontSize: "0.8125rem", color: "var(--muted)", display: "flex", flexDirection: "column", gap: "0.3rem" }}>
-              <div>Create: ${lifecycle.sablierEthereum.createUsd.toFixed(2)}</div>
-              <div>Claims ({claimsCount}×): ${lifecycle.sablierEthereum.claimsUsd.toFixed(2)}</div>
-              <div>State Rent: $0.00 (Perpetual)</div>
-              <div>Cancel: ${lifecycle.sablierEthereum.cancelUsd.toFixed(2)}</div>
+              <div>{t("benchmarks.createCost")}{lifecycle.sablierEthereum.createUsd.toFixed(2)}</div>
+              <div>{t("benchmarks.claimsCount")}{claimsCount}×): ${lifecycle.sablierEthereum.claimsUsd.toFixed(2)}</div>
+              <div>{t("benchmarks.stateRentPerpetual")}</div>
+              <div>{t("benchmarks.cancelCost")}{lifecycle.sablierEthereum.cancelUsd.toFixed(2)}</div>
             </div>
           </div>
         </div>
@@ -379,24 +368,21 @@ export default function BenchmarkDashboardPage() {
       {/* Axis 1: Storage Bytes Per Stream */}
       <section aria-labelledby="storage-axis-heading" style={{ marginBottom: "3.5rem" }}>
         <h2 id="storage-axis-heading" style={{ fontSize: "1.6rem", fontWeight: 700, marginBottom: "0.75rem" }}>
-          Axis 1: Storage Bytes per Stream
-        </h2>
+          {t("benchmarks.axis1Title")}</h2>
         <p style={{ color: "var(--muted)", fontSize: "0.95rem", marginBottom: "1.25rem", lineHeight: 1.5 }}>
-          Measures the persistent on-chain footprint allocated for a single stream. While EVM storage slots pack 32-byte words,
-          Soroban persists entries via canonical XDR byte serialization.
-        </p>
+          {t("benchmarks.axis1Help")}</p>
 
         <div style={{ overflowX: "auto", border: "1px solid var(--line)", borderRadius: "12px" }}>
           <table style={{ width: "100%", borderCollapse: "collapse", textAlign: "left", fontSize: "0.9rem" }}>
-            <caption className="sr-only">Storage bytes and layout comparison per stream</caption>
+            <caption className="sr-only">{t("benchmarks.axis1Caption")}</caption>
             <thead>
               <tr style={{ background: "var(--panel)", borderBottom: "1px solid var(--line)" }}>
-                <th scope="col" style={{ padding: "0.85rem 1rem", fontWeight: 600 }}>Protocol</th>
-                <th scope="col" style={{ padding: "0.85rem 1rem", fontWeight: 600 }}>Raw Data Bytes</th>
-                <th scope="col" style={{ padding: "0.85rem 1rem", fontWeight: 600 }}>Keys / Slots</th>
-                <th scope="col" style={{ padding: "0.85rem 1rem", fontWeight: 600 }}>Key Overhead</th>
-                <th scope="col" style={{ padding: "0.85rem 1rem", fontWeight: 600 }}>Total Footprint</th>
-                <th scope="col" style={{ padding: "0.85rem 1rem", fontWeight: 600 }}>State Lifecycle Model</th>
+                <th scope="col" style={{ padding: "0.85rem 1rem", fontWeight: 600 }}>{t("benchmarks.protocol")}</th>
+                <th scope="col" style={{ padding: "0.85rem 1rem", fontWeight: 600 }}>{t("benchmarks.rawDataBytes")}</th>
+                <th scope="col" style={{ padding: "0.85rem 1rem", fontWeight: 600 }}>{t("benchmarks.keysSlots")}</th>
+                <th scope="col" style={{ padding: "0.85rem 1rem", fontWeight: 600 }}>{t("benchmarks.keyOverhead")}</th>
+                <th scope="col" style={{ padding: "0.85rem 1rem", fontWeight: 600 }}>{t("benchmarks.totalFootprint")}</th>
+                <th scope="col" style={{ padding: "0.85rem 1rem", fontWeight: 600 }}>{t("benchmarks.stateLifecycle")}</th>
               </tr>
             </thead>
             <tbody>
@@ -411,12 +397,11 @@ export default function BenchmarkDashboardPage() {
                   <th scope="row" style={{ padding: "0.85rem 1rem", fontWeight: 600, color: "var(--text)" }}>
                     {item.protocol}
                   </th>
-                  <td style={{ padding: "0.85rem 1rem" }}>{item.rawStorageBytes} B</td>
+                  <td style={{ padding: "0.85rem 1rem" }}>{item.rawStorageBytes} {t("benchmarks.bytesUnit")}</td>
                   <td style={{ padding: "0.85rem 1rem" }}>{item.keysOrSlotsCount} {key === "streampay" ? "entry key" : "EVM slots"}</td>
-                  <td style={{ padding: "0.85rem 1rem" }}>{item.additionalOverheadBytes} B</td>
+                  <td style={{ padding: "0.85rem 1rem" }}>{item.additionalOverheadBytes} {t("benchmarks.bytesUnit")}</td>
                   <td style={{ padding: "0.85rem 1rem", fontWeight: 700, color: key === "streampay" ? "var(--accent)" : "var(--text)" }}>
-                    {item.totalEffectiveBytes} B
-                  </td>
+                    {item.totalEffectiveBytes} {t("benchmarks.bytesUnit")}</td>
                   <td style={{ padding: "0.85rem 1rem", color: "var(--muted)" }}>{item.stateModel}</td>
                 </tr>
               ))}
@@ -428,23 +413,20 @@ export default function BenchmarkDashboardPage() {
       {/* Axis 2: Cost Per Second of Stream Life (Rent Economics) */}
       <section aria-labelledby="rent-axis-heading" style={{ marginBottom: "3.5rem" }}>
         <h2 id="rent-axis-heading" style={{ fontSize: "1.6rem", fontWeight: 700, marginBottom: "0.75rem" }}>
-          Axis 2: Cost per Second of Stream Life (State Rent)
-        </h2>
+          {t("benchmarks.axis2Title")}</h2>
         <p style={{ color: "var(--muted)", fontSize: "0.95rem", marginBottom: "1.25rem", lineHeight: 1.5 }}>
-          Stellar utilizes <strong>State Archival</strong>: contracts pay ongoing rent to maintain state availability on validators.
-          EVM systems front-load storage fees entirely at creation, resulting in $0/sec ongoing rent at the cost of global state bloat.
-        </p>
+          {t("benchmarks.axis2Before")}{" "}<strong>{t("benchmarks.stateArchival")}</strong>{t("benchmarks.axis2After")}</p>
 
         <div style={{ overflowX: "auto", border: "1px solid var(--line)", borderRadius: "12px" }}>
           <table style={{ width: "100%", borderCollapse: "collapse", textAlign: "left", fontSize: "0.9rem" }}>
-            <caption className="sr-only">Ongoing state rent and holding cost comparison</caption>
+            <caption className="sr-only">{t("benchmarks.axis2Caption")}</caption>
             <thead>
               <tr style={{ background: "var(--panel)", borderBottom: "1px solid var(--line)" }}>
-                <th scope="col" style={{ padding: "0.85rem 1rem", fontWeight: 600 }}>Protocol</th>
-                <th scope="col" style={{ padding: "0.85rem 1rem", fontWeight: 600 }}>Cost / Second</th>
-                <th scope="col" style={{ padding: "0.85rem 1rem", fontWeight: 600 }}>Cost / 30-Day Month</th>
-                <th scope="col" style={{ padding: "0.85rem 1rem", fontWeight: 600 }}>Prepaid Deposit / Buffer</th>
-                <th scope="col" style={{ padding: "0.85rem 1rem", fontWeight: 600 }}>Maintenance Requirement</th>
+                <th scope="col" style={{ padding: "0.85rem 1rem", fontWeight: 600 }}>{t("benchmarks.protocol")}</th>
+                <th scope="col" style={{ padding: "0.85rem 1rem", fontWeight: 600 }}>{t("benchmarks.costPerSecond")}</th>
+                <th scope="col" style={{ padding: "0.85rem 1rem", fontWeight: 600 }}>{t("benchmarks.costPerMonth")}</th>
+                <th scope="col" style={{ padding: "0.85rem 1rem", fontWeight: 600 }}>{t("benchmarks.prepaidDeposit")}</th>
+                <th scope="col" style={{ padding: "0.85rem 1rem", fontWeight: 600 }}>{t("benchmarks.maintenance")}</th>
               </tr>
             </thead>
             <tbody>
@@ -477,27 +459,23 @@ export default function BenchmarkDashboardPage() {
       {/* Axis 3 & 4: Claim and Cancel Operations Cost */}
       <section aria-labelledby="operations-axis-heading" style={{ marginBottom: "3.5rem" }}>
         <h2 id="operations-axis-heading" style={{ fontSize: "1.6rem", fontWeight: 700, marginBottom: "0.75rem" }}>
-          Axes 3 &amp; 4: Claim &amp; Cancel Execution Costs
-        </h2>
+          {t("benchmarks.axis34Title")}</h2>
         <p style={{ color: "var(--muted)", fontSize: "0.95rem", marginBottom: "1.25rem", lineHeight: 1.5 }}>
-          Execution metering for hot-path balance withdrawals and premature cancellations.
-          StreamPay executes on Soroban host CPU instructions, while Sablier and Superfluid consume EVM gas units.
-        </p>
+          {t("benchmarks.axis34Help")}</p>
 
         {/* Claim Table */}
         <h3 style={{ fontSize: "1.15rem", fontWeight: 600, marginBottom: "0.75rem", color: "var(--accent)" }}>
-          Withdraw Accrued Funds (Claim)
-        </h3>
+          {t("benchmarks.withdrawTitle")}</h3>
         <div style={{ overflowX: "auto", border: "1px solid var(--line)", borderRadius: "12px", marginBottom: "2rem" }}>
           <table style={{ width: "100%", borderCollapse: "collapse", textAlign: "left", fontSize: "0.9rem" }}>
-            <caption className="sr-only">Claim withdrawal cost comparison</caption>
+            <caption className="sr-only">{t("benchmarks.withdrawCaption")}</caption>
             <thead>
               <tr style={{ background: "var(--panel)", borderBottom: "1px solid var(--line)" }}>
-                <th scope="col" style={{ padding: "0.85rem 1rem", fontWeight: 600 }}>Protocol &amp; Network</th>
-                <th scope="col" style={{ padding: "0.85rem 1rem", fontWeight: 600 }}>Operation</th>
-                <th scope="col" style={{ padding: "0.85rem 1rem", fontWeight: 600 }}>Native Metric</th>
-                <th scope="col" style={{ padding: "0.85rem 1rem", fontWeight: 600 }}>Auxiliary Footprint</th>
-                <th scope="col" style={{ padding: "0.85rem 1rem", fontWeight: 600 }}>Est. Fee (USD)</th>
+                <th scope="col" style={{ padding: "0.85rem 1rem", fontWeight: 600 }}>{t("benchmarks.protocolNetwork")}</th>
+                <th scope="col" style={{ padding: "0.85rem 1rem", fontWeight: 600 }}>{t("benchmarks.operation")}</th>
+                <th scope="col" style={{ padding: "0.85rem 1rem", fontWeight: 600 }}>{t("benchmarks.nativeMetric")}</th>
+                <th scope="col" style={{ padding: "0.85rem 1rem", fontWeight: 600 }}>{t("benchmarks.auxFootprint")}</th>
+                <th scope="col" style={{ padding: "0.85rem 1rem", fontWeight: 600 }}>{t("benchmarks.estFee")}</th>
               </tr>
             </thead>
             <tbody>
@@ -528,18 +506,17 @@ export default function BenchmarkDashboardPage() {
 
         {/* Cancel Table */}
         <h3 style={{ fontSize: "1.15rem", fontWeight: 600, marginBottom: "0.75rem", color: "var(--accent)" }}>
-          Cancel Stream (Settlement &amp; Refund)
-        </h3>
+          {t("benchmarks.cancelTitle")}</h3>
         <div style={{ overflowX: "auto", border: "1px solid var(--line)", borderRadius: "12px" }}>
           <table style={{ width: "100%", borderCollapse: "collapse", textAlign: "left", fontSize: "0.9rem" }}>
-            <caption className="sr-only">Cancel stream operation cost comparison</caption>
+            <caption className="sr-only">{t("benchmarks.cancelCaption")}</caption>
             <thead>
               <tr style={{ background: "var(--panel)", borderBottom: "1px solid var(--line)" }}>
-                <th scope="col" style={{ padding: "0.85rem 1rem", fontWeight: 600 }}>Protocol &amp; Network</th>
-                <th scope="col" style={{ padding: "0.85rem 1rem", fontWeight: 600 }}>Operation</th>
-                <th scope="col" style={{ padding: "0.85rem 1rem", fontWeight: 600 }}>Native Metric</th>
-                <th scope="col" style={{ padding: "0.85rem 1rem", fontWeight: 600 }}>Auxiliary Footprint</th>
-                <th scope="col" style={{ padding: "0.85rem 1rem", fontWeight: 600 }}>Est. Fee (USD)</th>
+                <th scope="col" style={{ padding: "0.85rem 1rem", fontWeight: 600 }}>{t("benchmarks.protocolNetwork")}</th>
+                <th scope="col" style={{ padding: "0.85rem 1rem", fontWeight: 600 }}>{t("benchmarks.operation")}</th>
+                <th scope="col" style={{ padding: "0.85rem 1rem", fontWeight: 600 }}>{t("benchmarks.nativeMetric")}</th>
+                <th scope="col" style={{ padding: "0.85rem 1rem", fontWeight: 600 }}>{t("benchmarks.auxFootprint")}</th>
+                <th scope="col" style={{ padding: "0.85rem 1rem", fontWeight: 600 }}>{t("benchmarks.estFee")}</th>
               </tr>
             </thead>
             <tbody>
@@ -592,45 +569,31 @@ export default function BenchmarkDashboardPage() {
               textTransform: "uppercase",
             }}
           >
-            Inline Technical Specification
-          </span>
+            {t("benchmarks.specKicker")}</span>
           <h2 id="methodology-heading" style={{ fontSize: "1.6rem", fontWeight: 700, margin: "0.5rem 0 0" }}>
-            🔬 Cross-Chain Normalization &amp; Measurement Methodology
-          </h2>
+            {t("benchmarks.methodTitle")}</h2>
         </div>
 
         <div style={{ color: "var(--text)", lineHeight: 1.7, fontSize: "0.95rem" }}>
           <h3 style={{ fontSize: "1.15rem", color: "var(--accent2)", marginTop: "1rem" }}>
-            1. The Fundamental Metering Disparity (EVM Gas vs Soroban Instructions)
-          </h3>
+            {t("benchmarks.method1Title")}</h3>
           <p>
-            EVM gas is an aggregated synthetic metric designed to compress three orthogonal dimensions—computational execution (opcodes),
-            transient volatile memory (expansion), and permanent disk storage (<code style={{ color: "var(--accent)" }}>SSTORE</code>)—into a single scalar.
-            Because Ethereum historically lacked storage rent, the EVM punishes new storage writes with a steep 20,000 gas cliff (~$12 on L1)
-            to disincentivize validator disk exhaustion.
-          </p>
+            {t("benchmarks.method1Before")}<code style={{ color: "var(--accent)" }}>{t("benchmarks.sstore")}</code>{t("benchmarks.method1After")}</p>
           <p>
-            Conversely, Stellar&apos;s Soroban host meters each resource independently based on actual hardware costs:
-          </p>
+            {t("benchmarks.method1Conversely")}</p>
           <ul style={{ paddingLeft: "1.5rem", color: "var(--muted)" }}>
-            <li><strong>CPU Instructions</strong>: Monitored via the WebAssembly fuel counter (100,000,000 instruction transaction budget).</li>
-            <li><strong>Memory Bytes</strong>: Volatile memory allocations metered separately from instruction budget.</li>
-            <li><strong>Ledger Read/Write Bytes</strong>: Serialized XDR byte payload lengths recorded directly against disk bandwidth quotas.</li>
-            <li><strong>State Archival Rent</strong>: Explicit per-byte per-ledger holding fee ensuring dormant entries do not bloat full nodes.</li>
+            <li><strong>{t("benchmarks.cpuInstructions")}</strong>{t("benchmarks.cpuHelp")}</li>
+            <li><strong>{t("benchmarks.memoryBytes")}</strong>{t("benchmarks.memoryHelp")}</li>
+            <li><strong>{t("benchmarks.ledgerBytes")}</strong>{t("benchmarks.ledgerBytesHelp")}</li>
+            <li><strong>{t("benchmarks.stateArchivalRent")}</strong>{t("benchmarks.stateArchivalRentHelp")}</li>
           </ul>
 
           <h3 style={{ fontSize: "1.15rem", color: "var(--accent2)", marginTop: "1.5rem" }}>
-            2. State Archival Rent Formula &amp; TTL Invariant
-          </h3>
+            {t("benchmarks.method2Title")}</h3>
           <p>
-            In Soroban Protocol 20/21, persistent storage rent is governed by the consensus parameter:
-            <code style={{ background: "var(--bg)", padding: "0.2rem 0.4rem", borderRadius: "4px", marginLeft: "0.3rem" }}>
-              rate = 0.01 stroops / byte / ledger
-            </code>
-            (1 stroop = 0.0000001 XLM).
-            With target ledger close time <code style={{ background: "var(--bg)", padding: "0.2rem 0.4rem", borderRadius: "4px" }}>T = 5.0 s</code> (0.2 ledgers / second),
-            the continuous rent formula for a StreamPay stream (484 bytes) is:
-          </p>
+            {t("benchmarks.method2Intro")}<code style={{ background: "var(--bg)", padding: "0.2rem 0.4rem", borderRadius: "4px", marginLeft: "0.3rem" }}>
+              {t("benchmarks.rentRate")}</code>
+            {t("benchmarks.method2Mid")}{" "}<code style={{ background: "var(--bg)", padding: "0.2rem 0.4rem", borderRadius: "4px" }}>{t("benchmarks.ledgerTime")}</code> {t("benchmarks.method2FormulaIntro")}</p>
           <div
             style={{
               background: "var(--bg)",
@@ -642,43 +605,27 @@ export default function BenchmarkDashboardPage() {
               margin: "0.75rem 0",
             }}
           >
-            Rent = 484 bytes × 0.01 stroops/byte/ledger × 0.2 ledgers/s = 0.968 stroops / second
-            <br />
-            Rent (30 Days) = 0.968 × 86,400 s/day × 30 days = 2,509,056 stroops ≈ 0.2509 XLM (~$0.0301 USD)
-          </div>
+            {t("benchmarks.rentFormula")}<br />
+            {t("benchmarks.rentFormula30")}</div>
           <p style={{ color: "var(--muted)" }}>
-            StreamPay implements automatic TTL extension: every stream entry is initialized with 500,000 ledgers (~29 days) of prepaid TTL.
-            Every mutating interaction (<code style={{ color: "var(--text)" }}>withdraw</code>, <code style={{ color: "var(--text)" }}>top_up</code>,
-            <code style={{ color: "var(--text)" }}>cancel_stream</code>) extends the entry&apos;s TTL back to 500,000 ledgers if it drops below 200,000 ledgers.
-            This ensures that active streams never risk state archival while maintaining honest on-chain rent accounting.
-          </p>
+            {t("benchmarks.ttlBefore")}<code style={{ color: "var(--text)" }}>{t("benchmarks.withdrawFn")}</code>, <code style={{ color: "var(--text)" }}>{t("benchmarks.topUpFn")}</code>,
+            <code style={{ color: "var(--text)" }}>{t("benchmarks.cancelFn")}</code>{t("benchmarks.ttlAfter")}</p>
 
           <h3 style={{ fontSize: "1.15rem", color: "var(--accent2)", marginTop: "1.5rem" }}>
-            3. Solvency &amp; Claim Mechanics: Discrete Escrow vs Continuous Flow
-          </h3>
+            {t("benchmarks.method3Title")}</h3>
           <p>
-            StreamPay and Sablier employ a <strong>Discrete Escrow</strong> architecture: 100% of the stream principal is transferred into the contract
-            at inception. This guarantees absolute mathematical solvency—a stream can never fail to pay out regardless of external market conditions.
-            The tradeoff is that recipients must execute an explicit claim transaction to withdraw accrued tokens.
-          </p>
+            {t("benchmarks.escrowBefore")}{" "}<strong>{t("benchmarks.discreteEscrow")}</strong> {t("benchmarks.escrowAfter")}</p>
           <p>
-            Superfluid employs a <strong>Continuous Flow</strong> architecture: token balances update in real-time as a dynamic derivative of timestamp.
-            Recipients experience <strong>0-gas claims</strong> because tokens are spendable directly without an on-chain transaction.
-            However, this requires senders to maintain continuous positive balances and lock a mandatory 4-hour liquidation buffer deposit.
-            If a sender account runs dry, off-chain liquidation bots (TOPIAC / PICASSO) execute forced closures and confiscate the buffer.
-          </p>
+            {t("benchmarks.flowBefore")}{" "}<strong>{t("benchmarks.continuousFlow")}</strong> {t("benchmarks.flowMid")}{" "}<strong>{t("benchmarks.zeroGasClaims")}</strong> {t("benchmarks.flowAfter")}</p>
 
           <h3 style={{ fontSize: "1.15rem", color: "var(--accent2)", marginTop: "1.5rem" }}>
-            4. Methodology Dispute &amp; Contribution Process
-          </h3>
+            {t("benchmarks.method4Title")}</h3>
           <p style={{ margin: 0 }}>
-            All competitor numbers are dated, cited against published audit reports, and linked to verified mainnet contracts.
-            If you represent a competitor protocol or believe any gas profile, storage packing model, or normalization parameter is inaccurate:
-          </p>
+            {t("benchmarks.method4Help")}</p>
           <ol style={{ paddingLeft: "1.5rem", color: "var(--muted)", marginTop: "0.5rem" }}>
-            <li>Fork the StreamPay repository and check out a branch: <code>git checkout -b dispute/benchmark-update</code>.</li>
-            <li>Submit a reproducible test script (e.g. Foundry <code>forge test --gas-report</code> or Hardhat trace) updating <code>benchmarks/data/competitors.json</code>.</li>
-            <li>Open a PR titled <code>benchmark: dispute &lt;protocol or metric&gt;</code> with link to verified on-chain deployment.</li>
+            <li>{t("benchmarks.disputeStep1")}{" "}<code>{t("benchmarks.gitCheckout")}</code>.</li>
+            <li>{t("benchmarks.disputeStep2Before")}{" "}<code>{t("benchmarks.forgeTest")}</code> {t("benchmarks.disputeStep2Mid")}{" "}<code>{t("benchmarks.competitorsJson")}</code>.</li>
+            <li>{t("benchmarks.disputeStep3Before")}{" "}<code>{t("benchmarks.disputePrTitle")}</code> {t("benchmarks.disputeStep3After")}</li>
           </ol>
         </div>
       </section>
@@ -686,11 +633,9 @@ export default function BenchmarkDashboardPage() {
       {/* Primary Sources & Citations Table */}
       <section aria-labelledby="citations-heading" style={{ marginBottom: "3.5rem" }}>
         <h2 id="citations-heading" style={{ fontSize: "1.5rem", fontWeight: 700, marginBottom: "0.75rem" }}>
-          📚 Competitor References &amp; Audit Citations
-        </h2>
+          {t("benchmarks.citationsTitle")}</h2>
         <p style={{ color: "var(--muted)", fontSize: "0.95rem", marginBottom: "1.25rem" }}>
-          All benchmark parameters are sourced from audited canonical releases and verified block explorer deployments.
-        </p>
+          {t("benchmarks.citationsHelp")}</p>
 
         <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(320px, 1fr))", gap: "1.25rem" }}>
           {CITATIONS.map((cit, idx) => (
@@ -707,14 +652,14 @@ export default function BenchmarkDashboardPage() {
                 <h3 style={{ fontSize: "1.05rem", fontWeight: 700, margin: 0, color: "var(--text)" }}>
                   {cit.protocol}
                 </h3>
-                <span style={{ fontSize: "0.75rem", color: "var(--muted)" }}>Verified: {cit.lastVerifiedDate}</span>
+                <span style={{ fontSize: "0.75rem", color: "var(--muted)" }}>{t("benchmarks.verified")}{" "}{cit.lastVerifiedDate}</span>
               </div>
               <div style={{ fontSize: "0.85rem", color: "var(--accent)", marginBottom: "0.75rem" }}>
                 <code>{cit.contractName}</code> ({cit.commitOrVersion})
               </div>
 
               <div style={{ fontSize: "0.8125rem", color: "var(--muted)", marginBottom: "0.75rem" }}>
-                <strong>Source:</strong>{" "}
+                <strong>{t("benchmarks.source")}</strong>{" "}
                 <a
                   href={cit.repositoryUrl}
                   target="_blank"
@@ -726,11 +671,11 @@ export default function BenchmarkDashboardPage() {
               </div>
 
               <div style={{ fontSize: "0.8125rem", color: "var(--muted)", marginBottom: "0.5rem" }}>
-                <strong>Audits:</strong> {cit.auditReferences.join(" • ")}
+                <strong>{t("benchmarks.audits")}</strong> {cit.auditReferences.join(" • ")}
               </div>
 
               <div style={{ fontSize: "0.75rem", color: "var(--muted)", borderTop: "1px solid var(--line)", paddingTop: "0.5rem" }}>
-                <strong>Deployments:</strong>
+                <strong>{t("benchmarks.deployments")}</strong>
                 {Object.entries(cit.contractAddresses).map(([net, addr]) => (
                   <div key={net} style={{ marginTop: "0.2rem", wordBreak: "break-all" }}>
                     <span style={{ color: "var(--text)" }}>{net}:</span> <code>{addr}</code>
@@ -755,11 +700,9 @@ export default function BenchmarkDashboardPage() {
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "1rem", marginBottom: "1rem" }}>
           <div>
             <h2 id="reproducibility-heading" style={{ fontSize: "1.3rem", fontWeight: 700, margin: "0 0 0.35rem" }}>
-              💻 Run the Measurement Harness Yourself
-            </h2>
+              {t("benchmarks.harnessTitle")}</h2>
             <p style={{ color: "var(--muted)", fontSize: "0.875rem", margin: 0 }}>
-              Execute the deterministic Soroban measurement harness locally to independently reproduce every number.
-            </p>
+              {t("benchmarks.harnessHelp")}</p>
           </div>
 
           <button
@@ -793,10 +736,10 @@ export default function BenchmarkDashboardPage() {
             overflowX: "auto",
           }}
         >
-          <div style={{ color: "var(--muted)", marginBottom: "0.3rem" }}># Clone and run Soroban measurement harness:</div>
-          <div style={{ color: "var(--green)" }}>cargo run -p streampay-contract --example protocol_benchmark -- --json</div>
-          <div style={{ color: "var(--muted)", margin: "0.75rem 0 0.3rem" }}># Run the CI regression defense gate:</div>
-          <div style={{ color: "var(--green)" }}>npm run benchmark:verify</div>
+          <div style={{ color: "var(--muted)", marginBottom: "0.3rem" }}>{t("benchmarks.harnessClone")}</div>
+          <div style={{ color: "var(--green)" }}>{t("benchmarks.cargoRun")}</div>
+          <div style={{ color: "var(--muted)", margin: "0.75rem 0 0.3rem" }}>{t("benchmarks.harnessGate")}</div>
+          <div style={{ color: "var(--green)" }}>{t("benchmarks.npmVerify")}</div>
         </div>
       </section>
     </div>

@@ -72,6 +72,9 @@ Every event the contract emits, with its on-chain topic layout and decoded data 
 | `stream_swept` | `StreamSwept` | `stream_id: u64` | `refund_target: Address`, `depleted: bool`, `entries_removed: u32` | `sha256:245343ff47c…` |
 | `stream_topped_up` | `StreamToppedUp` | `stream_id: u64` | `sender: Address`, `amount: i128`, `new_deposit: i128` | `sha256:84629390198…` |
 | `streams_created` | `StreamsCreated` | `sender: Address` | `stream_ids: Vec<u64>` | `sha256:affd0ccd120…` |
+| `swap_executed` | `SwapExecuted` | `swap_id: u64` | `leg_a_id: u64`, `leg_b_id: u64`, `executed_by: Address`, `executed_at: u64` | `sha256:50728405d42…` |
+| `swap_proposed` | `SwapProposed` | `swap_id: u64` | `leg_a_id: u64`, `leg_b_id: u64`, `proposed_by: Address`, `counterparty: Address`, `expires_at: u64` | `sha256:e78ac93796b…` |
+| `swap_unwound` | `SwapUnwound` | `swap_id: u64` | `leg_a_id: u64`, `leg_b_id: u64`, `reason: Symbol`, `total_net_to_b: i128`, `total_net_to_a: i128` | `sha256:8b8b84a5cf3…` |
 | `template_approved` | `TemplateApproved` | `template_id: u32` | `version: u32`, `token: Address`, `duration: u64` | `sha256:2556ce26fef…` |
 | `template_deprecated` | `TemplateDeprecated` | `template_id: u32`, `version: u32` | `deprecated_at: u64`, `reason_hash: Option<BytesN<32>>` | `sha256:edf92e95779…` |
 | `template_instantiated` | `TemplateInstantiated` | `template_id: u32` | `version: u32`, `stream_id: u64`, `sender: Address`, `recipient: Address`, `deposit: i128` | `sha256:63f92af80b8…` |

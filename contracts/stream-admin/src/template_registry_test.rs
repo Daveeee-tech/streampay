@@ -4,8 +4,8 @@ use soroban_sdk::BytesN;
 
 use crate::fixture::{Fixture, DEPOSIT};
 use crate::template_registry::TemplateStatus;
-use streampay_contract::templates::StreamTemplate;
 use streampay_types::StreamError;
+use streampay_types::StreamTemplate;
 
 const DAY: u64 = 24 * 60 * 60;
 
@@ -26,10 +26,10 @@ fn sample_template(f: &Fixture, id: u32, version: u32) -> StreamTemplate {
 #[test]
 fn template_registry_lifecycle_blocks_new_instantiation_but_preserves_existing_streams() {
     let f = Fixture::setup();
-    f.core
+    f.admin
         .mock_all_auths()
         .approve_template(&f.governor, &1, &1, &sample_template(&f, 1, 1));
-    f.core
+    f.admin
         .mock_all_auths()
         .approve_template(&f.governor, &1, &2, &sample_template(&f, 1, 2));
 
@@ -41,7 +41,7 @@ fn template_registry_lifecycle_blocks_new_instantiation_but_preserves_existing_s
     assert_eq!(reg.status, TemplateStatus::Active);
 
     let now = f.env.ledger().timestamp();
-    let stream_id = f.core.mock_all_auths().instantiate_template(
+    let stream_id = f.admin.mock_all_auths().instantiate_template(
         &1,
         &1,
         &f.sender,
@@ -49,7 +49,7 @@ fn template_registry_lifecycle_blocks_new_instantiation_but_preserves_existing_s
         &DEPOSIT,
         &(now + 10),
     );
-    assert_eq!(f.core.get_stream_lineage(&stream_id).unwrap().version, 1);
+    assert_eq!(f.admin.get_stream_lineage(&stream_id).unwrap().version, 1);
 
     // Supersede v1 -> v2 with reason hash.
     let reason = BytesN::from_array(&f.env, &[0xAB; 32]);
@@ -62,7 +62,7 @@ fn template_registry_lifecycle_blocks_new_instantiation_but_preserves_existing_s
     assert_eq!(sup.reason_hash, Some(reason));
 
     // New instantiation of superseded v1 is blocked.
-    let res = f.core.mock_all_auths().try_instantiate_template(
+    let res = f.admin.mock_all_auths().try_instantiate_template(
         &1,
         &1,
         &f.sender,
@@ -73,8 +73,8 @@ fn template_registry_lifecycle_blocks_new_instantiation_but_preserves_existing_s
     assert_eq!(res, Err(Ok(StreamError::TemplateValidationFailed)));
 
     // Existing stream's lineage is untouched and v2 remains instantiable.
-    assert_eq!(f.core.get_stream_lineage(&stream_id).unwrap().version, 1);
-    let stream_v2 = f.core.mock_all_auths().instantiate_template(
+    assert_eq!(f.admin.get_stream_lineage(&stream_id).unwrap().version, 1);
+    let stream_v2 = f.admin.mock_all_auths().instantiate_template(
         &1,
         &2,
         &f.sender,
@@ -82,7 +82,7 @@ fn template_registry_lifecycle_blocks_new_instantiation_but_preserves_existing_s
         &DEPOSIT,
         &(now + 20),
     );
-    assert_eq!(f.core.get_stream_lineage(&stream_v2).unwrap().version, 2);
+    assert_eq!(f.admin.get_stream_lineage(&stream_v2).unwrap().version, 2);
 
     // Deprecate v2.
     let dep = f
@@ -90,7 +90,7 @@ fn template_registry_lifecycle_blocks_new_instantiation_but_preserves_existing_s
         .mock_all_auths()
         .deprecate_template(&f.governor, &1, &2, &None);
     assert_eq!(dep.status, TemplateStatus::Deprecated);
-    assert!(f.core.is_template_deprecated(&1, &2));
+    assert!(f.admin.is_template_deprecated(&1, &2));
 
     // Paginated discovery reads.
     let page1 = f.admin.list_templates(&0, &1);

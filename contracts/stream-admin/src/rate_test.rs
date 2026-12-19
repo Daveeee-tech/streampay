@@ -709,8 +709,9 @@ fn hot_path_footprint_harness() {
         // the merged rate-renegotiation code path another ~3K of hot-path
         // instructions through shared validation helpers, and the routed refund
         // one more persistent-key read; the pause side-key check (#24) another;
-        // receivables/hooks liquidation checks another.
-        cpu_cancel <= 680_000,
+        // receivables/hooks liquidation checks another; swap unwind checks
+        // measured 715,561 on 2026-12-18, budget = measured + ~2% headroom.
+        cpu_cancel <= 730_000,
         "cancel_stream exceeded budget: {}",
         cpu_cancel
     );

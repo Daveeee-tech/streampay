@@ -62,7 +62,7 @@ _streampay() {
       ;;
     (completion)
       if [[ -z $sub && $cur != -* ]]; then
-        compadd -- bash zsh fish
+        compadd -- bash zsh fish powershell
         return
       fi
       ;;

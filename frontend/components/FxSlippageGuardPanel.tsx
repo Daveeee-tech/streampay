@@ -1,6 +1,17 @@
 "use client";
 
 import React, { useEffect, useRef, useState } from "react";
+import { useT } from "../lib/i18n/provider";
+import {
+  AnchorLiveClient,
+  anchorConfigFromEnv,
+  decimalToSmallestUnits,
+  type Sep38Quote,
+} from "../lib/anchor-live";
+import {
+  fetchSep38IndicativeQuote,
+  formatIndicativeFxDisplay,
+} from "../lib/sep38-fx";
 import {
   checkSlippageAtSigning,
   confirmSlippagePreview,
@@ -30,17 +41,20 @@ export interface FxSlippageGuardPanelProps {
  * FX slippage guard for converting a stream payout (issue 801).
  *
  * The send side is wired to real stream data passed in by the stream page.
- * There is no quote API in this app yet, so the previewed/executable receive
- * amounts are entered by the user from the quote they obtained (path-payment
- * preview or SEP-38 anchor quote) — nothing is hard-coded or fabricated.
- * The guard derives the on-chain `minReceived` bound and re-checks the fresh
- * quote at signing time; it is not a price guarantee.
+ * When an anchor is configured (`NEXT_PUBLIC_ANCHOR_HOME_DOMAIN`), a live
+ * SEP-38 quote is fetched via stellar.toml discovery and fills the preview
+ * amount. Without one (or for path payments) amounts are entered by the
+ * user and labelled user-entered — never presented as live, nothing
+ * hard-coded or fabricated. The guard derives the on-chain `minReceived`
+ * bound and re-checks the fresh quote at signing time; it is not a price
+ * guarantee.
  */
 export default function FxSlippageGuardPanel({
   streamId,
   sendAssetCode,
   sendAmount,
 }: FxSlippageGuardPanelProps) {
+  const t = useT();
   const [flowType, setFlowType] = useState<ConversionFlowType>("path_payment");
   const [receiveAsset, setReceiveAsset] = useState("");
   const [sendAmountInput, setSendAmountInput] = useState(
@@ -52,8 +66,19 @@ export default function FxSlippageGuardPanel({
     DEFAULT_SLIPPAGE_TOLERANCE_BPS.toString()
   );
   const [guard, setGuard] = useState<SlippageGuardState | null>(null);
+  const anchorConfig = anchorConfigFromEnv();
+  const [sellAssetId, setSellAssetId] = useState("");
+  const [buyAssetId, setBuyAssetId] = useState("");
+  const [sellAmountDecimal, setSellAmountDecimal] = useState("");
+  const [receiveDecimals, setReceiveDecimals] = useState("7");
+  const [anchorToken, setAnchorToken] = useState("");
+  const [liveQuote, setLiveQuote] = useState<Sep38Quote | null>(null);
+  const [fetchingQuote, setFetchingQuote] = useState(false);
   const [checkResult, setCheckResult] = useState<SigningCheckResult | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [indicativeUrl, setIndicativeUrl] = useState("");
+  const [indicativeName, setIndicativeName] = useState("");
+  const [indicativeLabel, setIndicativeLabel] = useState<string | null>(null);
 
   // Keep the send amount following the live stream balance until the user
   // edits it by hand; a manual edit is never overwritten by a chain refresh.
@@ -95,6 +120,38 @@ export default function FxSlippageGuardPanel({
       );
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
+    }
+  }
+
+  async function handleFetchLiveQuote() {
+    setError(null);
+    setCheckResult(null);
+    if (!anchorConfig) {
+      setError(t("anchor.notConfigured"));
+      return;
+    }
+    setFetchingQuote(true);
+    try {
+      const decimals = Number(receiveDecimals);
+      const client = new AnchorLiveClient({
+        homeDomain: anchorConfig.homeDomain,
+        authToken: anchorToken || undefined,
+      });
+      const quote = await client.getSep38Quote({
+        sellAsset: sellAssetId.trim(),
+        buyAsset: buyAssetId.trim(),
+        sellAmount: sellAmountDecimal.trim(),
+      });
+      const smallest = decimalToSmallestUnits(quote.buyAmount, decimals);
+      setLiveQuote(quote);
+      setPreviewReceiveInput(smallest.toString());
+      const code = buyAssetId.trim().split(":")[1];
+      if (code) setReceiveAsset(code);
+    } catch (err) {
+      setLiveQuote(null);
+      setError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setFetchingQuote(false);
     }
   }
 
@@ -166,35 +223,135 @@ export default function FxSlippageGuardPanel({
     }
   }
 
+  async function handleFetchIndicative() {
+    setIndicativeLabel(null);
+    const result = await fetchSep38IndicativeQuote({
+      anchorBaseUrl: indicativeUrl.trim(),
+      anchorName: indicativeName.trim() || indicativeUrl.trim(),
+      sellAsset: sellAssetId.trim(),
+      buyAsset: buyAssetId.trim(),
+      sellAmount: sellAmountDecimal.trim() || "1",
+      context: "sep24",
+    });
+    if (!result.ok) {
+      setIndicativeLabel(result.reason);
+      return;
+    }
+    const amount = /^\d+$/.test(sendAmountInput.trim())
+      ? BigInt(sendAmountInput.trim())
+      : 10_000_000n;
+    const display = formatIndicativeFxDisplay({
+      amountSmallestUnits: amount,
+      sellAssetDecimals: 7,
+      buyAssetDecimals: Number(receiveDecimals) || 2,
+      quote: result.quote,
+    });
+    setIndicativeLabel(display.ok ? display.label : display.reason);
+  }
+
   return (
     <section
       className="card"
       aria-labelledby="fx-slippage-title"
       style={{ marginTop: "2rem" }}
     >
-      <h2 id="fx-slippage-title">FX Slippage Guard</h2>
+      <h2 id="fx-slippage-title">{t("fx.title")}</h2>
       <p className="muted">
-        Converting this stream&apos;s payout
-        {streamId ? (
-          <>
-            {" "}
-            (stream <code>{streamId}</code>, sending {sendAsset})
-          </>
-        ) : null}{" "}
-        through a path payment or SEP-38 anchor quote? The send amount below
-        follows the stream&apos;s live available balance. Enter the receive
-        amounts from the quote you obtained — StreamPay has no quote feed of
-        its own yet. The guard derives your on-chain <code>minReceived</code>{" "}
-        bound and re-checks the fresh quote before signing; it enforces your
-        bound, it is not a price guarantee.
+        {t("fx.introLead")}
+        {streamId ? <> {t("fx.introStream", { streamId, sendAsset })}</> : null}{" "}
+        {t("fx.introRest")}
       </p>
+
+      {flowType === "sep38_quote" ? (
+        <div style={{ marginTop: "1rem" }}>
+          <p className="muted">
+            {anchorConfig
+              ? t("anchor.liveConfigured", { domain: anchorConfig.homeDomain })
+              : t("anchor.notConfigured")}
+          </p>
+          {anchorConfig ? (
+            <>
+              <div
+                className="row"
+                style={{ gap: "0.75rem", flexWrap: "wrap", marginTop: "0.75rem" }}
+              >
+                <label>
+                  {t("anchor.sellAssetId")}
+                  <input
+                    value={sellAssetId}
+                    onChange={(e) => setSellAssetId(e.target.value)}
+                  />
+                </label>
+                <label>
+                  {t("anchor.buyAssetId")}
+                  <input
+                    value={buyAssetId}
+                    onChange={(e) => setBuyAssetId(e.target.value)}
+                  />
+                </label>
+                <label>
+                  {t("anchor.sellAmountDecimal")}
+                  <input
+                    value={sellAmountDecimal}
+                    onChange={(e) => setSellAmountDecimal(e.target.value)}
+                  />
+                </label>
+                <label>
+                  {t("anchor.receiveDecimals")}
+                  <input
+                    value={receiveDecimals}
+                    onChange={(e) => setReceiveDecimals(e.target.value)}
+                  />
+                </label>
+                <label>
+                  {t("anchor.token")}
+                  <input
+                    type="password"
+                    autoComplete="off"
+                    value={anchorToken}
+                    onChange={(e) => setAnchorToken(e.target.value)}
+                  />
+                </label>
+              </div>
+              <button
+                type="button"
+                onClick={handleFetchLiveQuote}
+                disabled={fetchingQuote}
+                style={{ marginTop: "0.75rem" }}
+              >
+                {fetchingQuote ? t("anchor.fetching") : t("anchor.fetchQuote")}
+              </button>
+              {liveQuote ? (
+                <p role="status" style={{ marginTop: "0.75rem" }}>
+                  {t("anchor.liveQuoteResult", {
+                    buyAmount: liveQuote.buyAmount,
+                    price: liveQuote.price,
+                    expiresAt: liveQuote.expiresAt,
+                  })}{" "}
+                  {t("anchor.liveSource", {
+                    time: new Date(liveQuote.fetchedAt).toISOString(),
+                  })}
+                </p>
+              ) : (
+                <p className="muted" style={{ marginTop: "0.75rem" }}>
+                  {t("anchor.userEntered")}
+                </p>
+              )}
+            </>
+          ) : (
+            <p className="muted" style={{ marginTop: "0.75rem" }}>
+              {t("anchor.userEntered")}
+            </p>
+          )}
+        </div>
+      ) : null}
 
       <div
         className="row"
         style={{ gap: "0.75rem", flexWrap: "wrap", marginTop: "1rem" }}
       >
         <label>
-          Flow type
+          {t("fx.flowType")}
           <select
             value={flowType}
             onChange={(e) => {
@@ -206,27 +363,27 @@ export default function FxSlippageGuardPanel({
               setCheckResult(null);
             }}
           >
-            <option value="path_payment">Path payment</option>
-            <option value="sep38_quote">SEP-38 quote</option>
+            <option value="path_payment">{t("fx.pathPayment")}</option>
+            <option value="sep38_quote">{t("fx.sep38Quote")}</option>
           </select>
         </label>
 
         <label>
-          Send asset
+          {t("fx.sendAsset")}
           <input value={sendAsset} readOnly aria-readonly="true" />
         </label>
 
         <label>
-          Receive asset (from your quote)
+          {t("fx.receiveAsset")}
           <input
             value={receiveAsset}
             onChange={(e) => setReceiveAsset(e.target.value)}
-            placeholder="e.g. EURC"
+            placeholder={t("fx.receiveAssetPlaceholder")}
           />
         </label>
 
         <label>
-          Send amount (smallest units, from stream balance)
+          {t("fx.sendAmount")}
           <input
             value={sendAmountInput}
             onChange={(e) => {
@@ -234,21 +391,24 @@ export default function FxSlippageGuardPanel({
               setSendAmountInput(e.target.value);
             }}
             placeholder={
-              sendAmount == null ? "loading stream balance…" : "0"
+              sendAmount == null ? t("fx.loadingBalance") : "0"
             }
           />
         </label>
 
         <label>
-          Previewed receive (smallest units, from your quote)
+          {t("fx.previewedReceive")}
           <input
             value={previewReceiveInput}
-            onChange={(e) => setPreviewReceiveInput(e.target.value)}
+            onChange={(e) => {
+              setPreviewReceiveInput(e.target.value);
+              setLiveQuote(null);
+            }}
           />
         </label>
 
         <label>
-          Tolerance (bps, default 50 = 0.50%)
+          {t("fx.tolerance")}
           <input
             value={toleranceInput}
             onChange={(e) => handleToleranceChange(e.target.value)}
@@ -256,7 +416,7 @@ export default function FxSlippageGuardPanel({
         </label>
 
         <label>
-          Fresh executable quote at signing (smallest units)
+          {t("fx.freshQuote")}
           <input
             value={executableReceiveInput}
             onChange={(e) => setExecutableReceiveInput(e.target.value)}
@@ -273,29 +433,29 @@ export default function FxSlippageGuardPanel({
         }}
       >
         <button type="button" onClick={handleRePreview}>
-          Load / Re-preview Quote
+          {t("fx.loadQuote")}
         </button>
         <button type="button" onClick={handleConfirmBounds} disabled={!guard}>
           {guard?.confirmed
-            ? "Bounds Confirmed ✓"
-            : "Confirm Min-Received Bound"}
+            ? t("fx.boundsConfirmed")
+            : t("fx.confirmBound")}
         </button>
         <button type="button" onClick={handleSimulateSigning} disabled={!guard}>
-          Check at Signing
+          {t("fx.checkSigning")}
         </button>
       </div>
 
       {guard ? (
         <div style={{ marginTop: "1rem", fontSize: "0.9rem" }}>
-          <strong>Derived on-chain min-received:</strong>{" "}
-          <code>{guard.minReceived.toString()}</code> smallest units
-          (tolerance: <code>{guard.toleranceBps.toString()}</code> bps) —{" "}
-          <span>{guard.confirmed ? "Confirmed" : "Needs confirmation"}</span>
+          {t("fx.derived", {
+            minReceived: guard.minReceived.toString(),
+            tolerance: guard.toleranceBps.toString(),
+            status: guard.confirmed ? t("fx.confirmed") : t("fx.needsConfirmation"),
+          })}
         </div>
       ) : (
         <p className="muted" style={{ marginTop: "1rem" }}>
-          No quote loaded yet. Enter your previewed receive amount and load the
-          quote to derive the min-received bound.
+          {t("fx.noQuote")}
         </p>
       )}
 
@@ -320,15 +480,15 @@ export default function FxSlippageGuardPanel({
         >
           {checkResult.allowed ? (
             <p>
-              <strong>Signing allowed.</strong> Unfavorable deviation:{" "}
-              <code>{checkResult.unfavorableDeviationBps.toString()}</code> bps.
-              Bound <code>minReceived={checkResult.minReceived.toString()}</code>
-              .
+              {t("fx.signingAllowed", {
+                deviation: checkResult.unfavorableDeviationBps.toString(),
+                minReceived: checkResult.minReceived.toString(),
+              })}
             </p>
           ) : (
             <div>
               <p>
-                <strong>Signing blocked ({checkResult.reason}):</strong>{" "}
+                <strong>{t("fx.signingBlocked", { reason: checkResult.reason })}</strong>{" "}
                 {checkResult.message}
               </p>
               {checkResult.requiresRePreview && (
@@ -337,19 +497,37 @@ export default function FxSlippageGuardPanel({
                   onClick={handleAcceptFreshRate}
                   style={{ marginTop: "0.5rem" }}
                 >
-                  Re-preview with Fresh Quote ({executableReceiveInput})
+                  {t("fx.repreview", { amount: executableReceiveInput })}
                 </button>
               )}
             </div>
           )}
           <details style={{ marginTop: "0.5rem" }}>
-            <summary>Audit-friendly summary (no PII)</summary>
+            <summary>{t("fx.auditSummary")}</summary>
             <pre style={{ fontSize: "0.8rem", overflowX: "auto" }}>
               {JSON.stringify(checkResult.auditSummary, null, 2)}
             </pre>
           </details>
         </div>
       )}
+      <div style={{ marginTop: "1.5rem" }}>
+        <h3>{t("fx.indicativeTitle")}</h3>
+        <p className="muted">{t("fx.indicativeIntro")}</p>
+        <div className="row" style={{ gap: "0.75rem", flexWrap: "wrap" }}>
+          <label>
+            {t("fx.indicativeUrl")}
+            <input value={indicativeUrl} onChange={(e) => setIndicativeUrl(e.target.value)} />
+          </label>
+          <label>
+            {t("fx.indicativeName")}
+            <input value={indicativeName} onChange={(e) => setIndicativeName(e.target.value)} />
+          </label>
+          <button type="button" onClick={handleFetchIndicative}>
+            {t("fx.indicativeFetch")}
+          </button>
+        </div>
+        {indicativeLabel && <p role="status">{indicativeLabel}</p>}
+      </div>
     </section>
   );
 }

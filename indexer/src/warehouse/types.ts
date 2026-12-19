@@ -50,6 +50,8 @@ export interface WarehouseSink {
 
 export interface BigQueryLoadJob {
   jobId: string;
+  /** Logical dataset (events/streams/analytics); selects the schema-registry entry. */
+  dataset?: WarehouseDataset;
   datasetId: string;
   tableId: string;
   sourceUris: string[];

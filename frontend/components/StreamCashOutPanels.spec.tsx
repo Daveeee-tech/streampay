@@ -2,7 +2,12 @@
 
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+vi.mock("@/lib/i18n/provider", async () => {
+  const { makeFormatter } = await import("@/lib/i18n/format");
+  return { useT: () => makeFormatter("en") };
+});
 
 import FxSlippageGuardPanel from "./FxSlippageGuardPanel";
 import OfframpRecoveryPanel from "./OfframpRecoveryPanel";
@@ -64,7 +69,9 @@ describe("stream cash-out panels wired to real stream data", () => {
     expect(container.textContent).toContain("Anchor Off-Ramp Recovery");
     expect(container.textContent).toContain("42");
     expect(container.textContent).toContain("12.5 USDC");
-    expect(container.textContent).toContain("no live anchor connection yet");
+    // No anchor configured in tests: labelled user-entered fallback only.
+    expect(container.textContent).toContain("No anchor configured");
+    expect(container.textContent).toContain("Source: user-entered");
   });
 
   it("travel-rule panel stays disabled by default with real stream defaults", () => {

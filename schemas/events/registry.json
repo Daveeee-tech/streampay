@@ -2160,6 +2160,101 @@
         }
       ]
     },
+    "SwapExecuted": {
+      "canonical": "streampay-event/v1|SwapExecuted|key=swap_executed|topics=[swap_id:u64],data=[executed_at:u64,executed_by:Address,leg_a_id:u64,leg_b_id:u64]",
+      "data": [
+        {
+          "name": "leg_a_id",
+          "type": "u64"
+        },
+        {
+          "name": "leg_b_id",
+          "type": "u64"
+        },
+        {
+          "name": "executed_by",
+          "type": "Address"
+        },
+        {
+          "name": "executed_at",
+          "type": "u64"
+        }
+      ],
+      "event_key": "swap_executed",
+      "fingerprint": "sha256:50728405d42194c1cd118501b96344ed477e77cb132decd5ed59282e6569a389",
+      "topics": [
+        {
+          "name": "swap_id",
+          "type": "u64"
+        }
+      ]
+    },
+    "SwapProposed": {
+      "canonical": "streampay-event/v1|SwapProposed|key=swap_proposed|topics=[swap_id:u64],data=[counterparty:Address,expires_at:u64,leg_a_id:u64,leg_b_id:u64,proposed_by:Address]",
+      "data": [
+        {
+          "name": "leg_a_id",
+          "type": "u64"
+        },
+        {
+          "name": "leg_b_id",
+          "type": "u64"
+        },
+        {
+          "name": "proposed_by",
+          "type": "Address"
+        },
+        {
+          "name": "counterparty",
+          "type": "Address"
+        },
+        {
+          "name": "expires_at",
+          "type": "u64"
+        }
+      ],
+      "event_key": "swap_proposed",
+      "fingerprint": "sha256:e78ac93796bc52900b4dc55dce76613fa460880914c8d7742f637ad062ba144c",
+      "topics": [
+        {
+          "name": "swap_id",
+          "type": "u64"
+        }
+      ]
+    },
+    "SwapUnwound": {
+      "canonical": "streampay-event/v1|SwapUnwound|key=swap_unwound|topics=[swap_id:u64],data=[leg_a_id:u64,leg_b_id:u64,reason:Symbol,total_net_to_a:i128,total_net_to_b:i128]",
+      "data": [
+        {
+          "name": "leg_a_id",
+          "type": "u64"
+        },
+        {
+          "name": "leg_b_id",
+          "type": "u64"
+        },
+        {
+          "name": "reason",
+          "type": "Symbol"
+        },
+        {
+          "name": "total_net_to_b",
+          "type": "i128"
+        },
+        {
+          "name": "total_net_to_a",
+          "type": "i128"
+        }
+      ],
+      "event_key": "swap_unwound",
+      "fingerprint": "sha256:8b8b84a5cf3829aa14f813f77e2d8a99bd0b2ec16ad108c1f526ac339dc7a126",
+      "topics": [
+        {
+          "name": "swap_id",
+          "type": "u64"
+        }
+      ]
+    },
     "TemplateApproved": {
       "canonical": "streampay-event/v1|TemplateApproved|key=template_approved|topics=[template_id:u32],data=[duration:u64,token:Address,version:u32]",
       "data": [
@@ -2419,6 +2514,9 @@
     "StreamSwept": "sha256:245343ff47cced9cf5751fb6977185d758cce635735e9f112dff7a82fa94e35d",
     "StreamToppedUp": "sha256:846293901988cf6cfb2fc5e8a7821a66f8c61c2496e7e4c52c0e2f099df932c9",
     "StreamsCreated": "sha256:affd0ccd120eb20fa19a2b6072ab17bb95cf1349fdc89898e4eb9187583fbdd3",
+    "SwapExecuted": "sha256:50728405d42194c1cd118501b96344ed477e77cb132decd5ed59282e6569a389",
+    "SwapProposed": "sha256:e78ac93796bc52900b4dc55dce76613fa460880914c8d7742f637ad062ba144c",
+    "SwapUnwound": "sha256:8b8b84a5cf3829aa14f813f77e2d8a99bd0b2ec16ad108c1f526ac339dc7a126",
     "TemplateApproved": "sha256:2556ce26fef265a2d6a39bec5ffe01924ad60ca4e3bd4f96310ad439fb6f0b3b",
     "TemplateDeprecated": "sha256:edf92e95779e6e3d6c4e39a7ac58dd1bc754ccba77aeefaaddeeff4131f4b0b6",
     "TemplateInstantiated": "sha256:63f92af80b873f8cd742077a72498031574d7aa73521cd714154b8a3e3b588af",

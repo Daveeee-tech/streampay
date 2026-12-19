@@ -1160,10 +1160,7 @@ pub enum StreamError {
         doc = " The swap is not in the Proposed state."
     )]
     SwapNotProposed = 159,
-    #[cfg_attr(
-        not(target_family = "wasm"),
-        doc = " The swap proposal has expired."
-    )]
+    #[cfg_attr(not(target_family = "wasm"), doc = " The swap proposal has expired.")]
     SwapProposalExpired = 160,
     #[cfg_attr(
         not(target_family = "wasm"),

@@ -1,0 +1,29 @@
+{
+  "platform": "n8n",
+  "schema_version": "1.0.0",
+  "node_name": "n8n-nodes-streampay",
+  "credentials": {
+    "name": "streamPayApi",
+    "header": "x-api-key",
+    "scoped": true,
+    "revocable": true,
+    "custodial_keys_allowed": false
+  },
+  "trigger_node": {
+    "name": "StreamPayTrigger",
+    "modes": ["webhook", "polling"],
+    "webhook_signature_header": "Streampay-Signature",
+    "polling_endpoint": "/api/integrations/events/poll",
+    "events": ["stream_created", "stream_withdrawn", "stream_cancelled", "stream_paused", "stream_ending_soon"],
+    "dedupe_field": "dedupe_key"
+  },
+  "action_node": {
+    "name": "StreamPay",
+    "operations": [
+      { "name": "getStream", "method": "GET", "endpoint": "/api/integrations/streams/{id}" },
+      { "name": "listStreams", "method": "GET", "endpoint": "/api/integrations/streams" },
+      { "name": "createDraftStream", "method": "POST", "endpoint": "/api/integrations/draft-stream", "custodial": false }
+    ]
+  }
+}
+

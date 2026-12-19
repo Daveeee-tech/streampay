@@ -1,6 +1,11 @@
 "use client";
 
 import React, { useRef, useState } from "react";
+import { useT } from "../lib/i18n/provider";
+import {
+  AnchorLiveClient,
+  anchorConfigFromEnv,
+} from "../lib/anchor-live";
 import {
   classifyOfframpFailure,
   OfframpSessionManager,
@@ -37,9 +42,10 @@ const SEP24_STATUSES = [
  * refund payments are reconciled with tx-hash deduplication, and any failure
  * is explained as where the money is / what happens next / what to do.
  *
- * Honest boundary: StreamPay has no live anchor connection yet, so the
- * SEP-24 status and refund details are entered from the user's own anchor
- * session. Nothing here holds fiat, KYC, or bank details, and no anchor
+ * When an anchor is configured (`NEXT_PUBLIC_ANCHOR_HOME_DOMAIN`), SEP-24
+ * status is polled live via stellar.toml discovery, failing closed on
+ * stale data. Manual status entry remains as a labelled user-entered
+ * fallback. Nothing here holds fiat, KYC, or bank details, and no anchor
  * outcome can be forced from this panel.
  */
 export default function OfframpRecoveryPanel({
@@ -48,6 +54,7 @@ export default function OfframpRecoveryPanel({
   amount,
   streamWithdrawn = false,
 }: OfframpRecoveryPanelProps) {
+  const t = useT();
   const managerRef = useRef<OfframpSessionManager | null>(null);
   if (managerRef.current === null) {
     managerRef.current = new OfframpSessionManager();
@@ -61,6 +68,11 @@ export default function OfframpRecoveryPanel({
   const [refundTxHash, setRefundTxHash] = useState("");
   const [refundAmount, setRefundAmount] = useState("");
   const [recovery, setRecovery] = useState<OfframpRecoveryState | null>(null);
+  const anchorConfig = anchorConfigFromEnv();
+  const [anchorToken, setAnchorToken] = useState("");
+  const [polling, setPolling] = useState(false);
+  const [liveFetchedAt, setLiveFetchedAt] = useState<number | null>(null);
+  const stopPollRef = useRef(false);
   const [notice, setNotice] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -86,6 +98,47 @@ export default function OfframpRecoveryPanel({
       );
     }
     return true;
+  }
+
+  async function handlePollLive() {
+    setError(null);
+    setNotice(null);
+    if (!anchorConfig) {
+      setError(t("anchor.notConfigured"));
+      return;
+    }
+    if (!anchorTxId.trim()) {
+      setError("Enter the anchor transaction id from your SEP-24 session.");
+      return;
+    }
+    stopPollRef.current = false;
+    setPolling(true);
+    try {
+      const client = new AnchorLiveClient({
+        homeDomain: anchorConfig.homeDomain,
+        authToken: anchorToken || undefined,
+      });
+      const final = await client.pollSep24Transaction(anchorTxId.trim(), {
+        shouldStop: () => stopPollRef.current,
+        onUpdate: (status) => {
+          setSep24Status(status.status);
+          setLiveFetchedAt(status.fetchedAt);
+          if (status.refunds.length > 0) {
+            setRefundTxHash(status.refunds[0].id);
+            setRefundAmount(status.refunds[0].amount);
+          }
+        },
+      });
+      setSep24Status(final.status);
+      setLiveFetchedAt(final.fetchedAt);
+    } catch (err) {
+      // Fail closed: stale/failed polling is shown as an error and the
+      // status source drops back to labelled user-entered, never "live".
+      setLiveFetchedAt(null);
+      setError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setPolling(false);
+    }
   }
 
   function handleClassify() {
@@ -174,38 +227,81 @@ export default function OfframpRecoveryPanel({
       aria-labelledby="offramp-recovery-title"
       style={{ marginTop: "2rem" }}
     >
-      <h2 id="offramp-recovery-title">Anchor Off-Ramp Recovery</h2>
+      <h2 id="offramp-recovery-title">{t("offramp.title")}</h2>
       <p className="muted">
-        Cashing out stream <code>{streamId}</code>
-        {amount ? (
-          <>
-            {" "}
-            ({amount} {asset} available)
-          </>
-        ) : null}{" "}
-        through a SEP-24 anchor? Register the session here so retries cannot
-        double-pay, and get a plain explanation of where your money is if the
-        anchor flow fails. StreamPay has no live anchor connection yet — enter
-        the status from your own anchor session. StreamPay never holds fiat,
-        KYC, or bank details and cannot force an anchor payout.
+        {amount
+          ? t("offramp.introWithAmount", { streamId, amount, asset })
+          : t("offramp.intro", { streamId })}
       </p>
+
+      <div style={{ marginTop: "1rem" }}>
+        <p className="muted">
+          {anchorConfig
+            ? t("anchor.liveConfigured", { domain: anchorConfig.homeDomain })
+            : t("anchor.notConfigured")}
+        </p>
+        {anchorConfig ? (
+          <div
+            style={{
+              display: "flex",
+              gap: "0.75rem",
+              flexWrap: "wrap",
+              alignItems: "end",
+              marginTop: "0.75rem",
+            }}
+          >
+            <label>
+              {t("anchor.token")}
+              <input
+                type="password"
+                autoComplete="off"
+                value={anchorToken}
+                onChange={(e) => setAnchorToken(e.target.value)}
+              />
+            </label>
+            <button type="button" onClick={handlePollLive} disabled={polling}>
+              {polling ? t("offramp.polling") : t("offramp.livePoll")}
+            </button>
+            {polling ? (
+              <button
+                type="button"
+                onClick={() => {
+                  stopPollRef.current = true;
+                }}
+              >
+                {t("offramp.stopPoll")}
+              </button>
+            ) : null}
+          </div>
+        ) : null}
+        <p className="muted" style={{ marginTop: "0.75rem" }}>
+          {liveFetchedAt
+            ? t("anchor.liveSource", {
+                time: new Date(liveFetchedAt).toISOString(),
+              })
+            : t("anchor.userEntered")}
+        </p>
+      </div>
 
       <div
         className="row"
         style={{ gap: "0.75rem", flexWrap: "wrap", marginTop: "1rem" }}
       >
         <label>
-          Anchor transaction id (SEP-24)
+          {t("offramp.anchorTxId")}
           <input
             value={anchorTxId}
             onChange={(e) => setAnchorTxId(e.target.value)}
           />
         </label>
         <label>
-          SEP-24 status from anchor
+          {t("offramp.status")}
           <select
             value={sep24Status}
-            onChange={(e) => setSep24Status(e.target.value)}
+            onChange={(e) => {
+              setSep24Status(e.target.value);
+              setLiveFetchedAt(null);
+            }}
           >
             {SEP24_STATUSES.map((status) => (
               <option key={status} value={status}>
@@ -215,11 +311,11 @@ export default function OfframpRecoveryPanel({
           </select>
         </label>
         <label>
-          Anchor error code (if any)
+          {t("offramp.errorCode")}
           <input
             value={errorCode}
             onChange={(e) => setErrorCode(e.target.value)}
-            placeholder="e.g. kyc_rejected"
+            placeholder={t("offramp.errorCodePlaceholder")}
           />
         </label>
         <label style={{ display: "flex", alignItems: "center", gap: "0.5rem" }}>
@@ -228,24 +324,24 @@ export default function OfframpRecoveryPanel({
             checked={paymentSubmitted}
             onChange={(e) => setPaymentSubmitted(e.target.checked)}
           />
-          Stellar payment already sent to anchor
+          {t("offramp.paymentSent")}
         </label>
         <label>
-          Stellar payment tx hash
+          {t("offramp.paymentTxHash")}
           <input
             value={paymentTxHash}
             onChange={(e) => setPaymentTxHash(e.target.value)}
           />
         </label>
         <label>
-          Refund tx hash (if refunded)
+          {t("offramp.refundTxHash")}
           <input
             value={refundTxHash}
             onChange={(e) => setRefundTxHash(e.target.value)}
           />
         </label>
         <label>
-          Refund amount ({asset})
+          {t("offramp.refundAmount", { asset })}
           <input
             value={refundAmount}
             onChange={(e) => setRefundAmount(e.target.value)}
@@ -262,13 +358,13 @@ export default function OfframpRecoveryPanel({
         }}
       >
         <button type="button" onClick={handleClassify}>
-          Explain My Session Status
+          {t("offramp.explain")}
         </button>
         <button type="button" onClick={handleRecordPayment}>
-          Record Payment Submission
+          {t("offramp.recordPayment")}
         </button>
         <button type="button" onClick={handleReconcileRefund}>
-          Reconcile Refund
+          {t("offramp.reconcileRefund")}
         </button>
       </div>
 
@@ -297,22 +393,28 @@ export default function OfframpRecoveryPanel({
           }}
         >
           <p>
-            <strong>{recovery.headline}</strong> — money is:{" "}
-            <code>{recovery.moneyLocation}</code>
-            {recovery.retryable ? " · safe to retry" : " · do not re-pay"}
+            {t("offramp.moneyIs", {
+              headline: recovery.headline,
+              location: recovery.moneyLocation,
+            })}
+            {" "}
+            {recovery.retryable ? t("offramp.safeRetry") : t("offramp.doNotRepay")}
           </p>
           <p>{recovery.explanation}</p>
           <p>
-            <strong>What happens next:</strong> {recovery.nextSteps}
+            <strong>{t("offramp.whatNext")}</strong> {recovery.nextSteps}
           </p>
           <p>
-            <strong>Your action:</strong> {recovery.userAction}
+            <strong>{t("offramp.yourAction")}</strong> {recovery.userAction}
           </p>
           {recovery.refundDetails && (
             <p>
-              Refunded total: {recovery.refundDetails.totalRefunded} {asset}{" "}
-              across {recovery.refundDetails.payments.length} payment(s) for
-              off-ramp <code>{recovery.refundDetails.originalOfframpId}</code>.
+              {t("offramp.refundedTotal", {
+                total: recovery.refundDetails.totalRefunded,
+                asset,
+                count: recovery.refundDetails.payments.length,
+                offrampId: recovery.refundDetails.originalOfframpId,
+              })}
             </p>
           )}
         </div>
