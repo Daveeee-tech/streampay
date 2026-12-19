@@ -96,3 +96,19 @@ jobs:
             fuzz/artifacts/rate_schedule/
             fuzz/corpus/rate_schedule/
           if-no-files-found: ignore
+
+  bounded_proofs_full:
+    name: Bounded proofs (full bounds)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Full accrual and lineage proofs
+        env:
+          STREAMPAY_PROOF_FULL: "1"
+        run: |
+          cargo test -p streampay-contract --lib accrual_proof --locked
+          cargo test -p stream-admin --lib lineage_proof --locked
