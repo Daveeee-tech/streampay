@@ -87,6 +87,7 @@ function Home() {
   const { t, formatToken } = useLocale();
   const [streams, setStreams] = useState<StreamView[]>([]);
   const [lookupId, setLookupId] = useState("");
+  const [templateHistoryId, setTemplateHistoryId] = useState("");
   const [lookupLoading, setLookupLoading] = useState(false);
   const [claimAllLoading, setClaimAllLoading] = useState(false);
   const [paletteOpen, setPaletteOpen] = useState(false);
@@ -646,6 +647,38 @@ function Home() {
       />
 
       <PayrollPlanningPanel address={address} streams={streams} />
+
+      <section className="card">
+        <h2>{t("templateHistory.title")}</h2>
+        <p className="muted">{t("templateHistory.intro")}</p>
+        <div className="row">
+          <label htmlFor="template-history-id">{t("templateHistory.idLabel")}</label>
+          <input
+            id="template-history-id"
+            type="text"
+            inputMode="numeric"
+            pattern="[0-9]*"
+            placeholder={t("templateHistory.idPlaceholder")}
+            value={templateHistoryId}
+            onChange={(event) => setTemplateHistoryId(event.target.value)}
+          />
+          <Link
+            href={`/templates/${templateHistoryId.trim()}/history`}
+            aria-disabled={!/^\d+$/.test(templateHistoryId.trim())}
+            onClick={(event) => {
+              if (!/^\d+$/.test(templateHistoryId.trim())) event.preventDefault();
+            }}
+            style={{
+              color: "var(--accent2)",
+              pointerEvents: /^\d+$/.test(templateHistoryId.trim()) ? "auto" : "none",
+              opacity: /^\d+$/.test(templateHistoryId.trim()) ? 1 : 0.5,
+              alignSelf: "end",
+            }}
+          >
+            {t("templateHistory.viewHistory")}
+          </Link>
+        </div>
+      </section>
 
       <section className="card">
         <h2>{t("home.fetchById")}</h2>

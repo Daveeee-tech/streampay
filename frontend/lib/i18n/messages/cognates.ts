@@ -38,6 +38,8 @@ export const COGNATE_KEYS = [
   // Proper nouns, code snippets, units and symbols migrated from the
   // benchmarks/landing/governance/listings sweep: identical in every locale.
   "payrollPlanning.diff",
+  // "Version" is the same word in German UI copy.
+  "templateHistory.version",
   "payrollPlanning.version",
   "payrollPlanning.versionShort",
   "payrollPlanning.tokenLabel",

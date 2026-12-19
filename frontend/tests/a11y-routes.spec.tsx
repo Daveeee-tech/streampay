@@ -41,6 +41,7 @@ import DocsPage from "@/app/docs/page";
 import ComparePage from "@/app/compare/page";
 import ListingsPage from "@/app/listings/page";
 import TemplatesPage from "@/app/templates/page";
+import TemplateHistoryPage from "@/app/templates/[id]/history/page";
 
 const RECIPIENT = "GCATS5YOVB6ROX2WUNKGNQ2MP3GMXDMKSG2O4N5CLX3A6W4PZGZZI55U";
 
@@ -148,6 +149,38 @@ vi.mock("@/lib/stellar", async (importOriginal) => {
 // importOriginal in jsdom; the stream page only needs this one read.
 vi.mock("@/lib/stellar-read", () => ({
   readStreamOptional: vi.fn(async () => fixtures.stream),
+  readTemplateVersionHistory: vi.fn(async () => ({
+    latestVersion: 2,
+    entries: [
+      {
+        id: 7,
+        version: 2,
+        token: fixtures.stream.token,
+        durationSeconds: "86400",
+        cancelable: true,
+        useOracle: false,
+        minDeposit: "100",
+        maxDeposit: "1000000",
+        createdAt: String(Math.floor(Date.now() / 1000)),
+      },
+      {
+        id: 7,
+        version: 1,
+        token: fixtures.stream.token,
+        durationSeconds: "43200",
+        cancelable: true,
+        useOracle: false,
+        minDeposit: "100",
+        maxDeposit: "1000000",
+        createdAt: String(Math.floor(Date.now() / 1000) - 3600),
+      },
+    ],
+    gaps: [],
+  })),
+}));
+vi.mock("next/headers", () => ({
+  cookies: vi.fn(async () => ({ get: () => undefined })),
+  headers: vi.fn(async () => new Headers()),
 }));
 vi.mock("@/app/actions", () => ({
   readStreamAction: vi.fn(async () => fixtures.stream),
@@ -442,6 +475,16 @@ describe("real-route WCAG 2.2 AA gate (#842)", () => {
   it("/templates renders the real page with no axe violations", async () => {
     await renderPage(<TemplatesPage />);
     await expectNoAxeViolations("/templates");
+  });
+
+  it("/templates/[id]/history renders the real page with no axe violations", async () => {
+    const page = await TemplateHistoryPage({
+      params: Promise.resolve({ id: "7" }),
+      searchParams: Promise.resolve({}),
+    });
+    await renderPage(page);
+    expect(container.querySelector("h1")?.textContent).toBeTruthy();
+    await expectNoAxeViolations("/templates/[id]/history");
   });
 });
 
