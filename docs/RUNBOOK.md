@@ -6,6 +6,10 @@ This runbook carries an end-to-end worked example of onboarding a **50-employee 
 
 ---
 
+## Anchor onboarding
+
+Use the [Anchor integration runbook](./ANCHOR_RUNBOOK.md) before enabling or disabling any off-ramp provider. The repository currently has no production anchor registry or per-anchor feature flag; do not infer that a documented provider is enabled.
+
 ## Quick Reference: Alerts & Severities
 
 | Alert Name                         | Severity          | Service        | Soak Baseline (Issue #27)                  | Runbook Link                                                         |

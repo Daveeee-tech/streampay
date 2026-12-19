@@ -6,6 +6,10 @@
 
 ---
 
+## Operator checklist
+
+Before evaluating a provider, follow the [Anchor integration runbook](./ANCHOR_RUNBOOK.md). This runbook is the source of truth for verification, smoke tests, go/no-go, monitoring, and rollback. The examples below are illustrative, not production approval.
+
 ## 1. Overview & Objective
 
 This recipe documents and prototypes how StreamPay functions as the **crypto-leg of real-world payroll payouts**.
