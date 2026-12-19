@@ -13,6 +13,12 @@ export async function resolve(specifier, context, nextResolve) {
     return nextResolve(pathToFileURL(path.join(FRONTEND_ROOT, "test/mocks/link.tsx")).href, context);
   }
 
+  // `next` ships no exports map, so Node's ESM resolver needs the file name
+  // for route handlers that import NextResponse.
+  if (specifier === "next/server") {
+    return nextResolve("next/server.js", context);
+  }
+
   if (specifier === "next/navigation") {
     return nextResolve(pathToFileURL(path.join(FRONTEND_ROOT, "test/mocks/navigation.ts")).href, context);
   }

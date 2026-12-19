@@ -3,7 +3,7 @@
 import Link from "next/link";
 import SettingsNav from "@/components/SettingsNav";
 import { useT } from "@/lib/i18n/provider";
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback, useSyncExternalStore } from "react";
 import { isConnected, requestAccess, signMessage } from "@stellar/freighter-api";
 import { checkWalletNetwork } from "@/lib/network";
 import type {
@@ -12,6 +12,40 @@ import type {
   StreamEventType,
   NotificationDigestOption,
 } from "@/lib/notifications/types";
+
+const subscribeNoop = () => () => {};
+const SERVER_TIME_ZONE_OPTIONS = ["UTC"];
+let cachedTimeZoneOptions: string[] | null = null;
+
+function getServerTimeZone(): string {
+  return "UTC";
+}
+
+function getServerTimeZoneOptions(): string[] {
+  return SERVER_TIME_ZONE_OPTIONS;
+}
+
+function getBrowserTimeZone(): string {
+  try {
+    return Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
+  } catch {
+    return "UTC";
+  }
+}
+
+/** Every zone the runtime knows, always including UTC and the browser's own. */
+function getTimeZoneOptions(): string[] {
+  if (!cachedTimeZoneOptions) {
+    let zones: string[] = [];
+    try {
+      zones = typeof Intl.supportedValuesOf === "function" ? Intl.supportedValuesOf("timeZone") : [];
+    } catch {
+      zones = [];
+    }
+    cachedTimeZoneOptions = Array.from(new Set(["UTC", getBrowserTimeZone(), ...zones])).sort();
+  }
+  return cachedTimeZoneOptions;
+}
 
 export default function NotificationsSettingsPage() {
   const t = useT();
@@ -44,6 +78,13 @@ export default function NotificationsSettingsPage() {
     "cancel",
   ]);
   const [digest, setDigest] = useState<NotificationDigestOption>("instant");
+  // Digest schedule (#875). The zone defaults to the browser's own; "UTC" is
+  // only the server-render snapshot so hydration stays stable.
+  const browserTimeZone = useSyncExternalStore(subscribeNoop, getBrowserTimeZone, getServerTimeZone);
+  const timeZoneOptions = useSyncExternalStore(subscribeNoop, getTimeZoneOptions, getServerTimeZoneOptions);
+  const [timeZoneChoice, setTimeZoneChoice] = useState<string | null>(null);
+  const timeZone = timeZoneChoice ?? browserTimeZone;
+  const [digestHourLocal, setDigestHourLocal] = useState(9);
 
   const loadSubscriptions = useCallback(async (addr: string) => {
     try {
@@ -224,6 +265,12 @@ export default function NotificationsSettingsPage() {
           quietHours: quietEnabled
             ? { enabled: true, startHour: quietStart, endHour: quietEnd, timezone: quietTz }
             : undefined,
+          ...(channel === "email" && digest !== "instant"
+            ? {
+                timeZone,
+                ...(digest === "daily_digest" ? { digestHourLocal } : {}),
+              }
+            : {}),
         }),
       });
 
@@ -633,6 +680,43 @@ export default function NotificationsSettingsPage() {
                 </div>
               ) : null}
             </div>
+            {channel === "email" && digest !== "instant" ? (
+              <>
+                <label htmlFor="digest-timezone">{t("notifications.digestTimeZone")}</label>
+                <select
+                  id="digest-timezone"
+                  value={timeZone}
+                  onChange={(e) => setTimeZoneChoice(e.target.value)}
+                >
+                  {timeZoneOptions.map((zone) => (
+                    <option key={zone} value={zone}>
+                      {zone}
+                    </option>
+                  ))}
+                </select>
+
+                {digest === "daily_digest" ? (
+                  <>
+                    <label htmlFor="digest-hour">{t("notifications.digestHour")}</label>
+                    <select
+                      id="digest-hour"
+                      value={String(digestHourLocal)}
+                      onChange={(e) => setDigestHourLocal(Number(e.target.value))}
+                    >
+                      {Array.from({ length: 24 }, (_, hour) => (
+                        <option key={hour} value={String(hour)}>
+                          {`${String(hour).padStart(2, "0")}:00`}
+                        </option>
+                      ))}
+                    </select>
+                  </>
+                ) : null}
+
+                <p id="digest-schedule-help" className="muted" style={{ fontSize: 12, margin: "4px 0 12px 0" }}>
+                  {t("notifications.digestScheduleHelp")}
+                </p>
+              </>
+            ) : null}
 
             <button type="submit" disabled={loading}>
               {loading ? t("notifications.registering") : t("notifications.registerChannel")}
@@ -684,6 +768,14 @@ export default function NotificationsSettingsPage() {
                     {sub.channel === "email" ? sub.config.email?.email : null}
                     {sub.channel === "telegram" ? `Chat ID: ${sub.config.telegram?.chatId}` : null}
                   </div>
+
+                  {sub.channel === "email" && sub.timeZone && sub.digest && sub.digest !== "instant" ? (
+                    <div className="muted" style={{ fontSize: 12, marginBottom: 4 }}>
+                      {sub.digest === "daily_digest"
+                        ? `Daily digest at ${String(sub.digestHourLocal ?? 9).padStart(2, "0")}:00 ${sub.timeZone}`
+                        : `Hourly digest on local hours (${sub.timeZone})`}
+                    </div>
+                  ) : null}
 
                   <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
                     {sub.eventTypes.map((t) => (
@@ -746,6 +838,8 @@ export default function NotificationsSettingsPage() {
           <li>
             <strong>{t("notifications.backoffTitle")}</strong> {t("notifications.backoffBefore")}{" "}<code>{t("notifications.backoffFormula")}</code>
             {t("notifications.backoffAfter")}</li>
+          <li>
+            <strong>{t("notifications.tzDigestsTitle")}</strong> {t("notifications.tzDigestsBody")}</li>
           <li>
             <strong>{t("notifications.bounceTitle")}</strong> {t("notifications.bounceBody")}</li>
         </ul>

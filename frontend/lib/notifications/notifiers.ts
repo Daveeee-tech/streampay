@@ -158,6 +158,22 @@ export class EmailNotifier implements Notifier {
   }
 
   private formatContent(notification: OutgoingNotification): { subject: string; body: string } {
+    const digestEvents = notification.digestEvents;
+    if (digestEvents && digestEvents.length > 0) {
+      return {
+        subject: `[StreamPay] Digest: ${digestEvents.length} event${digestEvents.length === 1 ? "" : "s"}`,
+        body: [
+          `StreamPay digest for ${notification.address}`,
+          ...digestEvents.map(
+            (e) =>
+              `- ${new Date(e.timestamp * 1000).toUTCString()} ${e.type.toUpperCase()} stream #${e.payload.streamId}` +
+              (e.payload.amount ? ` amount ${e.payload.amount}` : "")
+          ),
+          `Idempotency Key: ${notification.idempotencyKey}`,
+        ].join("\n"),
+      };
+    }
+
     const event = notification.event;
     const typeLabel = event.type.toUpperCase();
     const streamId = event.payload.streamId;
