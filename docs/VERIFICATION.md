@@ -302,3 +302,51 @@ cargo run --example formal_verification_pilot --manifest-path contracts/streamin
 # 3. (Optional) Run with Kani verifier if cargo-kani is installed
 cargo kani --harness kani_harness_withdraw_balance_conservation
 ```
+
+---
+
+## 11. Machine-checked bounded proofs for accrual math (issue #836)
+
+Issue #836 adds an in-tree, machine-checked proof harness that runs in normal `cargo test` against the production accrual functions in `contracts/streaming-payments/src/stream.rs` and the lineage functions in `contracts/stream-admin/src/lineage.rs`. It does not use Kani or another external prover in this repository; Kani is not installed in the CI environment. The harness is exhaustive over the finite input sets below, not a symbolic proof over all integers.
+
+### 11.1 What is proved
+
+Core accrual (`accrual_proof_test.rs`, 4 tests):
+- `streamed_at` is monotone in elapsed time, bounded by `0 <= streamed <= deposit`, and uses floor rounding that never favors the withdrawer.
+- No panic and no overflow on the stated extreme inputs (`i128::MAX`, `u64::MAX`, `MAX_DURATION_SECONDS`, zero duration, zero deposit).
+- Piecewise rate segments, top-ups, zero-length segments, and segment boundaries conserve `deposit` exactly.
+- Pause/resume across a segment boundary leaves accrual monotone and bounded (real contract integration test).
+
+Split/merge (`lineage_proof_test.rs`, 3 tests):
+- Split plans conserve the parent deposit exactly across partial withdrawals, rate changes, scheduled streams, and fee reserves.
+- Merge plans conserve deposits and accrued value across unequal-rate children.
+- A window that has already elapsed is refused before any child is created.
+
+### 11.2 Bounds and limits
+
+Reduced PR gate:
+- Deposits: `0, 1, 2, 3, 5, 7, 10, 11, 97, 1000, 1000003, i128::MAX - 1, i128::MAX`.
+- Durations: `0, 1, 2, 3, 5, 7, 10, 11, 97, 1000, MAX_DURATION_SECONDS, u64::MAX`.
+- Elapsed: `0, 1, 2, 3, 5, 7, 10, 11, 97, 1000, duration-1, duration, duration+1, u64::MAX`.
+- Lineage: finite sets of parent/child deposits, withdrawn amounts, rate segments, and elapsed times stated in the test file.
+
+Nightly (`STREAMPAY_PROOF_FULL=1`) adds:
+- Deposits: `i128::MAX / 3`, `i128::MAX / 2`, `u128::MAX / MAX_DURATION_SECONDS`.
+- Durations: `13, 101, 1000000, u64::MAX - 1`.
+- Elapsed: `13, 101, duration / 2, duration / 3`.
+
+### 11.3 What is not covered
+
+- Host, storage, and authorization behavior: `require_auth`, persistent storage, token transfers, and the Soroban host boundary are outside this harness. The pause/resume test is the only one that crosses into the real contract; all arithmetic cases call pure functions directly.
+- Inputs outside the finite sets above, including arbitrary deposits and durations not listed.
+- Kani or another external symbolic prover is not used for the CI gate.
+
+### 11.4 Seeded arithmetic bug
+
+The harness includes `accrual_proof_seeded_flipped_rounding_is_rejected`. It defines a deliberately wrong `streamed_at_ceil` mutant that rounds up and asserts that the proof rejects it. This demonstrates that the harness catches a flipped rounding direction. No production code was changed for this mutant; it exists only in the test.
+
+### 11.5 CI
+
+- PR gate: `cargo test -p streampay-contract --lib accrual_proof --locked` and `cargo test -p stream-admin --lib lineage_proof --locked`.
+- Nightly gate: the same commands with `STREAMPAY_PROOF_FULL=1`.
+- Fixed bounds and timeouts are used; the harness does not weaken assertions to pass.

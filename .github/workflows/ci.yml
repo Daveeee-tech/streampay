@@ -256,6 +256,11 @@ jobs:
       - name: Unit + property tests
         run: cargo test --workspace --locked
 
+      - name: Bounded accrual and lineage proofs (PR gate)
+        run: |
+          cargo test -p streampay-contract --lib accrual_proof --locked
+          cargo test -p stream-admin --lib lineage_proof --locked
+
       - name: CEI operation-order goldens
         run: cargo test -p streampay-contract --lib operation_order_matches_golden --locked
 

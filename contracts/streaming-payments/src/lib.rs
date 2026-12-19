@@ -80,6 +80,8 @@ mod differential_harness;
 mod differential_test;
 
 #[cfg(test)]
+mod accrual_proof_test;
+#[cfg(test)]
 mod atomic_nft_test;
 mod dispute;
 mod dust;
