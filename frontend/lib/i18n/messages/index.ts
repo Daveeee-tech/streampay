@@ -139,6 +139,7 @@ export interface MessageParams {
   "templateHistory.version": { version: number };
   "templateHistory.createdAt": { time: string };
   "templateHistory.missingIntermediate": { version: number };
+  "templateJson.metadataNote": { id: number; version: number };
 }
 
 export type ParamsOf<K extends MessageKey> = K extends keyof MessageParams
@@ -265,6 +266,7 @@ export const MESSAGE_SAMPLES: { [K in keyof MessageParams]: MessageParams[K] } =
   "templateHistory.version": { version: 2 },
   "templateHistory.createdAt": { time: "2026-01-01T00:00:00Z" },
   "templateHistory.missingIntermediate": { version: 1 },
+  "templateJson.metadataNote": { id: 7, version: 3 },
 };
 
 /** Every key, in catalog order. Used by the snapshot suite and the CI check. */
