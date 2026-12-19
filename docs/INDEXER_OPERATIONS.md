@@ -496,6 +496,45 @@ Diagnostic order that resolves most pages: `/health` (`ok`, `caughtUp`,
 `resumeAt`) → `/api/ingest/stats` (`error`, `budget`) → `/api/outbox/stats`
 (`dead`, `pending`) → `/metrics` (outbox trend) → the console lines above.
 
+### 8.1 Audit log search (`GET /api/audit/search`)
+
+Bounded search over the indexed event journal for incident investigation —
+for example, cancellations for one stream/asset inside a window — without
+paging raw history or grepping logs. This is search over records the
+indexer already serves; it is not audit export or proof generation (see
+[docs/AUDIT_EXPORT.md](./AUDIT_EXPORT.md)).
+
+Filters (all optional, combined with AND): `event_type`, `stream_id`,
+`token` (exact asset address), `actor` (exact address, matched against
+actor-bearing payload fields such as `sender`, `recipient`,
+`cancelled_by`), `from_ledger`/`to_ledger`, and `from_time`/`to_time`
+(ISO-8601 ledger close times). Unknown or malformed parameters are
+rejected with `400` and a clear message; an actor with no events returns
+an empty page, not an error.
+
+Bounds: the ledger window spans at most 200,000 ledgers and the time
+window at most 90 days; an omitted bound defaults to the most recent
+maximum-size window, so no query scans unboundedly. `limit` defaults to
+100 and is capped at 500 — an oversized limit is rejected, not clamped.
+Pagination is cursor-based over the deterministic `(ledger, id)` order:
+pass `next_cursor` back as `cursor` for the next page. The cursor carries
+the resolved window, so pages stay stable while ingestion advances;
+resending different window parameters with a cursor is a `400`.
+
+Each response carries `events`, `next_cursor`, `limit`,
+`journal_floor_ledger`, and `truncated` — `true` when the requested
+window reaches before the journal's coverage (pruned/retained-out data),
+so a page is never silently read as complete history. Payloads pass
+through the same address redaction as the history read paths
+(`REDACT_ADDRESSES=1`); search is not a redaction bypass.
+
+Auth and rate limiting match the analytics/operator routes: a scoped API
+key carrying `operator:admin` when API-key enforcement is configured, or
+the legacy analytics bearer token. The search fails closed: with neither
+configured it answers `503` rather than serving audit data
+unauthenticated. A per-client rate limit applies (120 requests/minute by
+default, `429` with `Retry-After` past it).
+
 ---
 
 ## 9. Cross-references

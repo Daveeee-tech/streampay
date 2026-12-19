@@ -28,6 +28,8 @@ import ts from "typescript";
 import { Keypair, Networks } from "@stellar/stellar-sdk";
 
 import { StreamStore } from "../store.js";
+import { AnalyticsMetrics } from "../analytics/metrics.js";
+import { AnalyticsRefresher } from "../analytics/refresh.js";
 import { createApp, type IngestStats, type ProofConfig } from "../index.js";
 import { decodeEvent } from "../decoder.js";
 import type { RpcEvent, Stream } from "../types.js";
@@ -788,6 +790,60 @@ describe("indexer read-API routes conform to openapi.json", () => {
     assert.equal(invalid.status, 400);
     assertResponse("getAuditExport", invalid.status, invalid.json);
   });
+
+  it("GET /api/audit/search", async () => {
+    // The shared harness configures no operator token, so the search must
+    // fail closed there rather than serve audit data unauthenticated.
+    const blocked = await request(baseUrl, "/api/audit/search?event_type=stream_created");
+    assert.equal(blocked.status, 503);
+    assertResponse("getAuditSearch", blocked.status, blocked.json);
+
+    // Exercise the success and validation shapes on an app that carries a
+    // configured operator token, over the same fixture journal.
+    const metrics = new AnalyticsMetrics();
+    const refresher = new AnalyticsRefresher(store.analytics, metrics);
+    const operatorApp = createApp(
+      store,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      { refresher, metrics, apiToken: "contract-operator-token" },
+    );
+    const operatorServer = http.createServer(operatorApp);
+    await new Promise<void>((resolve) => operatorServer.listen(0, "127.0.0.1", resolve));
+    try {
+      const address = operatorServer.address() as { port: number };
+      const operatorBase = `http://127.0.0.1:${address.port}`;
+      const headers = { authorization: "Bearer contract-operator-token" };
+      const response = await request(
+        operatorBase,
+        "/api/audit/search?event_type=stream_created&from_ledger=100&to_ledger=120",
+        "GET",
+        undefined,
+        headers,
+      );
+      assert.equal(response.status, 200);
+      assertResponse("getAuditSearch", response.status, response.json);
+      assert.equal(response.json.events.length, 1);
+      assert.equal(response.json.events[0].event_type, "stream_created");
+      assert.equal(response.json.truncated, false);
+
+      const invalid = await request(operatorBase, "/api/audit/search?actor=not-an-address", "GET", undefined, headers);
+      assert.equal(invalid.status, 400);
+      assertResponse("getAuditSearch", invalid.status, invalid.json);
+    } finally {
+      operatorServer.closeAllConnections?.();
+      await new Promise<void>((resolve) => operatorServer.close(() => resolve()));
+    }
+});
 
   it("exercises #810 webhook self-service and #813 integration endpoints", async () => {
     const keysList = await request(baseUrl, `/api/webhooks/endpoints/${webhookEndpointId}/keys`);

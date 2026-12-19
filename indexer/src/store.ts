@@ -75,6 +75,8 @@ export class StreamStore extends EventEmitter {
         tx_hash TEXT, trace_id TEXT, span_id TEXT, payload TEXT NOT NULL
       );
       CREATE INDEX IF NOT EXISTS events_stream ON events(stream_id, ledger);
+      CREATE INDEX IF NOT EXISTS events_ledger_id ON events(ledger, id);
+      CREATE INDEX IF NOT EXISTS events_name_ledger ON events(name, ledger, id);
       CREATE TABLE IF NOT EXISTS indexer_state (key TEXT PRIMARY KEY, value TEXT NOT NULL);
     `);
     try {
