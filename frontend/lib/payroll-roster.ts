@@ -439,6 +439,36 @@ export function exportRosterJson(employees: RosterEmployee[]): string {
   return JSON.stringify(JSON.parse(serializeRoster(employees)), null, 2);
 }
 
+const FORMULA_LEAD_RE = /^[\s\t\r\n]*[=+\-@]/;
+
+function csvCell(value: string): string {
+  const safe = FORMULA_LEAD_RE.test(value) ? `'${value}` : value;
+  if (/[",\r\n]/.test(safe)) {
+    return `"${safe.replace(/"/g, '""')}"`;
+  }
+  return safe;
+}
+
+export function exportRosterCsv(employees: RosterEmployee[]): string {
+  const header =
+    "id,displayName,payoutAddress,assetId,salaryPerPeriod,periodSeconds,department,startDate,endDate,status";
+  const rows = employees.map((e) =>
+    [
+      csvCell(e.id),
+      csvCell(e.displayName ?? ""),
+      csvCell(e.payoutAddress),
+      csvCell(e.assetId),
+      csvCell(e.salaryPerPeriod.toString()),
+      csvCell(String(e.periodSeconds)),
+      csvCell(e.department ?? ""),
+      csvCell(e.startDate),
+      csvCell(e.endDate ?? ""),
+      csvCell(e.status),
+    ].join(","),
+  );
+  return [header, ...rows].join("\n");
+}
+
 export function deserializeRoster(text: string): RosterEmployee[] {
   let data: { version?: unknown; employees?: unknown };
   try { data = JSON.parse(text); } catch { throw new Error("Stored roster is not valid JSON."); }

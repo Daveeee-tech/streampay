@@ -15,7 +15,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { useT } from "@/lib/i18n/provider";
 import {
-  confirmDiffToDraftRun, deleteRoster, exportRosterJson, loadRoster,
+  confirmDiffToDraftRun, deleteRoster, exportRosterCsv, exportRosterJson, loadRoster,
   parseRosterCsv, parseRosterJson, previewRosterImport, saveRoster,
   type DraftPayrollRun, type RosterEmployee,
 } from "@/lib/payroll-roster";
@@ -284,6 +284,10 @@ export default function PayrollPlanningPanel({
             <option value="json">JSON</option>
           </select>
         </label>
+        <button type="button" disabled={stored.length === 0}
+          onClick={() => download("payroll-roster.csv", exportRosterCsv(stored), "text/csv;charset=utf-8")}>
+          Export saved roster CSV
+        </button>
         <button type="button" disabled={stored.length === 0}
           onClick={() => download("payroll-roster.json", exportRosterJson(stored), "application/json")}>
           {t("payrollPlanning.exportRoster")}</button>
