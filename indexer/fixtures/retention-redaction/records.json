@@ -1,0 +1,430 @@
+{
+  "$comment": "Input fixtures for indexer/src/retention-redaction.fixtures.test.ts (#874). Every address here is a synthetic StrKey built from repeated bytes; none belongs to a real account. See README.md before editing.",
+  "addresses": {
+    "SENDER": "GAAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQDZ7H",
+    "RECIPIENT": "GABAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEJXA",
+    "REFUND_TARGET": "GABQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQHGPC",
+    "CANCELLER": "GACAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAJJHP",
+    "TOKEN": "CACQKBIFAUCQKBIFAUCQKBIFAUCQKBIFAUCQKBIFAUCQKBIFAUCQLC2U",
+    "CONTRACT": "CADAMBQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMSST",
+    "SECRET_SEED": "SADQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQP54X",
+    "MUXED": "MAAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAAAAAAAAAAAFJU7C",
+    "CLAIMABLE_BALANCE": "BAAASCIJBEEQSCIJBEEQSCIJBEEQSCIJBEEQSCIJBEEQSCIJBEEQSCPLWY"
+  },
+  "near_miss_strings": {
+    "TOO_SHORT_55": "GAAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQDZ7",
+    "TOO_LONG_57": "GAAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQDZ7HA",
+    "LOWERCASE": "gaaqcaibaeaqcaibaeaqcaibaeaqcaibaeaqcaibaeaqcaibaeaqdz7h",
+    "BAD_ALPHABET": "GAAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAE018901",
+    "WRONG_PREFIX_X": "XAAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQDZ7H",
+    "LEADING_SPACE": " GAAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQDZ7H",
+    "TRAILING_NEWLINE": "GAAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQDZ7H\n"
+  },
+  "address_lookalikes": {
+    "BASE32_ID_G": "GHASHIDQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQ",
+    "BASE32_ID_B": "BIDEMPOTENCYKEYZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZ",
+    "HEX_TX_HASH": "9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f",
+    "UPPER_HEX_64": "ABCDEF0123456789ABCDEF0123456789ABCDEF0123456789ABCDEF0123456789"
+  },
+  "streams": [
+    {
+      "name": "active_full",
+      "input": {
+        "id": "1",
+        "streamId": "1",
+        "sender": "GAAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQDZ7H",
+        "recipient": "GABAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEJXA",
+        "token": "CACQKBIFAUCQKBIFAUCQKBIFAUCQKBIFAUCQKBIFAUCQKBIFAUCQLC2U",
+        "deposit": "1000000",
+        "withdrawn": "250000",
+        "startTime": "1767225600",
+        "endTime": "1767312000",
+        "cancelable": true,
+        "status": "active",
+        "lastLedger": 120,
+        "updatedAt": "2026-01-01T00:10:00.000Z"
+      }
+    },
+    {
+      "name": "cancelled_with_refund_target",
+      "input": {
+        "id": "2",
+        "streamId": "2",
+        "sender": "GAAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQDZ7H",
+        "recipient": "GABAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEJXA",
+        "token": "CACQKBIFAUCQKBIFAUCQKBIFAUCQKBIFAUCQKBIFAUCQKBIFAUCQLC2U",
+        "deposit": "5000",
+        "withdrawn": "5000",
+        "startTime": "1767225600",
+        "endTime": "1767229200",
+        "cancelable": true,
+        "status": "cancelled",
+        "cancelled_by": "GACAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAJJHP",
+        "recipient_amount": "3000",
+        "sender_amount": "2000",
+        "refund_target": "GABQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQHGPC",
+        "lastLedger": 140,
+        "updatedAt": "2026-01-01T00:11:40.000Z"
+      }
+    },
+    {
+      "name": "nulls_and_partial_addresses",
+      "input": {
+        "streamId": "3",
+        "sender": null,
+        "recipient": "GSHORT",
+        "token": null,
+        "deposit": null,
+        "withdrawn": "0",
+        "startTime": null,
+        "endTime": null,
+        "cancelable": null,
+        "status": "active",
+        "cancelled_by": null,
+        "refund_target": null,
+        "lastLedger": 150,
+        "updatedAt": "2026-01-01T00:12:30.000Z"
+      }
+    },
+    {
+      "name": "partial_address_over_8_chars",
+      "input": {
+        "streamId": "4",
+        "sender": "GPARTIALADDRESS",
+        "recipient": "GAAQCAIBAEAQCAIBAEAQ",
+        "token": "CACQKBIFAUCQKBIFAUCQKBIFAUCQKBIFAUCQKBIFAUCQKBIFAUCQLC2U",
+        "deposit": "1",
+        "withdrawn": "0",
+        "startTime": "1",
+        "endTime": "2",
+        "cancelable": false,
+        "status": "paused",
+        "lastLedger": 160,
+        "updatedAt": "2026-01-01T00:13:20.000Z"
+      }
+    },
+    {
+      "name": "empty_string_addresses",
+      "input": {
+        "streamId": "5",
+        "sender": "",
+        "recipient": "",
+        "token": "",
+        "deposit": "1",
+        "withdrawn": "0",
+        "startTime": "1",
+        "endTime": "2",
+        "cancelable": true,
+        "status": "active",
+        "cancelled_by": "",
+        "refund_target": "",
+        "lastLedger": 170,
+        "updatedAt": "2026-01-01T00:14:10.000Z"
+      }
+    }
+  ],
+  "history_rows": [
+    {
+      "name": "stream_created_row",
+      "input": {
+        "id": "0000000100-00001",
+        "stream_id": "1",
+        "event_type": "stream_created",
+        "ledger": 100,
+        "ledger_closed_at": "2026-01-01T00:08:20.000Z",
+        "tx_hash": "9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f",
+        "trace_id": "4bf92f3577b34da6a3ce929d0e0e4736",
+        "span_id": "00f067aa0ba902b7",
+        "payload": {
+          "sender": "GAAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQDZ7H",
+          "recipient": "GABAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEJXA",
+          "token": "CACQKBIFAUCQKBIFAUCQKBIFAUCQKBIFAUCQKBIFAUCQKBIFAUCQLC2U",
+          "deposit": "1000000",
+          "start_time": "1767225600",
+          "end_time": "1767312000",
+          "cancelable": true
+        }
+      }
+    },
+    {
+      "name": "cancelled_row_nested",
+      "input": {
+        "id": "0000000140-00001",
+        "stream_id": "2",
+        "event_type": "stream_cancelled",
+        "ledger": 140,
+        "ledger_closed_at": "2026-01-01T00:11:40.000Z",
+        "tx_hash": null,
+        "trace_id": null,
+        "span_id": null,
+        "payload": {
+          "cancelled_by": "GACAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAJJHP",
+          "recipient_amount": "3000",
+          "sender_amount": "2000",
+          "routing": {
+            "refund": {
+              "to": "GABQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQHGPC",
+              "memo": "refund to GABQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQHGPC pending"
+            },
+            "hops": [
+              "GAAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQDZ7H",
+              {
+                "via": "CADAMBQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMSST"
+              },
+              "local-hop"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "name": "address_in_unexpected_fields",
+      "input": {
+        "id": "0000000150-00001",
+        "stream_id": "3",
+        "event_type": "stream_metadata_set",
+        "ledger": 150,
+        "ledger_closed_at": "2026-01-01T00:12:30.000Z",
+        "tx_hash": "GHASHIDQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQ",
+        "trace_id": null,
+        "span_id": null,
+        "payload": {
+          "note": "GABAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEJXA",
+          "labels": {
+            "owner_hint": "GAAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQDZ7H",
+            "counterparty": {
+              "primary": "GACAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAJJHP"
+            }
+          },
+          "tags": [
+            "vip",
+            "CACQKBIFAUCQKBIFAUCQKBIFAUCQKBIFAUCQKBIFAUCQKBIFAUCQLC2U"
+          ],
+          "GAAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQDZ7H": "address used as an object key",
+          "description": "paid by GAAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQDZ7H",
+          "muxed_party": "MAAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAAAAAAAAAAAFJU7C",
+          "seed_like": "SADQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQP54X",
+          "claimable_balance": "BAAASCIJBEEQSCIJBEEQSCIJBEEQSCIJBEEQSCIJBEEQSCIJBEEQSCPLWY"
+        }
+      }
+    },
+    {
+      "name": "string_payload_unparsed",
+      "input": {
+        "id": "0000000160-00001",
+        "stream_id": "4",
+        "event_type": "withdrawn",
+        "ledger": 160,
+        "ledger_closed_at": "2026-01-01T00:13:20.000Z",
+        "payload": "{\"recipient\":\"GABAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEJXA\""
+      }
+    },
+    {
+      "name": "null_payload",
+      "input": {
+        "id": "0000000170-00001",
+        "stream_id": "5",
+        "event_type": "stream_paused",
+        "ledger": 170,
+        "ledger_closed_at": "2026-01-01T00:14:10.000Z",
+        "payload": null
+      }
+    }
+  ],
+  "webhook_endpoints": [
+    {
+      "name": "endpoint_with_secret_query",
+      "input": {
+        "id": "wh_000000000000000000000001",
+        "tenant_id": "tenant-a",
+        "url": "https://hooks.example.com/v1/notify/GAAQCAIB?token=super_secret_token",
+        "secret": "whsec_fixture_current_secret",
+        "previous_secret": "whsec_fixture_previous_secret",
+        "events": [
+          "stream_created",
+          "withdrawn"
+        ],
+        "status": "active",
+        "created_at": "2026-01-01T00:00:00.000Z",
+        "updated_at": "2026-01-01T00:01:00.000Z",
+        "secret_fingerprint": "fp_current",
+        "previous_secret_fingerprint": "fp_previous",
+        "previous_secret_expires_at": 1767225900000
+      }
+    },
+    {
+      "name": "endpoint_with_userinfo_and_port",
+      "input": {
+        "id": "wh_000000000000000000000002",
+        "tenant_id": "",
+        "url": "https://ops:hunter2@hooks.example.com:8443/path/GABAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEJXA",
+        "secret": "whsec_fixture_other",
+        "events": [
+          "*"
+        ],
+        "status": "disabled",
+        "created_at": "2026-01-01T00:00:00.000Z",
+        "updated_at": "2026-01-01T00:00:00.000Z"
+      }
+    },
+    {
+      "name": "endpoint_invalid_url",
+      "input": {
+        "id": "wh_000000000000000000000003",
+        "tenant_id": "tenant-b",
+        "url": "not a url GAAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQDZ7H",
+        "secret": "whsec_fixture_invalid",
+        "events": [],
+        "status": "active",
+        "created_at": "2026-01-01T00:00:00.000Z",
+        "updated_at": "2026-01-01T00:00:00.000Z"
+      }
+    },
+    {
+      "name": "endpoint_empty_url",
+      "input": {
+        "id": "wh_000000000000000000000004",
+        "tenant_id": "tenant-b",
+        "url": "",
+        "secret": "whsec_fixture_empty",
+        "events": [
+          "withdrawn"
+        ],
+        "status": "active",
+        "created_at": "2026-01-01T00:00:00.000Z",
+        "updated_at": "2026-01-01T00:00:00.000Z"
+      }
+    }
+  ],
+  "webhook_payloads": [
+    {
+      "name": "delivery_envelope",
+      "input": {
+        "event_id": "0000000100-00001",
+        "event_type": "stream_created",
+        "stream_id": "1",
+        "timestamp": 1767226100000,
+        "payload": {
+          "sender": "GAAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQDZ7H",
+          "recipient": "GABAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEJXA",
+          "token": "CACQKBIFAUCQKBIFAUCQKBIFAUCQKBIFAUCQKBIFAUCQKBIFAUCQLC2U",
+          "deposit": "1000000",
+          "extra": {
+            "metadata": {
+              "invoice_payer": "GACAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAJJHP",
+              "attachments": [
+                {
+                  "uploaded_by": "GABQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQGAYDAMBQHGPC"
+                }
+              ]
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "address_keys_with_non_address_values",
+      "input": {
+        "sender": "short",
+        "recipient": "GPARTIALADDRESS",
+        "token": "USDC-ticker-symbol",
+        "admin": "true-admin-flag",
+        "keeper": 12345,
+        "beneficiary": null,
+        "payer": true,
+        "governor": [
+          "array",
+          "value"
+        ],
+        "sponsor": {
+          "address": "GAAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQDZ7H",
+          "label": "nested object under an address key"
+        },
+        "new_owner": "  GABAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEJXA  "
+      }
+    },
+    {
+      "name": "case_and_near_miss_keys",
+      "input": {
+        "Sender": "GPARTIALADDRESS",
+        "SENDER": "GAAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQDZ7H",
+        "refund_target": "GPARTIALADDRESS",
+        "to": "GPARTIALADDRESS",
+        "from": "GABAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEJXA",
+        "owner": "GACAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAJJHP"
+      }
+    },
+    {
+      "name": "near_miss_values",
+      "input": {
+        "too_short_55": "GAAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQDZ7",
+        "too_long_57": "GAAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQDZ7HA",
+        "lowercase": "gaaqcaibaeaqcaibaeaqcaibaeaqcaibaeaqcaibaeaqcaibaeaqdz7h",
+        "bad_alphabet": "GAAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAE018901",
+        "wrong_prefix_x": "XAAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQDZ7H",
+        "leading_space": " GAAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQDZ7H",
+        "trailing_newline": "GAAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQDZ7H\n"
+      }
+    },
+    {
+      "name": "lookalike_values",
+      "input": {
+        "base32_id_g": "GHASHIDQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQ",
+        "base32_id_b": "BIDEMPOTENCYKEYZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZ",
+        "hex_tx_hash": "9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f",
+        "upper_hex_64": "ABCDEF0123456789ABCDEF0123456789ABCDEF0123456789ABCDEF0123456789",
+        "claimable_balance_id": "BAAASCIJBEEQSCIJBEEQSCIJBEEQSCIJBEEQSCIJBEEQSCIJBEEQSCPLWY",
+        "secret_seed": "SADQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQP54X",
+        "muxed": "MAAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAAAAAAAAAAAFJU7C"
+      }
+    }
+  ],
+  "analytics_rows": [
+    {
+      "name": "address_totals_sender_row",
+      "kind": "address_totals",
+      "input": {
+        "address": "GAAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQDZ7H",
+        "role": "sender",
+        "token": "CACQKBIFAUCQKBIFAUCQKBIFAUCQKBIFAUCQKBIFAUCQKBIFAUCQLC2U",
+        "streams_created": "2",
+        "streams_active": "1",
+        "funded": "1005000",
+        "claimed": "250000",
+        "settled": "3000",
+        "refunded": "2000",
+        "rate_per_second": "11"
+      }
+    },
+    {
+      "name": "asset_totals_row",
+      "kind": "asset_totals",
+      "input": {
+        "token": "CACQKBIFAUCQKBIFAUCQKBIFAUCQKBIFAUCQKBIFAUCQKBIFAUCQLC2U",
+        "streams_created": "2",
+        "streams_active": "1",
+        "funded": "1005000",
+        "claimed": "250000",
+        "settled": "3000",
+        "refunded": "2000",
+        "rate_per_second": "11",
+        "escrow_remaining": "750000"
+      }
+    },
+    {
+      "name": "accrual_bucket_row",
+      "kind": "accrual_buckets",
+      "input": {
+        "token": "CACQKBIFAUCQKBIFAUCQKBIFAUCQKBIFAUCQKBIFAUCQKBIFAUCQLC2U",
+        "bucket_start_ms": 1767225600000,
+        "funded": "1005000",
+        "claimed": "250000",
+        "settled": "3000",
+        "refunded": "2000",
+        "streams_created": "2",
+        "cancellations": "1",
+        "withdrawals": "1"
+      }
+    }
+  ]
+}
