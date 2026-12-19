@@ -95,10 +95,10 @@ test("usage lists every registered command and global option", () => {
 });
 
 test("completion rejects a missing or unknown shell and --json, keeping the JSON error contract", () => {
-  for (const args of [["completion"], ["completion", "powershell"]]) {
+  for (const args of [["completion"], ["completion", "tcsh"]]) {
     const result = runCli(...args);
     assert.equal(result.status, 2);
-    assert.match(result.stderr, /bash, zsh, fish/);
+    assert.match(result.stderr, /bash, zsh, fish, powershell/);
   }
   const json = runCli("--json", "completion", "bash");
   assert.equal(json.status, 2);
@@ -113,4 +113,10 @@ test("completion rejects a missing or unknown shell and --json, keeping the JSON
     hint: "Fix the command arguments; run with --help for usage. Do not retry unchanged.",
     machineCode: "cli.usage",
   });
+});
+
+test("completions alias prints the same script", () => {
+  const result = runCli("completions", "bash");
+  assert.equal(result.status, 0, result.stderr);
+  assert.equal(result.stdout, completionScript("bash"));
 });

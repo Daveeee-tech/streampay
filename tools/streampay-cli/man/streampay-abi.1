@@ -1,0 +1,66 @@
+.TH STREAMPAY-ABI 1 "" "StreamPay" "User Commands"
+.SH NAME
+streampay abi \- Explore a contract spec offline
+.SH SYNOPSIS
+.B streampay abi [options]
+.SH DESCRIPTION
+.SS abi
+Explore a contract spec offline
+.TP
+.B \-\-spec <file>
+Contract spec JSON file
+.TP
+.B \-\-kind <function|error|event>
+Surface kind to show
+.TP
+.B \-\-name <value>
+Filter surface entries by name
+.TP
+.B \-\-diff <file>
+Second contract spec JSON file to diff against
+.SH GLOBAL OPTIONS
+.TP
+.B \-\-contract <value>
+StreamPay contract id
+.TP
+.B \-\-network <testnet|mainnet>
+Stellar network (default: testnet)
+.TP
+.B \-\-rpc\-url <value>
+Soroban RPC endpoint
+.TP
+.B \-\-passphrase <value>
+Override the network passphrase
+.TP
+.B \-\-signer <env|file|ledger>
+Signer mode
+.TP
+.B \-\-source <value>
+Source address for ledger handoff or dry\-run
+.TP
+.B \-\-key\-file <file>
+Encrypted signer file (file mode)
+.TP
+.B \-\-secret\-env <value>
+Env var holding the signing secret
+.TP
+.B \-\-password\-env <value>
+Env var holding the key file password
+.TP
+.B \-\-dry\-run
+Simulate, report footprint and do not submit
+.TP
+.B \-\-signed\-xdr <file>
+Submit a ledger\-signed transaction XDR file
+.TP
+.B \-\-profile <value>
+Use a named profile from the config file
+.TP
+.B \-\-config <file>
+Config file path (default: platform config dir)
+.TP
+.B \-\-json
+Emit JSON schema v1
+.TP
+.B \-\-help
+Show usage

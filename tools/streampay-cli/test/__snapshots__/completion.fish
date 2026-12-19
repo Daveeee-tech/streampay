@@ -113,7 +113,7 @@ complete -c streampay -n '__streampay_is profile; and __streampay_depth 1' -f -a
 complete -c streampay -n '__streampay_is profile; and __streampay_depth 1' -f -a resolve -d 'Show each effective setting and where it came from'
 
 # completion
-complete -c streampay -n '__streampay_is completion; and __streampay_depth 1' -f -a 'bash zsh fish'
+complete -c streampay -n '__streampay_is completion; and __streampay_depth 1' -f -a 'bash zsh fish powershell'
 
 # batch
 complete -c streampay -n '__streampay_is batch' -l manifest -r -F -d 'Batch manifest file (JSON)'
