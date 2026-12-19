@@ -50,18 +50,39 @@ function readReport(reportPath) {
   return body;
 }
 
+async function resolvePullRequestCandidates({ github, context, run }) {
+  const candidates = Array.isArray(run.pull_requests) ? run.pull_requests : [];
+  if (candidates.length > 0) {
+    return candidates;
+  }
+  // workflow_run event payloads omit pull_requests for fork PRs. Resolve the
+  // PR through the head branch and match on the run's exact head SHA.
+  const headRepository = run.head_repository;
+  const headOwner = headRepository && headRepository.owner && headRepository.owner.login
+    ? headRepository.owner.login
+    : typeof (headRepository && headRepository.full_name) === 'string'
+      ? headRepository.full_name.split('/')[0]
+      : '';
+  if (!headOwner || typeof run.head_branch !== 'string' || run.head_branch.length === 0) {
+    return [];
+  }
+  const openPulls = await github.paginate(github.rest.pulls.list, {
+    owner: context.repo.owner,
+    repo: context.repo.repo,
+    state: 'open',
+    head: `${headOwner}:${run.head_branch}`,
+    per_page: 100,
+  });
+  return openPulls.filter(pull =>
+    pull && pull.head && pull.head.repo &&
+    pull.head.sha === run.head_sha &&
+    sameRepository(pull.head.repo.full_name, headRepository.full_name)
+  );
+}
+
 async function postWasmDiffComment({ github, context, core }) {
   const run = context.payload.workflow_run;
-  let candidates = Array.isArray(run.pull_requests) ? run.pull_requests : [];
-  if (candidates.length === 0) {
-    const response = await github.rest.actions.listPullRequestsForRun({
-      owner: context.repo.owner,
-      repo: context.repo.repo,
-      run_id: run.id,
-      per_page: 100,
-    });
-    candidates = response.data;
-  }
+  const candidates = await resolvePullRequestCandidates({ github, context, run });
   if (candidates.length !== 1) {
     core.warning(`Expected one pull request for workflow run ${run.id}, found ${candidates.length}; skipping comment.`);
     return;
@@ -115,5 +136,6 @@ module.exports = {
   MAX_REPORT_BYTES,
   postWasmDiffComment,
   readReport,
+  resolvePullRequestCandidates,
   validateCommentTarget,
 };

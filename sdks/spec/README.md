@@ -71,6 +71,39 @@ run and fails when the checked-in spec differs. The companion tests
 4. Rebuild the vectors (they embed the spec fingerprint): `make -C sdks vectors`.
 5. Run `make -C sdks check`.
 
+## Spec changelog
+
+Diff two spec versions and render a Markdown changelog:
+
+```bash
+python3 sdks/generator/spec_changelog.py OLD NEW
+python3 sdks/generator/spec_changelog.py --old OLD --new NEW
+python3 sdks/generator/spec_changelog.py --old-ref REF1 --new-ref REF2
+python3 sdks/generator/spec_changelog.py OLD NEW --output FILE
+python3 sdks/generator/spec_changelog.py OLD NEW --output FILE --check
+python3 sdks/generator/spec_changelog.py OLD NEW --fail-on-breaking
+```
+
+`OLD` and `NEW` may be file paths or git refs (the tool resolves
+`sdks/spec/streampay.spec.json` inside a ref). Output goes to stdout; use
+`--output FILE` to write a file. Identical specs yield "no changes".
+
+With `--output FILE --check`, the tool does not write the file. It exits `1`
+with a clear error when `FILE` is missing or differs from the generated
+Markdown, so CI catches a stale changelog. `--check` requires `--output`.
+
+With `--fail-on-breaking` (or `--strict`/`--ci`), the tool exits `1` when the
+diff has breaking changes and the spec has a version field that did not change.
+Otherwise it reports only.
+
+Exit codes: `0` success, `1` stale changelog under `--check` or ungated
+breaking changes under `--fail-on-breaking`, `2` on error. Malformed input
+fails before any output is written.
+
+The diff covers methods, types, fields, events, constants, and error codes;
+removing an event or changing a constant value is classified breaking. The
+committed historical output is in [`CHANGELOG.md`](CHANGELOG.md).
+
 ## Provenance
 
 `SPEC_FINGERPRINT` (sha256 of the canonical JSON) is embedded in every SDK and
