@@ -14,8 +14,26 @@ import { WebhookSubscriptionRegistry, SubscriptionError } from "./webhooks/regis
 import { TenantDirectory, directoryFromEnv, type Principal } from "./webhooks/tenants.js";
 import { WebhookMetrics } from "./webhooks/metrics.js";
 import { SecretCipher } from "./webhooks/secrets.js";
+import { WebhookSelfService } from "./webhooks/self-service.js";
+import {
+  pollAutomationEvents,
+  computeAccrualSnapshot,
+  buildDraftStreamIntent,
+  decodePollCursor,
+  encodePollCursor,
+  rawEventNamesForTypes,
+} from "./integrations/automation.js";
 import { sanitizeAttributes, sanitizeError } from "./privacy.js";
+import {
+  RetentionConfigError,
+  RetentionScheduler,
+  getAssetImpact,
+  retentionConfigFromEnv,
+} from "./retention.js";
 import { OutboxDispatcher } from "./outbox/dispatcher.js";
+import { WarehouseExporter } from "./warehouse/exporter.js";
+import { WarehouseExportScheduler } from "./warehouse/scheduler.js";
+import { warehouseSinksFromEnv } from "./warehouse/clients.js";
 import { OutboxMetrics } from "./outbox/metrics.js";
 import { httpPushTransport } from "./outbox/http-transport.js";
 import { traceCorrelationRegistry } from "./telemetry.js";
@@ -44,11 +62,14 @@ import { FEEDBACK_LABELS, type Detection, type FeedbackLabel, type Observation, 
 import { AnalyticsMetrics } from "./analytics/metrics.js";
 import { AnalyticsRefresher } from "./analytics/refresh.js";
 import { registerAnalyticsRoutes, type AnalyticsApiConfig } from "./analytics/api.js";
+import { OfframpStore } from "./offramp/store.js";
+import { registerOfframpRoutes } from "./offramp/api.js";
 import { ANALYTICS_ENV, DEFAULT_ANALYTICS_CONFIG } from "./analytics/types.js";
 import { GrpcIndexerServer } from "./grpc/server.js";
 import { loadRotationConfig, rpcAuthHeaders } from "./secrets/config.js";
 import { WebhookKeyRotation } from "./secrets/rotation.js";
 import { registerGraphQLRoutes, type GraphQLHandlerOptions } from "./graphql/index.js";
+import { registerPayslipRoutes, type PayslipApiConfig } from "./payslip-api.js";
 import { TimeTravelError, TimeTravelService, type TimeTravelPolicy } from "./history/time-travel.js";
 import { UsageMeter } from "./apikeys/store.js";
 import { apiKeyMiddleware, registerApiKeyRoutes, type ApiKeysApiConfig } from "./apikeys/middleware.js";
@@ -328,7 +349,8 @@ export function createApp(
   anomalyApi?: AnomalyApiConfig,
   analyticsApi?: AnalyticsApiConfig,
   apiKeysApi?: ApiKeysApiConfig,
-  auditExport?: AuditExportConfig
+  auditExport?: AuditExportConfig,
+  payslipApi?: PayslipApiConfig
 ): express.Express {
   // Before the upstream transports were added, slots 8–10 held the webhook,
   // anomaly and analytics configs. Recognise those shapes while retaining the
@@ -364,6 +386,11 @@ export function createApp(
   // GraphQL read API over the same projections (#576). REST routes below
   // are unchanged; GraphQL is an additional read surface only.
   registerGraphQLRoutes(app, store, graphqlOptions);
+
+  // Period payslips (#783): wallet-signed POST, generated from the journal.
+  // Registered unconditionally so an unconfigured deployment fails closed
+  // with 503 instead of 404; see payslip-api.ts for the auth model.
+  registerPayslipRoutes(app, store, payslipApi);
 
   app.get("/health", (_req, res) => {
     res.json({
@@ -881,6 +908,7 @@ export function createApp(
   app.get("/api/outbox/stats", (_req, res) => res.json(store.outbox.stats()));
 
   if (analyticsApi) registerAnalyticsRoutes(app, store.analytics, analyticsApi);
+  registerOfframpRoutes(app, new OfframpStore(store.db));
 
   app.post("/api/outbox/flush", async (_req, res) => {
     if (!outboxDispatcher) return res.status(503).json({ error: "outbox dispatcher not configured" });
@@ -1088,6 +1116,10 @@ export function createApp(
         res.status(503).json({ error: "Webhook dispatcher not configured", code: "dispatcher_unavailable" });
         return;
       }
+      if (webhookSelfService) {
+        const keyId = typeof req.body?.key_id === "string" ? req.body.key_id : undefined;
+        return await webhookSelfService.testFire(principal, routeId(req), { keyId });
+      }
       // Ownership is checked before the dispatcher, which is tenant-blind.
       if (webhookApi) webhookApi.registry.get(principal, routeId(req));
       return await dispatcher.testFireEndpoint(routeId(req));
@@ -1135,6 +1167,72 @@ export function createApp(
     })
   );
 
+  // Offchain data-retention & privacy controls (#807). Operator surface:
+  // with API-key enforcement on, the scope map requires operator:admin.
+  // Enforcement is opt-in (INDEXER_API_KEYS_ENABLED), so when it is off the
+  // destructive routes fail closed instead of deleting/redacting records
+  // for any unauthenticated caller; the read-only report stays available
+  // like the other operator reads in that mode.
+  const retentionAuthEnforced = apiKeysApi !== undefined && apiKeysApi.enabled !== false;
+  const requireRetentionOperator: express.RequestHandler = (_req, res, next) => {
+    if (retentionAuthEnforced) return next();
+    return res.status(403).json({
+      code: "retention_auth_not_configured",
+      error:
+        "destructive retention routes require API-key enforcement: set INDEXER_API_KEYS_ENABLED=1 and present an operator:admin key",
+      required_scope: "operator:admin",
+    });
+  };
+  // Audit actor for a manual retention action: the operator key id (and
+  // tenant), never the key material itself.
+  const retentionActor = (req: express.Request): string =>
+    req.apiKeyPrincipal
+      ? `${req.apiKeyPrincipal.tenantId}/${req.apiKeyPrincipal.keyId}`
+      : "unknown";
+
+  app.get("/api/privacy/retention", (_req, res) => {
+    res.json(store.retention.getOperatorReport());
+  });
+
+  app.put("/api/privacy/retention", requireRetentionOperator, (req, res) => {
+    try {
+      const updated = store.retention.updateConfig(req.body ?? {}, retentionActor(req));
+      res.json({ config: updated });
+    } catch (err) {
+      if (err instanceof RetentionConfigError) {
+        res.status(400).json({ error: err.message, code: "invalid_retention_config" });
+        return;
+      }
+      throw err;
+    }
+  });
+
+  app.post("/api/privacy/retention/run", requireRetentionOperator, (req, res) => {
+    const dryRun = Boolean(req.body?.dryRun);
+    const report = store.retention.run({ dryRun, trigger: "manual", actor: retentionActor(req) });
+    res.json(report);
+  });
+
+  app.get("/api/privacy/retention/report", (req, res) => {
+    const limit = Number(req.query.limit || 50);
+    res.json({
+      auditLog: store.retention.getAuditLog(limit),
+      onchainImmutabilityNotice:
+        "Onchain Stellar ledger state is immutable and cannot be erased.",
+    });
+  });
+
+  // Aggregate live stream counts per asset for governance impact preview
+  // (#800), computed from the real `streams` projection. Operator surface:
+  // with API-key enforcement on, the scope map requires operator:admin;
+  // with enforcement off it fails closed like the destructive retention
+  // routes instead of serving governance data unauthenticated (callers
+  // must treat 403 as "unknown", never as zero impacted streams).
+  // Aggregate counts only (no per-address lists).
+  app.get("/api/policy/asset-impact", requireRetentionOperator, (_req, res) => {
+    res.json({ assets: getAssetImpact(store.db) });
+  });
+
   app.post(
     "/api/webhooks/rotations/expire",
     tenantRoute((_principal, _req, res) => {
@@ -1142,6 +1240,300 @@ export function createApp(
       return webhookApi!.registry.retireExpiredRotations();
     })
   );
+
+  // ── Webhook signing-key self-service, test-fire & delivery inspector (#810) ─
+  const webhookSelfService = webhookApi
+    ? new WebhookSelfService({
+        db: store.db,
+        store: store.webhooks,
+        registry: webhookApi.registry,
+        dispatcher,
+        cipher: SecretCipher.fromEnv(),
+      })
+    : null;
+
+  app.get(
+    "/api/webhooks/endpoints/:id/keys",
+    tenantRoute((principal, req, res) => {
+      if (!webhookSelfService) {
+        res.status(503).json({ error: "webhook registry not configured", code: "registry_unavailable" });
+        return;
+      }
+      return { keys: webhookSelfService.listKeys(principal, routeId(req)) };
+    })
+  );
+
+  app.post(
+    "/api/webhooks/endpoints/:id/keys",
+    tenantRoute((principal, req, res) => {
+      if (!webhookSelfService) {
+        res.status(503).json({ error: "webhook registry not configured", code: "registry_unavailable" });
+        return;
+      }
+      const { label } = req.body || {};
+      const created = webhookSelfService.createKey(
+        principal,
+        routeId(req),
+        typeof label === "string" ? label : undefined,
+      );
+      res.status(201);
+      return created;
+    })
+  );
+
+  app.post(
+    "/api/webhooks/endpoints/:id/keys/rotate",
+    tenantRoute((principal, req, res) => {
+      if (!webhookSelfService) {
+        res.status(503).json({ error: "webhook registry not configured", code: "registry_unavailable" });
+        return;
+      }
+      const { overlap_seconds, label } = req.body || {};
+      return webhookSelfService.rotateKey(
+        principal,
+        routeId(req),
+        overlap_seconds !== undefined ? Number(overlap_seconds) : undefined,
+        typeof label === "string" ? label : undefined,
+      );
+    })
+  );
+
+  app.post(
+    "/api/webhooks/endpoints/:id/keys/:keyId/revoke",
+    tenantRoute((principal, req, res) => {
+      if (!webhookSelfService) {
+        res.status(503).json({ error: "webhook registry not configured", code: "registry_unavailable" });
+        return;
+      }
+      const keyId = String(req.params.keyId ?? "");
+      return webhookSelfService.revokeKey(principal, routeId(req), keyId);
+    })
+  );
+
+  app.get(
+    "/api/webhooks/endpoints/:id/deliveries",
+    tenantRoute((principal, req, res) => {
+      if (!webhookSelfService) {
+        res.status(503).json({ error: "webhook registry not configured", code: "registry_unavailable" });
+        return;
+      }
+      const eventId = typeof req.query.event_id === "string" ? req.query.event_id : undefined;
+      const limit = parseLimit(req.query.limit, 50, 100);
+      return { deliveries: webhookSelfService.inspectDeliveries(principal, routeId(req), { eventId, limit }) };
+    })
+  );
+
+  app.post(
+    "/api/webhooks/deliveries/:id/replay",
+    tenantRoute((principal, req, res) => {
+      if (!webhookSelfService) {
+        res.status(503).json({ error: "webhook registry not configured", code: "registry_unavailable" });
+        return;
+      }
+      return webhookSelfService.replayDelivery(principal, routeId(req));
+    })
+  );
+
+  app.get(
+    "/api/webhooks/audit",
+    tenantRoute((principal, req, res) => {
+      if (!webhookSelfService) {
+        res.status(503).json({ error: "webhook registry not configured", code: "registry_unavailable" });
+        return;
+      }
+      return { entries: webhookSelfService.listAuditLogs(principal, parseLimit(req.query.limit, 50, 200)) };
+    })
+  );
+
+  // ── Automation integrations: polling fallback & safe actions (#813) ────────
+  // Authenticated surface: a streams:read API key (x-api-key / bearer), or a
+  // provisioned tenant webhook key. With API-key enforcement on, the
+  // middleware has already authenticated + scope-checked the caller; with
+  // enforcement off (provisioning mode) a presented key is authenticated
+  // here, mirroring the key-management API. No credential configured or
+  // presented means 401 — never serve stream data unauthenticated.
+  const requireIntegrationsAuth: express.RequestHandler = (req, res, next) => {
+    if (req.apiKeyPrincipal && req.apiKeyPrincipal.keyId !== "admin-token") {
+      if (req.apiKeyPrincipal.scopes.includes("streams:read")) return next();
+      return res.status(403).json({
+        code: "insufficient_scope",
+        error: "this API key does not carry the streams:read scope",
+        required_scope: "streams:read",
+      });
+    }
+    const presented =
+      (typeof req.headers["x-api-key"] === "string" ? req.headers["x-api-key"].trim() : "") ||
+      bearerToken(req.headers.authorization) ||
+      "";
+    if (presented.startsWith("spk_")) {
+      const result = store.apiKeys.authenticate(presented, Date.now());
+      if (result.ok && result.principal.scopes.includes("streams:read")) {
+        req.apiKeyPrincipal = result.principal;
+        return next();
+      }
+      if (result.ok) {
+        return res.status(403).json({
+          code: "insufficient_scope",
+          error: "this API key does not carry the streams:read scope",
+          required_scope: "streams:read",
+        });
+      }
+    }
+    if (webhookApi?.directory.enforcesAuthentication) {
+      const principal = webhookPrincipal(webhookApi, req);
+      if (principal) return next();
+    }
+    res.setHeader("WWW-Authenticate", 'ApiKey realm="streampay-indexer"');
+    return res.status(401).json({
+      code: "unauthenticated",
+      error: "a streams:read API key (x-api-key) or tenant webhook key is required",
+    });
+  };
+
+  app.get("/api/integrations/events/poll", requireIntegrationsAuth, (req, res) => {
+    const cursor = typeof req.query.cursor === "string" ? req.query.cursor : undefined;
+    const limit = parseLimit(req.query.limit, 25, 100);
+    const eventTypes =
+      typeof req.query.event_types === "string" && req.query.event_types.trim().length > 0
+        ? req.query.event_types.split(",").map((s) => s.trim()).filter(Boolean)
+        : undefined;
+
+    // Page in SQL from the cursor, not from a fixed oldest-N window: the
+    // previous `ORDER BY ledger ASC LIMIT 1000` fetch meant polling could
+    // never reach events past the oldest 1000 rows.
+    const decoded = cursor ? decodePollCursor(cursor) : null;
+    const retentionWindowSec = 7 * 24 * 60 * 60;
+    const oldestAllowedTs = Math.floor(Date.now() / 1000) - retentionWindowSec;
+    if (cursor && (!decoded || decoded.t < oldestAllowedTs)) {
+      const latest = store.db
+        .prepare(
+          `SELECT id, CAST(strftime('%s', ledger_closed_at) AS INTEGER) AS ts
+           FROM events ORDER BY ts DESC, id DESC LIMIT 1`,
+        )
+        .get() as { id: string; ts: number } | undefined;
+      res.status(410).json({
+        schema_version: "1.0.0",
+        resync_required: true,
+        code: "cursor_expired",
+        message:
+          "Polling cursor is expired or malformed. Reset your stored cursor to resync_cursor and resume polling.",
+        resync_cursor: latest
+          ? encodePollCursor(latest.ts, String(latest.id))
+          : encodePollCursor(Math.floor(Date.now() / 1000), ""),
+        oldest_available_timestamp: oldestAllowedTs,
+      });
+      return;
+    }
+
+    const clauses: string[] = [];
+    const params: Array<string | number> = [];
+    if (decoded) {
+      clauses.push(
+        `(CAST(strftime('%s', ledger_closed_at) AS INTEGER) > ?
+          OR (CAST(strftime('%s', ledger_closed_at) AS INTEGER) = ? AND id > ?))`,
+      );
+      params.push(decoded.t, decoded.t, decoded.id);
+    }
+    if (eventTypes && eventTypes.length > 0) {
+      const rawNames = rawEventNamesForTypes(eventTypes);
+      clauses.push(`LOWER(name) IN (${rawNames.map(() => "?").join(", ")})`);
+      params.push(...rawNames);
+    }
+    // One extra row so has_more is exact without a COUNT over the table.
+    const rows = store.db
+      .prepare(
+        `SELECT id, stream_id, name, ledger_closed_at, payload
+         FROM events
+         ${clauses.length > 0 ? `WHERE ${clauses.join(" AND ")}` : ""}
+         ORDER BY CAST(strftime('%s', ledger_closed_at) AS INTEGER) ASC, id ASC
+         LIMIT ?`,
+      )
+      .all(...params, limit + 1) as Array<{
+      id: number | string;
+      stream_id: string | null;
+      name: string;
+      ledger_closed_at: string;
+      payload: string;
+    }>;
+
+    const rawEvents = rows.map((r) => ({
+      id: String(r.id),
+      name: r.name,
+      streamId: r.stream_id,
+      ledgerClosedAt: r.ledger_closed_at,
+      data: (() => {
+        try {
+          return JSON.parse(r.payload || "{}") as Record<string, unknown>;
+        } catch {
+          return {};
+        }
+      })(),
+    }));
+
+    const result = pollAutomationEvents(rawEvents, { cursor, limit, eventTypes });
+    if (result.resync_required) {
+      res.status(410).json(result);
+      return;
+    }
+    res.json(result);
+  });
+
+  app.get("/api/integrations/streams/:id", requireIntegrationsAuth, (req, res) => {
+    const stream = store.getStream(routeId(req));
+    if (!stream) {
+      res.status(404).json({ error: "Stream not found", code: "not_found" });
+      return;
+    }
+    const snapshot = computeAccrualSnapshot({
+      id: String(stream.id),
+      sender: stream.sender ?? "",
+      recipient: stream.recipient ?? "",
+      token: stream.token ?? "",
+      deposit: String(stream.deposit),
+      withdrawn: String(stream.withdrawn),
+      start_time: Number(stream.startTime ?? 0),
+      end_time: Number(stream.endTime ?? 0),
+      status: stream.status,
+    });
+    res.json({ stream, accrual: snapshot });
+  });
+
+  app.get("/api/integrations/streams", requireIntegrationsAuth, (req, res) => {
+    const address = typeof req.query.address === "string" ? req.query.address.trim() : "";
+    if (!address) {
+      res.status(400).json({ error: "address query parameter is required", code: "invalid_request" });
+      return;
+    }
+    const limit = parseLimit(req.query.limit, 25, 100);
+    const offset = Math.max(0, Number(req.query.offset || 0) || 0);
+    const all = store.listStreamsByRecipient(address);
+    const page = all.slice(offset, offset + limit);
+    res.json({
+      address,
+      total: all.length,
+      limit,
+      offset,
+      has_more: offset + limit < all.length,
+      streams: page,
+    });
+  });
+
+  app.post("/api/integrations/draft-stream", requireIntegrationsAuth, (req, res) => {
+    try {
+      const { recipient, token, amount, duration_seconds, memo, app_base_url } = req.body || {};
+      const draft = buildDraftStreamIntent({
+        recipient,
+        token,
+        amount: String(amount ?? ""),
+        duration_seconds: Number(duration_seconds),
+        memo: typeof memo === "string" ? memo : undefined,
+        app_base_url: typeof app_base_url === "string" ? app_base_url : undefined,
+      });
+      res.status(201).json(draft);
+    } catch (err: unknown) {
+      res.status(400).json({ error: sanitizeError(err), code: "invalid_draft_stream" });
+    }
+  });
 
   // ── Anomaly detection API (issue #582) ─────────────────────────────────────
   // Rules are configuration, detections are evidence, and a detection is only
@@ -1504,10 +1896,50 @@ export async function run(): Promise<void> {
     waitPollMs: envInt(ANALYTICS_ENV.waitPollMs, DEFAULT_ANALYTICS_CONFIG.waitPollMs),
     throughputBudgetPerSecond: envInt(ANALYTICS_ENV.budgetEps, DEFAULT_ANALYTICS_CONFIG.throughputBudgetPerSecond),
   };
+  // Offchain retention (#807): windows + sweep interval from the
+  // environment, validated fail-closed at boot (a malformed value stops
+  // the indexer rather than silently sweeping on defaults).
+  const retentionEnv = retentionConfigFromEnv(process.env);
   const store = new StreamStore(dbPath, {
     webhookCipher,
     analytics: { config: analyticsConfig, historyStartLedger: initialLedger, certifyHistory: analyticsEnabled },
+    retention: retentionEnv.config,
   });
+  // The retention scheduler is what makes the policy real: without it
+  // expired telemetry/webhook logs/endpoints/artifacts would only ever be
+  // erased by a manual operator call. Every sweep is audited as
+  // trigger="scheduler", actor="system" in retention_audit_log.
+  const retentionScheduler = new RetentionScheduler(store.retention, {
+    onRun: (report) =>
+      console.log(
+        JSON.stringify({
+          service: "streampay-indexer",
+          component: "retention",
+          event: "retention_run",
+          run_id: report.runId,
+          trigger: report.trigger,
+          actor: report.actor,
+          counts: report.counts,
+          total_affected: report.totalAffected,
+        })
+      ),
+    onError: (err) => console.error("[indexer] retention sweep failed (will retry next interval):", err),
+  });
+  if (retentionEnv.enabled) {
+    retentionScheduler.start(retentionEnv.intervalMs, retentionEnv.runOnStart);
+    console.log(
+      `[indexer] retention scheduler started: every ${retentionEnv.intervalMs}ms` +
+        `${retentionEnv.runOnStart ? " (plus one sweep at startup)" : ""}, windows ` +
+        `telemetry=${retentionEnv.config.telemetryDays}d webhook_logs=${retentionEnv.config.webhookLogsDays}d ` +
+        `notification_endpoints=${retentionEnv.config.notificationEndpointsDays}d ` +
+        `export_artifacts=${retentionEnv.config.exportArtifactsDays}d`
+    );
+  } else {
+    console.warn(
+      "[indexer] RETENTION_SCHEDULER_ENABLED=0: automatic retention sweep is OFF; " +
+        "expired offchain records are only erased by manual operator runs"
+    );
+  }
   // Governance coverage is NOT seeded from the configured start ledger
   // (#803 review): an empty journal certifies nothing. The pipeline
   // certifies coverage window by window as governance-filtered reads
@@ -1667,6 +2099,36 @@ export async function run(): Promise<void> {
   );
   webhookSweep.unref();
 
+  // ── Warehouse export (#827): opt-in scheduled incremental export to the
+  // env-configured S3/BigQuery/local sinks. Setting
+  // WAREHOUSE_EXPORT_INTERVAL_MS without a fully configured sink fails the
+  // boot (partial cloud config must never look like a working export);
+  // unset, exports run only via the warehouse:export CLI.
+  let warehouseScheduler: WarehouseExportScheduler | undefined;
+  if (process.env.WAREHOUSE_EXPORT_INTERVAL_MS?.trim()) {
+    const intervalMs = envInt("WAREHOUSE_EXPORT_INTERVAL_MS", 3_600_000);
+    if (intervalMs < 60_000) {
+      throw new Error("WAREHOUSE_EXPORT_INTERVAL_MS must be at least 60000");
+    }
+    const sinks = warehouseSinksFromEnv(process.env);
+    if (sinks.length === 0) {
+      throw new Error(
+        "WAREHOUSE_EXPORT_INTERVAL_MS is set but no warehouse sink is configured: " +
+          "set WAREHOUSE_S3_BUCKET (+ region/credentials), WAREHOUSE_BIGQUERY_* " +
+          "(+ GCP service-account credentials), or WAREHOUSE_S3_LOCAL_DIR"
+      );
+    }
+    warehouseScheduler = new WarehouseExportScheduler(
+      new WarehouseExporter(store.db, sinks),
+      intervalMs,
+      (err) => console.error("[indexer] warehouse export failed (checkpoint not advanced):", err)
+    );
+    warehouseScheduler.start();
+    console.log(
+      `[indexer] warehouse export scheduler started: every ${intervalMs}ms to ${sinks.map((sink) => sink.name).join(", ")}`
+    );
+  }
+
   const outboxMetrics = new OutboxMetrics({
     alarmWindow: envInt("OUTBOX_ALARM_WINDOW", 8),
     alarmMinDepth: envInt("OUTBOX_ALARM_MIN_DEPTH", 1000),
@@ -1712,6 +2174,9 @@ export async function run(): Promise<void> {
     "ownership_accepted",
     "sender_transferred",
     "stream_refund_target_changed",
+    // Payslip fees (#783): the protocol fee leg, journalled so a payslip
+    // can report it instead of silently showing zero.
+    "fee_charged",
     "batch_withdraw_summary",
     "streams_created",
     // Governance/policy/template/oracle traffic (#803): the audit export can
@@ -1800,7 +2265,8 @@ export async function run(): Promise<void> {
           defaultHourlyQuota: envInt("INDEXER_API_DEFAULT_HOURLY_QUOTA", 10_000),
         }
       : undefined,
-    auditExport
+    auditExport,
+    { networkPassphrase }
   );
   if (process.env.INDEXER_API_KEYS_ENABLED === "1" && !process.env.INDEXER_API_ADMIN_TOKEN?.trim()) {
     console.warn(
@@ -1862,6 +2328,8 @@ export async function run(): Promise<void> {
     stopAccepting: () => {
       shuttingDown = true;
       clearInterval(pollTimer);
+      retentionScheduler.stop();
+      warehouseScheduler?.stop();
       analyticsRefresher.stop();
       server.close();
       // SSE streams never end on their own; without this `close()` would wait forever.

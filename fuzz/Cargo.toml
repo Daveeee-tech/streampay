@@ -19,6 +19,7 @@ wasm = []
 [dependencies]
 libfuzzer-sys = "0.4"
 streampay-contract = { path = "../contracts/streaming-payments", features = ["testutils"] }
+stream-admin = { path = "../contracts/stream-admin", features = ["testutils"] }
 streampay-passkey = { path = "../contracts/passkey-signer", features = ["testutils"] }
 streampay-model = { path = "../model", features = ["arbitrary"] }
 soroban-sdk = { version = "30", features = ["testutils"] }

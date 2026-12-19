@@ -17,6 +17,8 @@ import {
   type GateResult,
   type JournalEvent,
   type JournalSource,
+  type PayrollPeriod,
+  type PayrollReportRow,
   type ReadGate,
   type RateEventRow,
   type RateLadderRow,
@@ -25,6 +27,8 @@ import {
   type Role,
   type Staleness,
   type StreamDim,
+  type TemplateAnalyticsResultRow,
+  type TemplateTotalsRow,
   type ViewName,
   type Watermark,
 } from "./types.js";
@@ -32,7 +36,7 @@ import {
 /** Counters durable enough to matter: a restart must not launder a rebuild history. */
 const COUNTER_KEYS = { rebuilds: "rebuilds", errors: "errors", lastRebuildReason: "last_rebuild_reason", lastError: "last_error" } as const;
 
-type DeltaRow = AddressTotalsRow | AssetTotalsRow | AccrualBucketRow | RateLadderRow;
+type DeltaRow = AddressTotalsRow | AssetTotalsRow | AccrualBucketRow | RateLadderRow | TemplateTotalsRow;
 
 function ceilDiv(value: bigint, divisor: bigint): bigint {
   return (value + divisor - 1n) / divisor;
@@ -52,9 +56,12 @@ const TABLES = {
   asset_totals: "analytics_asset_totals",
   accrual_buckets: "analytics_accrual_buckets",
   rate_ladder: "analytics_rate_ladder",
+  template_totals: "analytics_template_totals",
   streams: "analytics_streams",
 } as const;
 const RATE_EVENTS_TABLE = "analytics_rate_events";
+const TEMPLATE_BINDINGS_TABLE = "analytics_template_bindings";
+const TEMPLATE_DURATIONS_TABLE = "analytics_template_cancel_durations";
 
 /** Amount columns of each view, in the order the writer accumulates them. */
 const MEASURES: Record<keyof typeof TABLES, string[]> = {
@@ -62,6 +69,16 @@ const MEASURES: Record<keyof typeof TABLES, string[]> = {
   asset_totals: ["streams_created", "streams_active", "funded", "claimed", "settled", "refunded", "rate_per_second"],
   accrual_buckets: ["funded", "claimed", "settled", "refunded", "streams_created", "cancellations", "withdrawals"],
   rate_ladder: ["rate_delta", "rate_scaled_delta", "active_delta"],
+  template_totals: [
+    "instantiations",
+    "active_streams",
+    "completed_streams",
+    "cancelled_streams",
+    "funded",
+    "claimed",
+    "settled",
+    "refunded",
+  ],
   streams: [],
 };
 
@@ -70,6 +87,7 @@ const KEYS: Record<keyof typeof TABLES, string[]> = {
   asset_totals: ["token"],
   accrual_buckets: ["token", "bucket_start_ms"],
   rate_ladder: ["token", "bucket_start_ms"],
+  template_totals: ["template_id", "template_version", "token"],
   streams: ["stream_id"],
 };
 
@@ -230,7 +248,25 @@ export class AnalyticsStore {
         rate_per_second TEXT NOT NULL, status TEXT NOT NULL,
         paused_at_ms INTEGER, visible_from_ms INTEGER NOT NULL DEFAULT 0,
         schedule_json TEXT NOT NULL DEFAULT '[]',
-        refund_target TEXT, created_seq INTEGER NOT NULL
+        refund_target TEXT, created_seq INTEGER NOT NULL,
+        template_id INTEGER, template_version INTEGER
+      );
+      CREATE TABLE IF NOT EXISTS analytics_template_totals (
+        template_id INTEGER NOT NULL, template_version INTEGER NOT NULL, token TEXT NOT NULL,
+        instantiations TEXT NOT NULL DEFAULT '0', active_streams TEXT NOT NULL DEFAULT '0',
+        completed_streams TEXT NOT NULL DEFAULT '0', cancelled_streams TEXT NOT NULL DEFAULT '0',
+        funded TEXT NOT NULL DEFAULT '0', claimed TEXT NOT NULL DEFAULT '0',
+        settled TEXT NOT NULL DEFAULT '0', refunded TEXT NOT NULL DEFAULT '0',
+        updated_seq INTEGER NOT NULL DEFAULT 0,
+        PRIMARY KEY (template_id, template_version, token)
+      );
+      CREATE TABLE IF NOT EXISTS analytics_template_bindings (
+        stream_id TEXT PRIMARY KEY, template_id INTEGER NOT NULL, template_version INTEGER NOT NULL
+      );
+      CREATE TABLE IF NOT EXISTS analytics_template_cancel_durations (
+        template_id INTEGER NOT NULL, template_version INTEGER NOT NULL, token TEXT NOT NULL,
+        stream_id TEXT NOT NULL, duration_seconds INTEGER NOT NULL,
+        PRIMARY KEY (template_id, template_version, token, stream_id)
       );
       CREATE INDEX IF NOT EXISTS analytics_accrual_time ON analytics_accrual_buckets(bucket_start_ms, token);
       CREATE INDEX IF NOT EXISTS analytics_ladder_time ON analytics_rate_ladder(token, bucket_start_ms);
@@ -243,6 +279,12 @@ export class AnalyticsStore {
     `);
     try {
       this.db.exec("ALTER TABLE analytics_streams ADD COLUMN refund_target TEXT;");
+    } catch {}
+    try {
+      this.db.exec("ALTER TABLE analytics_streams ADD COLUMN template_id INTEGER;");
+    } catch {}
+    try {
+      this.db.exec("ALTER TABLE analytics_streams ADD COLUMN template_version INTEGER;");
     } catch {}
     for (const column of ["rate_scaled_through_bucket", "active_through_bucket"]) {
       const columns = this.db.pragma("table_info(analytics_rate_ladder)") as Array<{ name: string }>;
@@ -372,7 +414,9 @@ export class AnalyticsStore {
     }
 
     const eventMs = context.deltas.last_seq > 0 ? context.deltas.last_event_ms : this.lastJournalEventMs();
-    for (const table of [...Object.values(TABLES), RATE_EVENTS_TABLE]) this.db.exec(`DELETE FROM ${table}`);
+    for (const table of [...Object.values(TABLES), RATE_EVENTS_TABLE, TEMPLATE_BINDINGS_TABLE, TEMPLATE_DURATIONS_TABLE]) {
+      this.db.exec(`DELETE FROM ${table}`);
+    }
     const writes = this.writeDeltas(context.deltas);
     this.advanceWatermarks(context.deltas, eventMs);
     this.bumpCounter(COUNTER_KEYS.rebuilds, 1);
@@ -568,6 +612,136 @@ export class AnalyticsStore {
   }
 
   /**
+   * Aggregates accrual buckets into UTC pay-period totals grouped by (token, period).
+   * Never sums across distinct assets server-side.
+   */
+  readPayrollReport(
+    options: { token?: string; fromMs?: number; toMs?: number; period?: PayrollPeriod } = {}
+  ): PayrollReportRow[] {
+    const period: PayrollPeriod = options.period ?? "month";
+    const buckets = this.readBuckets({
+      token: options.token,
+      fromMs: options.fromMs,
+      toMs: options.toMs,
+      limit: 100_000,
+    });
+
+    const grouped = new Map<string, PayrollReportRow>();
+    for (const b of buckets) {
+      const { startMs, endMs } = utcPeriodBounds(b.bucket_start_ms, period);
+      const key = `${b.token}:${startMs}`;
+      let entry = grouped.get(key);
+      if (!entry) {
+        entry = {
+          token: b.token,
+          period,
+          period_start_ms: startMs,
+          period_end_ms: endMs,
+          period_start_utc: new Date(startMs).toISOString(),
+          period_end_utc: new Date(endMs).toISOString(),
+          timezone: "UTC",
+          funded: 0n,
+          claimed: 0n,
+          refunded: 0n,
+          streams_created: 0n,
+        };
+        grouped.set(key, entry);
+      }
+      entry.funded += b.funded;
+      entry.claimed += b.claimed;
+      entry.refunded += b.refunded;
+      entry.streams_created += b.streams_created;
+    }
+
+    return [...grouped.values()].sort(
+      (a, b) => a.period_start_ms - b.period_start_ms || a.token.localeCompare(b.token)
+    );
+  }
+
+  /**
+   * Read per-(template_id, template_version, token) adoption & outcome aggregates.
+   * Enforces small-cohort suppression (`cohortMinSize`): cohorts below the threshold
+   * return an explicit suppression marker instead of counts or zeroes.
+   */
+  readTemplates(options: { templateId?: number; templateVersion?: number; token?: string } = {}): TemplateAnalyticsResultRow[] {
+    this.assertHistoryReady();
+    const clauses: string[] = [];
+    const params: Record<string, unknown> = {};
+    if (options.templateId !== undefined) {
+      clauses.push("template_id = @templateId");
+      params.templateId = options.templateId;
+    }
+    if (options.templateVersion !== undefined) {
+      clauses.push("template_version = @templateVersion");
+      params.templateVersion = options.templateVersion;
+    }
+    if (options.token !== undefined) {
+      clauses.push("token = @token");
+      params.token = options.token;
+    }
+    const where = clauses.length > 0 ? `WHERE ${clauses.join(" AND ")}` : "";
+    const rows = this.db
+      .prepare(
+        `SELECT * FROM ${TABLES.template_totals} ${where} ORDER BY template_id ASC, template_version ASC, token ASC`
+      )
+      .all(params) as Array<Record<string, unknown>>;
+
+    const minCohort = Math.max(1, this.config.cohortMinSize);
+    const durationStmt = this.db.prepare(
+      `SELECT duration_seconds FROM ${TEMPLATE_DURATIONS_TABLE}
+       WHERE template_id = ? AND template_version = ? AND token = ?
+       ORDER BY duration_seconds ASC`
+    );
+
+    return rows.map((row) => {
+      const template_id = Number(row.template_id);
+      const template_version = Number(row.template_version);
+      const token = String(row.token);
+      const instantiations = BigInt(String(row.instantiations));
+
+      if (instantiations < BigInt(minCohort)) {
+        return {
+          template_id,
+          template_version,
+          token,
+          suppressed: true as const,
+          suppression_reason: "cohort_below_threshold" as const,
+          min_cohort_size: minCohort,
+        };
+      }
+
+      const durations = (
+        durationStmt.all(template_id, template_version, token) as Array<{ duration_seconds: number }>
+      ).map((d) => Number(d.duration_seconds));
+
+      let median_duration_to_cancel_seconds: number | null = null;
+      if (durations.length > 0) {
+        const mid = Math.floor(durations.length / 2);
+        median_duration_to_cancel_seconds =
+          durations.length % 2 === 1
+            ? durations[mid]!
+            : Math.floor((durations[mid - 1]! + durations[mid]!) / 2);
+      }
+
+      return {
+        template_id,
+        template_version,
+        token,
+        suppressed: false as const,
+        instantiations,
+        active_streams: BigInt(String(row.active_streams)),
+        completed_streams: BigInt(String(row.completed_streams)),
+        cancelled_streams: BigInt(String(row.cancelled_streams)),
+        funded: BigInt(String(row.funded)),
+        claimed: BigInt(String(row.claimed)),
+        settled: BigInt(String(row.settled)),
+        refunded: BigInt(String(row.refunded)),
+        median_duration_to_cancel_seconds,
+      };
+    });
+  }
+
+  /**
    * Forecast from cumulative bucket state plus exact effective-time changes.
    * Historical work is one indexed lookup; only the current bucket and requested
    * horizon are scanned, and same-bucket changes are integrated as real spans.
@@ -746,18 +920,47 @@ export class AnalyticsStore {
   /** Load the dimensions this batch reads. Streams already folded are left alone. */
   private loadDims(context: FoldContext, events: JournalEvent[]): void {
     if (events.length === 0) return;
-    const ids = [...new Set(events.map((event) => event.stream_id).filter((id): id is string => id !== null))]
-      .filter((id) => !context.deltas.dims.has(id));
-    if (ids.length === 0) return;
-    const params: Record<string, unknown> = {};
-    const placeholders = ids.map((id, i) => {
-      params[`id${i}`] = id;
-      return `@id${i}`;
-    });
-    const rows = this.db
-      .prepare(`SELECT * FROM ${TABLES.streams} WHERE stream_id IN (${placeholders.join(",")})`)
-      .all(params) as Array<Record<string, unknown>>;
-    for (const row of rows) context.deltas.dims.set(String(row.stream_id), this.toDim(row));
+    const ids = [
+      ...new Set(
+        events
+          .map((event) => {
+            if (event.stream_id) return event.stream_id;
+            const raw = event.payload?.["stream_id"];
+            return typeof raw === "string" && raw.trim() !== "" ? raw.trim() : typeof raw === "number" ? String(raw) : null;
+          })
+          .filter((id): id is string => id !== null)
+      ),
+    ];
+    const dimIds = ids.filter((id) => !context.deltas.dims.has(id));
+    if (dimIds.length > 0) {
+      const params: Record<string, unknown> = {};
+      const placeholders = dimIds.map((id, i) => {
+        params[`id${i}`] = id;
+        return `@id${i}`;
+      });
+      const rows = this.db
+        .prepare(`SELECT * FROM ${TABLES.streams} WHERE stream_id IN (${placeholders.join(",")})`)
+        .all(params) as Array<Record<string, unknown>>;
+      for (const row of rows) context.deltas.dims.set(String(row.stream_id), this.toDim(row));
+    }
+
+    const bindingIds = ids.filter((id) => !context.deltas.templateBindings.has(id));
+    if (bindingIds.length > 0) {
+      const params: Record<string, unknown> = {};
+      const placeholders = bindingIds.map((id, i) => {
+        params[`bid${i}`] = id;
+        return `@bid${i}`;
+      });
+      const bindingRows = this.db
+        .prepare(`SELECT stream_id, template_id, template_version FROM ${TEMPLATE_BINDINGS_TABLE} WHERE stream_id IN (${placeholders.join(",")})`)
+        .all(params) as Array<{ stream_id: string; template_id: number; template_version: number }>;
+      for (const row of bindingRows) {
+        context.deltas.templateBindings.set(String(row.stream_id), {
+          template_id: Number(row.template_id),
+          template_version: Number(row.template_version),
+        });
+      }
+    }
   }
 
   /** Write one batch's deltas; returns the number of row writes. */
@@ -767,6 +970,7 @@ export class AnalyticsStore {
       ["asset_totals", deltas.asset.values()],
       ["accrual_buckets", deltas.bucket.values()],
       ["rate_ladder", deltas.ladder.values()],
+      ["template_totals", deltas.templateTotals.values()],
     ];
     let writes = 0;
     for (const [view, rows] of groups) {
@@ -774,6 +978,30 @@ export class AnalyticsStore {
         this.accumulate(view, row, deltas.last_seq);
         writes += 1;
       }
+    }
+    for (const dur of deltas.templateCancelDurations) {
+      this.db
+        .prepare(
+          `INSERT INTO ${TEMPLATE_DURATIONS_TABLE} (template_id, template_version, token, stream_id, duration_seconds)
+           VALUES (@template_id, @template_version, @token, @stream_id, @duration_seconds)
+           ON CONFLICT(template_id, template_version, token, stream_id) DO UPDATE SET duration_seconds = excluded.duration_seconds`
+        )
+        .run(dur);
+      writes += 1;
+    }
+    for (const streamId of deltas.templateBindingsConsumed) {
+      this.db.prepare(`DELETE FROM ${TEMPLATE_BINDINGS_TABLE} WHERE stream_id = ?`).run(streamId);
+      writes += 1;
+    }
+    for (const [streamId, binding] of deltas.templateBindings) {
+      this.db
+        .prepare(
+          `INSERT INTO ${TEMPLATE_BINDINGS_TABLE} (stream_id, template_id, template_version)
+           VALUES (?, ?, ?)
+           ON CONFLICT(stream_id) DO UPDATE SET template_id = excluded.template_id, template_version = excluded.template_version`
+        )
+        .run(streamId, binding.template_id, binding.template_version);
+      writes += 1;
     }
     const affectedLadders = new Map<string, number>();
     const touchLadder = (token: string, bucket: number): void => {
@@ -890,13 +1118,14 @@ export class AnalyticsStore {
     this.db
       .prepare(
         `INSERT INTO ${TABLES.streams}
-         (stream_id, token, sender, recipient, deposit, claimed, start_ms, end_ms, rate_per_second, status, paused_at_ms, visible_from_ms, schedule_json, refund_target, created_seq)
-         VALUES (@stream_id, @token, @sender, @recipient, @deposit, @claimed, @start_ms, @end_ms, @rate_per_second, @status, @paused_at_ms, @visible_from_ms, @schedule_json, @refund_target, @created_seq)
+         (stream_id, token, sender, recipient, deposit, claimed, start_ms, end_ms, rate_per_second, status, paused_at_ms, visible_from_ms, schedule_json, refund_target, created_seq, template_id, template_version)
+         VALUES (@stream_id, @token, @sender, @recipient, @deposit, @claimed, @start_ms, @end_ms, @rate_per_second, @status, @paused_at_ms, @visible_from_ms, @schedule_json, @refund_target, @created_seq, @template_id, @template_version)
          ON CONFLICT(stream_id) DO UPDATE SET token = excluded.token, sender = excluded.sender, recipient = excluded.recipient,
            deposit = excluded.deposit, claimed = excluded.claimed, start_ms = excluded.start_ms, end_ms = excluded.end_ms,
            rate_per_second = excluded.rate_per_second, status = excluded.status, paused_at_ms = excluded.paused_at_ms,
            visible_from_ms = excluded.visible_from_ms,
-           schedule_json = excluded.schedule_json, refund_target = excluded.refund_target`
+           schedule_json = excluded.schedule_json, refund_target = excluded.refund_target,
+           template_id = excluded.template_id, template_version = excluded.template_version`
       )
       .run({
         stream_id: dim.stream_id,
@@ -919,6 +1148,8 @@ export class AnalyticsStore {
         }))),
         refund_target: dim.refund_target,
         created_seq: dim.created_seq,
+        template_id: dim.template_id ?? null,
+        template_version: dim.template_version ?? null,
       });
   }
 
@@ -1011,10 +1242,31 @@ export class AnalyticsStore {
       })),
       refund_target: row.refund_target === null || row.refund_target === undefined ? null : String(row.refund_target),
       created_seq: Number(row.created_seq),
+      template_id: row.template_id === null || row.template_id === undefined ? null : Number(row.template_id),
+      template_version: row.template_version === null || row.template_version === undefined ? null : Number(row.template_version),
     };
   }
 
   private sleep(ms: number): Promise<void> {
     return new Promise((resolve) => setTimeout(resolve, ms));
   }
+}
+
+export function utcPeriodBounds(
+  timestampMs: number,
+  period: PayrollPeriod
+): { startMs: number; endMs: number } {
+  const d = new Date(timestampMs);
+  if (period === "day") {
+    const startMs = Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate());
+    return { startMs, endMs: startMs + 86_400_000 };
+  }
+  if (period === "week") {
+    const dayOfWeek = (d.getUTCDay() + 6) % 7; // Monday = 0
+    const startMs = Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate() - dayOfWeek);
+    return { startMs, endMs: startMs + 7 * 86_400_000 };
+  }
+  const startMs = Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), 1);
+  const endMs = Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 1);
+  return { startMs, endMs };
 }

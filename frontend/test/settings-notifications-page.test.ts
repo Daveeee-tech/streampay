@@ -509,7 +509,19 @@ describe("NotificationsSettingsPage", () => {
     ];
 
     mockRoute(async (url, init) => {
+      // Deletion now requires a fresh signed challenge first.
+      if (url === "/api/notifications" && init?.method === "POST") {
+        const body = JSON.parse(String(init.body ?? "{}"));
+        if (body.action === "challenge") {
+          return jsonResponse({
+            challenge: { message: `challenge for ${TEST_ADDR}` },
+          });
+        }
+      }
       if (init?.method === "DELETE" && url.startsWith("/api/notifications?")) {
+        const auth = JSON.parse(String(init.body ?? "{}"));
+        assert.ok(auth.challengeText, "DELETE must carry the signed challenge");
+        assert.ok(auth.signature, "DELETE must carry the signature");
         const u = new URL(url, "http://localhost");
         deletedId = u.searchParams.get("id");
         subs = [];

@@ -21,6 +21,9 @@ import {
 import { fetchStreamsFor } from "../../lib/stellar";
 import { useT } from "../../lib/i18n/provider";
 import EmptyState from "../../components/EmptyState";
+import PayrollReportBuilder from "../../components/PayrollReportBuilder";
+import type { PayrollAggregateRow, PayrollPeriod } from "../../lib/payroll-report";
+import TemplateAnalyticsPanel from "../../components/TemplateAnalyticsPanel";
 
 // Lazy-loaded chart components.
 const TimeSeriesChart = lazy(() => import("../../components/charts/TimeSeriesChart"));
@@ -51,6 +54,38 @@ export default function AnalyticsPage() {
   const [window, setWindow] = useState<Window>("30d");
   const [staleNote, setStaleNote] = useState<string | null>(null);
   const [now, setNow] = useState<number>(() => Math.floor(Date.now() / 1000));
+  const [payrollPeriod, setPayrollPeriod] = useState<PayrollPeriod>("month");
+  const [payrollRows, setPayrollRows] = useState<PayrollAggregateRow[]>([]);
+  const [payrollLoading, setPayrollLoading] = useState(true);
+  const [payrollError, setPayrollError] = useState<string | null>(null);
+
+  // Payroll aggregates come from the indexer via the server proxy; the
+  // builder only adds client-side valuations and CSV/JSON export.
+  useEffect(() => {
+    let cancelled = false;
+    fetch(`/api/payroll-report?period=${payrollPeriod}`)
+      .then(async (res) => {
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) {
+          throw new Error(data.error || `Payroll report request failed (HTTP ${res.status})`);
+        }
+        if (!cancelled) {
+          setPayrollRows(Array.isArray(data.data) ? data.data : []);
+        }
+      })
+      .catch((e) => {
+        if (!cancelled) {
+          setPayrollRows([]);
+          setPayrollError(e instanceof Error ? e.message : String(e));
+        }
+      })
+      .finally(() => {
+        if (!cancelled) setPayrollLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [payrollPeriod]);
 
   // Ticker for live projections.
   useEffect(() => {
@@ -165,6 +200,7 @@ export default function AnalyticsPage() {
       {!loading && streams.length === 0 && (
         <div className="card">
           <EmptyState
+            headingLevel={2}
             title={t("empty.analytics.title")}
             body={t("empty.analytics.body")}
             action={{ href: "/", label: t("empty.analytics.action") }}
@@ -210,6 +246,54 @@ export default function AnalyticsPage() {
           </Suspense>
         </section>
       )}
+
+      {/* Payroll reporting (#802): indexer aggregates + client-side export */}
+      <section style={{ marginTop: "2.5rem" }}>
+        <h2 style={{ fontSize: "1.1rem", marginBottom: "0.75rem" }}>{t("analytics.payrollTitle")}</h2>
+        <div style={{ display: "flex", gap: "0.5rem", marginBottom: "1rem" }}>
+          {(["day", "week", "month"] as PayrollPeriod[]).map((p) => (
+            <button
+              key={p}
+              onClick={() => {
+                setPayrollLoading(true);
+                setPayrollError(null);
+                setPayrollPeriod(p);
+              }}
+              style={{
+                padding: "0.3rem 0.8rem",
+                borderRadius: 5,
+                border: "1px solid var(--border-control)",
+                background: payrollPeriod === p ? "var(--accent-strong)" : "var(--surface-subtle)",
+                color: payrollPeriod === p ? "var(--foreground-on-accent)" : "var(--foreground-default)",
+                cursor: "pointer",
+                fontWeight: payrollPeriod === p ? 600 : 400,
+              }}
+              aria-pressed={payrollPeriod === p}
+            >
+              {p}
+            </button>
+          ))}
+        </div>
+        {payrollLoading && <p aria-busy="true">{t("analytics.payrollLoading")}</p>}
+        {payrollError && (
+          <p role="alert" style={{ color: "var(--status-danger)" }}>
+            {t("analytics.payrollUnavailable", { error: payrollError })}
+          </p>
+        )}
+        {!payrollLoading && !payrollError && payrollRows.length === 0 && (
+          <p style={{ color: "var(--foreground-muted)" }}>
+            {t("analytics.payrollEmpty")}
+          </p>
+        )}
+        {payrollRows.length > 0 && (
+          <PayrollReportBuilder
+            key={[...new Set(payrollRows.map((r) => r.token))].sort().join(",")}
+            rows={payrollRows}
+          />
+        )}
+      </section>
+      {/* Template adoption & outcome aggregates (#795) */}
+      <TemplateAnalyticsPanel />
 
       {/* Data-source notice */}
       {staleNote && (

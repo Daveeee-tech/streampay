@@ -155,6 +155,8 @@ def value_type(t: TypeRef) -> str:
             f"({{ ok: {value_type(t.ok)} }} | "
             "{ error: StreamErrorName })"
         )
+    if t.kind == "tuple":
+        return "[" + ", ".join(value_type(item) for item in t.items) + "]"
     if t.kind != "primitive" and t.kind != "named":
         raise ValueError(f"unknown IR type {t!r}")
     table = {
@@ -187,6 +189,8 @@ def input_type(t: TypeRef) -> str:
         return f"{input_type(t.item)} | null"
     if t.kind == "result":
         return value_type(t)
+    if t.kind == "tuple":
+        return "[" + ", ".join(input_type(item) for item in t.items) + "]"
     if t.kind != "primitive" and t.kind != "named":
         raise ValueError(f"unknown IR type {t!r}")
     if t.name in ("i128", "u128"):
@@ -215,6 +219,12 @@ def encode_expr(t: TypeRef, expr: str, label: str) -> str:
         assert t.item is not None
         inner = encode_expr(t.item, expr, label)
         return f"(({expr}) == null ? xdr.ScVal.scvVoid() : {inner})"
+    if t.kind == "tuple":
+        parts = [
+            encode_expr(item, f"({expr})[{index}]", f"{label}[{index}]")
+            for index, item in enumerate(t.items)
+        ]
+        return f"xdr.ScVal.scvVec([{', '.join(parts)}])"
     if t.kind == "result":
         raise ValueError("Result values are return-only; cannot encode")
     if t.kind != "primitive" and t.kind != "named":
@@ -254,6 +264,15 @@ def decode_expr(t: TypeRef, expr: str, label: str) -> str:
         assert t.item is not None
         inner = decode_expr(t.item, expr, label)
         return f"(({expr}) == null ? null : {inner})"
+    if t.kind == "tuple":
+        parts = [
+            decode_expr(item, f"items[{index}]", f"{label}[{index}]")
+            for index, item in enumerate(t.items)
+        ]
+        return (
+            f"(() => {{ const items = asTuple({expr}, \"{label}\", {len(t.items)}); "
+            f"return [{', '.join(parts)}] as {value_type(t)}; }})()"
+        )
     if t.kind == "result":
         raise ValueError("Result values are decoded from ScVal, not native")
     if t.kind != "primitive" and t.kind != "named":
@@ -400,6 +419,14 @@ def generate_generated_ts() -> str:
         "function asArray(value: unknown, label: string): unknown[] {",
         "  if (!Array.isArray(value)) throw new Error(`${label}: expected an array`);",
         "  return value;",
+        "}",
+        "",
+        "function asTuple(value: unknown, label: string, length: number): unknown[] {",
+        "  const items = asArray(value, label);",
+        "  if (items.length !== length) {",
+        "    throw new Error(`${label}: expected a ${length}-tuple, got ${items.length} value(s)`);",
+        "  }",
+        "  return items;",
         "}",
         "",
         "export function addressToScVal(value: string): xdr.ScVal {",
@@ -864,6 +891,8 @@ def _named_types(t: TypeRef) -> list[str]:
     if t.kind == "result":
         assert t.ok is not None
         return _named_types(t.ok)
+    if t.kind == "tuple":
+        return [name for item in t.items for name in _named_types(item)]
     if t.kind == "named":
         return [str(t.name)]
     return []

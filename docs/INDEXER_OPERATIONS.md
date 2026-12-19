@@ -525,3 +525,85 @@ Diagnostic order that resolves most pages: `/health` (`ok`, `caughtUp`,
 | Span names, link attributes and OTLP export behaviour | `indexer/src/telemetry.ts`, `indexer/src/store.ts` |
 | Shutdown order | signal handler in `indexer/src/index.ts` |
 | Metric and endpoint names | `indexer/src/outbox/metrics.ts`, routes in `indexer/src/index.ts` |
+
+---
+
+## 11. Warehouse Export (S3 & BigQuery)
+
+`indexer/src/warehouse/` exports `events` (outbox journal + reorg tombstones), `streams`, and `analytics` (`analytics_accrual_buckets`) as Hive-partitioned NDJSON (`<dataset>/dt=YYYY-MM-DD/token=<token>/part-<runId>.ndjson`) with a SHA-256 manifest (`_manifests/<runId>.json`).
+
+### 11.1 Format & Schema Versioning
+
+- **Format choice (NDJSON)**: Selected over native Parquet so the indexer has zero native C++ build dependencies, streams rows deterministically, and supports both BigQuery `NEWLINE_DELIMITED_JSON` load jobs and S3/Athena external tables natively.
+- **Schema registry (`indexer/src/warehouse/schema.ts`)**: Currently at `1.0.0`. Additive columns stay within `1.x.y`; breaking changes bump the major version (`2.0.0`).
+- **Crash-safe exactly-once**: `warehouse_export_checkpoints` advances *only* after all sinks commit objects and manifest. Fail-closed: an export with no sinks, or a `BigQueryWarehouseSink` without a real staging `uploadObject` uploader, throws and the checkpoint does not move — bytes are never discarded and load jobs never point at never-uploaded URIs. Re-running after a crash resumes from the last committed `seq`/`ledger` without skipping or duplicating rows.
+- **Real cloud clients** (`indexer/src/warehouse/clients.ts`, no cloud SDK dependency): `S3WarehouseSink` PUTs Hive-partitioned objects to any S3-compatible store with SigV4-signed `fetch`, then HEAD-verifies size + `x-amz-meta-sha256` per file, writes `_manifests/<runId>.json`, and reads it back to verify run id and per-file hashes before committing. `BigQueryRestClient` exchanges a service-account JWT (RS256) for an OAuth2 token, stages NDJSON + manifest in GCS (`gs://` only — load jobs cannot read `s3://`), verifies the staged manifest round-trip, then creates idempotent load jobs (deterministic `runId-dataset` job ids; a 409 polls the existing job) with DAY time-partitioning on `dt` (a `DATE` column) and clustering on `token`, polling to `DONE` and failing on `errorResult`. An existing unpartitioned destination table must be recreated by the operator before the first partitioned load. Unit tests mock `fetch` end-to-end; no live cloud call is made in CI.
+- **Retractions**: Reorged events (`retracted_at IS NOT NULL`) are emitted with `_op: "retract"`, `retracted_at`, and `retract_reason`.
+- **PII/Privacy review**: `sanitizeWarehousePayload()` strips `trace_id`, `span_id`, `traceparent`, `ip`, `email`, `phone`, `user_agent`, `secret`, `webhook_url`, `kyc`, `iban`, and `bank_account` per [docs/PRIVACY.md](./PRIVACY.md), retaining only public on-chain identifiers (`stream_id`, `sender`, `recipient`, `token`, `ledger`, amounts).
+
+### 11.2 CLI & Scheduled Usage
+
+Sinks are env-gated and fail closed on partial configuration (the error
+names the missing variables). With no sink configured, a non-dry-run
+export refuses to run instead of silently writing to a default directory.
+
+```bash
+# Dry-run (reports row counts and byte sizes without writing; no sink needed)
+npm run warehouse:export -- --mode incremental --dry-run
+
+# Local filesystem export (explicit --out or WAREHOUSE_S3_LOCAL_DIR)
+npm run warehouse:export -- --mode incremental --out ./warehouse-out
+
+# S3-compatible export
+WAREHOUSE_S3_BUCKET=my-bucket WAREHOUSE_S3_REGION=eu-west-1 \
+AWS_ACCESS_KEY_ID=... AWS_SECRET_ACCESS_KEY=... \
+  npm run warehouse:export -- --mode incremental
+# Optional: WAREHOUSE_S3_ENDPOINT (MinIO/R2/...), WAREHOUSE_S3_PREFIX,
+# WAREHOUSE_S3_SESSION_TOKEN/AWS_SESSION_TOKEN, WAREHOUSE_S3_PATH_STYLE=1
+
+# BigQuery export (GCS staging + REST load jobs)
+WAREHOUSE_BIGQUERY_PROJECT_ID=my-project \
+WAREHOUSE_BIGQUERY_DATASET=streampay_payroll \
+WAREHOUSE_BIGQUERY_STAGING_URI=gs://my-staging-bucket/wh \
+WAREHOUSE_GCP_CREDENTIALS_JSON='{"client_email":"...","private_key":"-----BEGIN PRIVATE KEY-----\n..."}' \
+  npm run warehouse:export -- --mode incremental
+# Credentials may instead be WAREHOUSE_GCP_SERVICE_ACCOUNT_EMAIL +
+# WAREHOUSE_GCP_PRIVATE_KEY. Optional: WAREHOUSE_BIGQUERY_TABLE_PREFIX,
+# WAREHOUSE_BIGQUERY_LOCATION (must match the dataset location).
+# WAREHOUSE_SINK=local|s3|bigquery (comma list) forces exactly those sinks.
+
+# Full backfill
+npm run warehouse:export -- --mode backfill --out ./warehouse-out
+```
+
+Scheduled export inside the indexer is opt-in: set
+`WAREHOUSE_EXPORT_INTERVAL_MS` (minimum 60000) together with a fully
+configured sink and the indexer runs incremental exports on that
+interval, logging failures without advancing the checkpoint. Setting the
+interval without a sink fails the boot.
+
+### 11.3 Example Queries (Payroll Totals by Month & Token)
+
+**BigQuery**:
+```sql
+SELECT
+  FORMAT_DATE('%Y-%m', DATE(dt)) AS month,
+  token,
+  SUM(CAST(claimed AS NUMERIC)) AS total_claimed_smallest_units,
+  SUM(CAST(settled AS NUMERIC)) AS total_settled_smallest_units
+FROM `streampay_payroll.analytics`
+GROUP BY 1, 2
+ORDER BY 1 DESC, 2;
+```
+
+**S3 / Athena**:
+```sql
+SELECT
+  substr(dt, 1, 7) AS month,
+  token,
+  SUM(CAST(claimed AS BIGINT)) AS total_claimed_smallest_units
+FROM streampay_warehouse.analytics
+GROUP BY 1, 2
+ORDER BY 1 DESC, 2;
+```
+

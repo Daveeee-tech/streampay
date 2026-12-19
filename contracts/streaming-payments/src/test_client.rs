@@ -77,16 +77,6 @@ pub trait StreamingPaymentsApi {
         stream_id: u64,
         refund_to: Address,
     ) -> Result<(), StreamError>;
-    fn create_streams(
-        env: Env,
-        sender: Address,
-        inputs: Vec<StreamInput>,
-    ) -> Result<Vec<u64>, StreamError>;
-    fn create_streams_batch(
-        env: Env,
-        entries: Vec<BatchEntry>,
-    ) -> Result<Vec<Result<u64, StreamError>>, StreamError>;
-
     fn withdraw(env: Env, stream_id: u64, amount: i128) -> Result<(), StreamError>;
     fn withdraw_max(env: Env, stream_id: u64) -> Result<i128, StreamError>;
     fn withdraw_many(
@@ -223,29 +213,13 @@ pub trait StreamingPaymentsApi {
     fn get_condition(env: Env, stream_id: u64) -> Option<StreamCondition>;
     fn is_release_gated(env: Env, stream_id: u64) -> bool;
 
-    // ------------------------------------------------------ stream templates
-    fn approve_template(
-        env: Env,
-        caller: Address,
-        template_id: u32,
-        version: u32,
-        template: StreamTemplate,
-    ) -> Result<(), StreamError>;
-    fn instantiate_template(
-        env: Env,
-        template_id: u32,
-        version: u32,
-        sender: Address,
-        recipient: Address,
-        deposit: i128,
-        start_time: u64,
-    ) -> Result<u64, StreamError>;
-    fn get_template(env: Env, template_id: u32, version: u32) -> Option<StreamTemplate>;
-    fn get_stream_lineage(env: Env, stream_id: u64) -> Option<TemplateLineage>;
-
     // ------------------------------------------------------ integrator hooks
-    fn register_hook(
+    // Registration lives in the admin contract; these are the admin-gated
+    // setters it forwards to.
+    #[allow(clippy::too_many_arguments)]
+    fn admin_set_hook(
         env: Env,
+        admin: Address,
         caller: Address,
         stream_id: u64,
         event_class: HookEventClass,
@@ -253,13 +227,19 @@ pub trait StreamingPaymentsApi {
         selector: Symbol,
         failure_policy: HookFailurePolicy,
     ) -> Result<(), StreamError>;
-    fn unregister_hook(
+    fn admin_unset_hook(
         env: Env,
+        admin: Address,
         caller: Address,
         stream_id: u64,
         event_class: HookEventClass,
     ) -> Result<(), StreamError>;
-    fn get_hook(env: Env, stream_id: u64, event_class: HookEventClass) -> Option<StreamHook>;
+    fn admin_get_hook(
+        env: Env,
+        admin: Address,
+        stream_id: u64,
+        event_class: HookEventClass,
+    ) -> Result<Option<StreamHook>, StreamError>;
 
     // ------------------------------------------------- dust economics (#78)
     fn sweep_stream(env: Env, stream_id: u64) -> Result<u32, StreamError>;
@@ -304,6 +284,55 @@ pub trait StreamingPaymentsApi {
     // storage-golden suite can record its scenario against the BASELINE wasm
     // (which still has them). Do NOT call them against the dev build: the
     // entrypoint does not exist there and the call will trap.
+    fn create_streams(
+        env: Env,
+        sender: Address,
+        inputs: Vec<StreamInput>,
+    ) -> Result<Vec<u64>, StreamError>;
+    fn create_streams_batch(
+        env: Env,
+        entries: Vec<BatchEntry>,
+    ) -> Result<Vec<Result<u64, StreamError>>, StreamError>;
+
+    // ------------------------------------------------------ stream templates
+    fn approve_template(
+        env: Env,
+        caller: Address,
+        template_id: u32,
+        version: u32,
+        template: StreamTemplate,
+    ) -> Result<(), StreamError>;
+    fn instantiate_template(
+        env: Env,
+        template_id: u32,
+        version: u32,
+        sender: Address,
+        recipient: Address,
+        deposit: i128,
+        start_time: u64,
+    ) -> Result<u64, StreamError>;
+    fn get_template(env: Env, template_id: u32, version: u32) -> Option<StreamTemplate>;
+    fn get_stream_lineage(env: Env, stream_id: u64) -> Option<TemplateLineage>;
+    fn is_template_deprecated(env: Env, template_id: u32, version: u32) -> bool;
+
+    // ------------------------------------------------------ integrator hooks
+    fn register_hook(
+        env: Env,
+        caller: Address,
+        stream_id: u64,
+        event_class: HookEventClass,
+        callback_contract: Address,
+        selector: Symbol,
+        failure_policy: HookFailurePolicy,
+    ) -> Result<(), StreamError>;
+    fn unregister_hook(
+        env: Env,
+        caller: Address,
+        stream_id: u64,
+        event_class: HookEventClass,
+    ) -> Result<(), StreamError>;
+    fn get_hook(env: Env, stream_id: u64, event_class: HookEventClass) -> Option<StreamHook>;
+
     fn set_fee_bps(env: Env, caller: Address, new_fee_bps: u32) -> Result<(), StreamError>;
     fn nominate_governor(
         env: Env,

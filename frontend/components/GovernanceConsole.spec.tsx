@@ -17,6 +17,7 @@ const mocks = vi.hoisted(() => ({
   prepare: vi.fn(),
   submit: vi.fn(),
   readAsset: vi.fn(),
+  readImpact: vi.fn(),
   wallet: {
     address: "GCFIRY65OQE7DFP5KLNS2PF2LVZMUZYJX4OZIEQ36N2IQANUB5XVYOJR",
     walletName: "Freighter",
@@ -33,6 +34,10 @@ vi.mock("next/link", () => ({
   default: ({ href, children, ...props }: ComponentPropsWithoutRef<"a">) => <a href={href} {...props}>{children}</a>,
 }));
 vi.mock("@/lib/wallet-context", () => ({ useWallet: () => mocks.wallet }));
+vi.mock("@/lib/i18n/provider", async () => {
+  const { makeFormatter } = await import("@/lib/i18n/format");
+  return { useT: () => makeFormatter("en") };
+});
 vi.mock("@/lib/stellar", () => ({
   NETWORK_LABEL: "testnet",
   NATIVE_XLM: "native",
@@ -46,6 +51,7 @@ vi.mock("@/lib/governance-client", async (importOriginal) => {
     prepareGovernanceMutation: mocks.prepare,
     submitPreparedGovernanceMutation: mocks.submit,
     readAssetPolicy: mocks.readAsset,
+    readAssetImpactPreview: mocks.readImpact,
   };
 });
 
@@ -96,6 +102,7 @@ beforeEach(() => {
   mocks.wallet.address = SIGNER_A;
   mocks.wallet.connectionState = "connected";
   mocks.read.mockResolvedValue(fixture());
+  mocks.readImpact.mockResolvedValue({});
   mocks.prepare.mockResolvedValue({ xdr: "prepared-xdr", minFee: "123", preparedAt: Date.now() });
   mocks.submit.mockResolvedValue({ txHash: "txhash", result: null });
   HTMLDialogElement.prototype.showModal = function () { this.open = true; };

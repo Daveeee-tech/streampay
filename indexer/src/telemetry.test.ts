@@ -8,8 +8,10 @@ import {
   Tracer,
   globalIndexerTracer,
   InMemorySpanExporter,
+  OtlpHttpSpanExporter,
   traceCorrelationRegistry,
   spanKindToOtlp,
+  type ReadableSpan,
 } from "./telemetry.js";
 import type { DecodedEvent } from "./types.js";
 import { sanitizeAddress, sanitizeWebhookUrl, sanitizeAttributes } from "./privacy.js";
@@ -84,6 +86,50 @@ describe("Indexer Telemetry & Span Link Seam Verification", () => {
       store.close();
     } finally {
       if (fs.existsSync(testDbPath)) fs.unlinkSync(testDbPath);
+    }
+  });
+
+  it("batches OTLP spans into one request instead of one POST per span", async () => {
+    const requests: Array<{ url: string; body: string }> = [];
+    const realFetch = globalThis.fetch;
+    globalThis.fetch = (async (url: unknown, init?: { body?: unknown }) => {
+      requests.push({ url: String(url), body: String(init?.body ?? "") });
+      return new Response(null, { status: 200 });
+    }) as typeof fetch;
+    try {
+      const exporter = new OtlpHttpSpanExporter("http://collector.invalid:4318", {
+        batchSize: 100,
+        flushIntervalMs: 60_000,
+      });
+      const span = (name: string): ReadableSpan => ({
+        name,
+        kind: "INTERNAL",
+        context: { traceId: "e10adc3949ba59abbe56e057f20f883e", spanId: "20f883e56e057f20", traceFlags: 1 },
+        startTimeEpochMs: 1_700_000_000_000,
+        endTimeEpochMs: 1_700_000_000_001,
+        status: { code: "OK" },
+        attributes: {},
+        events: [],
+        links: [],
+        resource: { "service.name": "streampay-indexer" },
+      });
+      await exporter.export([span("indexer.ingest_event")]);
+      await exporter.export([span("indexer.db_write")]);
+      await exporter.export([span("indexer.ingest_event")]);
+      assert.equal(requests.length, 0, "spans below the batch size must not POST yet");
+
+      await exporter.flush();
+      assert.equal(requests.length, 1, "flush must send a single batched request");
+      assert.equal(requests[0]!.url, "http://collector.invalid:4318/v1/traces");
+      const payload = JSON.parse(requests[0]!.body) as {
+        resourceSpans: Array<{ scopeSpans: Array<{ spans: Array<{ name: string }> }> }>;
+      };
+      assert.deepEqual(
+        payload.resourceSpans[0]!.scopeSpans[0]!.spans.map((s) => s.name),
+        ["indexer.ingest_event", "indexer.db_write", "indexer.ingest_event"]
+      );
+    } finally {
+      globalThis.fetch = realFetch;
     }
   });
 

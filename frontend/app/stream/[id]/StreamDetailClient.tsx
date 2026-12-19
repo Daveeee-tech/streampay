@@ -7,6 +7,7 @@ import {
   describeError,
   enrollBeneficiary,
   isNativeXlm,
+  NETWORK_LABEL,
   PAYOUT_ROUTER_ID,
   readAvailable,
   readBeneficiaryKey,
@@ -53,6 +54,10 @@ import { claimReadiness, MIN_CLAIM_AMOUNT, validateWithdrawal } from "@/lib/with
 import { formatAmount } from "@/lib/format";
 import DiscoveryConsentModal from "@/components/DiscoveryConsentModal";
 import PaymentShareActions from "@/components/PaymentShareActions";
+import FxSlippageGuardPanel from "@/components/FxSlippageGuardPanel";
+import OfframpRecoveryPanel from "@/components/OfframpRecoveryPanel";
+import OfframpRulesSection from "@/components/OfframpRulesSection";
+import TravelRulePanel from "@/components/TravelRulePanel";
 import { encodePaymentLinkRef } from "@/lib/payment-link";
 import { StreamDetailSkeleton } from "@/components/skeletons/StreamDetailSkeleton";
 
@@ -249,9 +254,9 @@ export default function StreamDetailClient() {
   if (loadError && !stream) {
     return (
       <main className="wrap">
-        <h1>Stream #{id}</h1>
+        <h1>{t("streamDetail.streamHash")}{id}</h1>
         <p className="err">{loadError}</p>
-        <Link href="/">← All streams</Link>
+        <Link href="/">{t("streamDetail.allStreams")}</Link>
       </main>
     );
   }
@@ -417,7 +422,7 @@ export default function StreamDetailClient() {
   return (
     <main className="wrap">
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-        <p className="kicker mono">STREAM #{stream.id}</p>
+        <p className="kicker mono">{t("streamDetail.streamHashUpper")}{stream.id}</p>
         {isLive && (
           <span
             style={{
@@ -442,31 +447,30 @@ export default function StreamDetailClient() {
                 boxShadow: "0 0 6px var(--status-success)",
               }}
             />
-            Live SSE
-          </span>
+            {t("streamDetail.liveSse")}</span>
         )}
       </div>
       <h1>
-        {stream.status === "Active" ? "⚡ Streaming" : `⏹ ${stream.status}`}
+        {stream.status === "Active" ? t("streamDetail.streaming") : `⏹ ${stream.status}`}
       </h1>
 
       <section className="card">
         <div className="row" style={{ alignItems: "center" }}>
           <progress value={progress} max={100} style={{ flex: 1 }} />
-          <span className="mono">{progress}% withdrawn</span>
+          <span className="mono">{progress}{t("streamDetail.percentWithdrawn")}</span>
         </div>
         <table>
           <tbody>
             <tr>
-              <th>Sender</th>
+              <th>{t("streamDetail.sender")}</th>
               <td className="mono">{stream.sender}</td>
             </tr>
             <tr>
-              <th>Recipient</th>
+              <th>{t("streamDetail.recipient")}</th>
               <td className="mono">{stream.recipient}</td>
             </tr>
             <tr>
-              <th>Token</th>
+              <th>{t("streamDetail.token")}</th>
               <td className="mono" style={{ wordBreak: "break-all" }}>
                 {isNativeXlm(stream.token)
                   ? `Native XLM — ${stream.token}`
@@ -476,7 +480,7 @@ export default function StreamDetailClient() {
               </td>
             </tr>
             <tr>
-              <th>Deposit</th>
+              <th>{t("streamDetail.deposit")}</th>
               <td className="mono" title={`${stream.deposit} base units`}>
                 {assetMeta
                   ? `${formatAmount(deposit, assetMeta.decimals)} ${assetMeta.code}`
@@ -484,7 +488,7 @@ export default function StreamDetailClient() {
               </td>
             </tr>
             <tr>
-              <th>Withdrawn</th>
+              <th>{t("streamDetail.withdrawn")}</th>
               <td className="mono" title={`${stream.withdrawn} base units`}>
                 {assetMeta
                   ? `${formatAmount(withdrawn, assetMeta.decimals)} ${assetMeta.code}`
@@ -492,15 +496,15 @@ export default function StreamDetailClient() {
               </td>
             </tr>
             <tr>
-              <th>Available now</th>
+              <th>{t("streamDetail.availableNow")}</th>
               <td className="mono">
                 <span
                   className="accrual-counter"
                   data-live={tickingLive ? "true" : "false"}
                   title={
                     tickingLive
-                      ? "Ticks every second from the contract's accrual formula; re-synced with the chain every 15s"
-                      : "On-chain value, refreshed every 15s"
+                      ? t("streamDetail.tickingTitle")
+                      : t("streamDetail.onChainTitle")
                   }
                 >
                   {(() => {
@@ -517,10 +521,9 @@ export default function StreamDetailClient() {
                   // The dot is decorative; the text "Live" carries the meaning.
                   // The counter itself is deliberately not an aria-live region,
                   // so screen readers are not interrupted every second.
-                  <span className="live-indicator accrual-live" aria-label="Live accrual — updates every second">
+                  <span className="live-indicator accrual-live" aria-label={t("streamDetail.liveAccrualAria")}>
                     <span className="live-dot" aria-hidden="true" />
-                    Live
-                  </span>
+                    {t("streamDetail.live")}</span>
                 )}
                 {stream.status === "Active" && (
                   <button
@@ -538,26 +541,26 @@ export default function StreamDetailClient() {
                       padding: "0.2rem 0.5rem",
                       fontSize: "0.8rem",
                     }}
-                    title="Refresh on-chain accrual balance"
+                    title={t("streamDetail.refreshTitle")}
                   >
-                    {refreshing ? "↻ Fetching…" : "↻ Refresh"}
+                    {refreshing ? t("streamDetail.fetching") : t("streamDetail.refresh")}
                   </button>
                 )}
               </td>
             </tr>
             <tr>
-              <th>Window</th>
+              <th>{t("streamDetail.window")}</th>
               <td className="mono">
                 {new Date(stream.startTime * 1000).toISOString()} →{" "}
                 {new Date(stream.endTime * 1000).toISOString()}
               </td>
             </tr>
             <tr>
-              <th>Cancelable</th>
-              <td>{String(stream.cancelable)}</td>
+              <th>{t("streamDetail.cancelable")}</th>
+              <td>{stream.cancelable ? t("streamDetail.yes") : t("streamDetail.no")}</td>
             </tr>
             <tr>
-              <th>Status</th>
+              <th>{t("streamDetail.status")}</th>
               <td>{stream.status}</td>
             </tr>
           </tbody>
@@ -566,12 +569,12 @@ export default function StreamDetailClient() {
 
       {isRecipient && stream.status === "Active" && (
         <section className="card">
-          <h2>Withdraw accrued funds</h2>
+          <h2>{t("streamDetail.withdrawTitle")}</h2>
           <div className="row">
             <input
               type="number"
               min="0"
-              placeholder="amount (defaults to available)"
+              placeholder={t("streamDetail.amountPlaceholder")}
               value={amount}
               onChange={(e) => {
                 setAmount(e.target.value);
@@ -592,36 +595,31 @@ export default function StreamDetailClient() {
                 type="button"
                 onClick={handlePrefillMax}
                 disabled={submitting}
-                title="Prefill input with the exact current on-chain available balance"
+                title={t("streamDetail.prefillTitle")}
               >
-                Prefill Max
-              </button>
+                {t("streamDetail.prefillMax")}</button>
             )}
             <button
               onClick={() => void doWithdraw(false)}
               disabled={!validation.valid || submitting}
             >
-              {submitting ? "Withdrawing…" : "Withdraw"}
+              {submitting ? t("streamDetail.withdrawing") : t("streamDetail.withdraw")}
             </button>
             <button
               onClick={() => void doWithdraw(true)}
               disabled={submitting || available === 0n}
-              title="withdraw_max: atomic claim of the full accrued balance"
+              title={t("streamDetail.withdrawMaxTitle")}
             >
-              Withdraw max
-            </button>
+              {t("streamDetail.withdrawMax")}</button>
           </div>
           {readiness.state === "not-worth-claiming-yet" && (
             <p className="muted" role="status" data-testid="claim-dust-notice">
-              Not worth claiming yet: the accrued balance is below the{" "}
+              {t("streamDetail.dustBefore")}{" "}
               {assetMeta
                 ? `${formatAmount(MIN_CLAIM_AMOUNT, assetMeta.decimals)} ${assetMeta.code}`
                 : `${MIN_CLAIM_AMOUNT.toString()} units`}{" "}
-              minimum claim, so the network fee would eat most of it. Enough
-              should have accrued by{" "}
-              {new Date(readiness.readyAt * 1000).toISOString()}; after the
-              stream ends any amount can be claimed.
-            </p>
+              {t("streamDetail.dustMid")}{" "}
+              {new Date(readiness.readyAt * 1000).toISOString()}{t("streamDetail.dustAfter")}</p>
           )}
           {!validation.valid && validation.error && (
             <p className="err">{validation.error}</p>
@@ -631,67 +629,47 @@ export default function StreamDetailClient() {
 
       {isRecipient && stream.status === "Active" && SPONSOR_ADDRESS !== "" && (
         <section className="card">
-          <h2>Claim for free</h2>
+          <h2>{t("streamDetail.claimFree")}</h2>
           {sponsor === null && (
             <p className="muted">
-              No sponsor is registered at{" "}
-              <span className="mono">{SPONSOR_ADDRESS}</span>, so claims pay
-              their own network fee.
-            </p>
+              {t("streamDetail.noSponsorBefore")}{" "}
+              <span className="mono">{SPONSOR_ADDRESS}</span>{t("streamDetail.ownFeeAfter")}</p>
           )}
           {sponsor !== null && !sponsorFundsThisToken && (
             <p className="muted">
-              <span className="mono">{SPONSOR_ADDRESS}</span> does not fund this
-              stream&apos;s token (or is paused), so claims pay their own network fee.
-            </p>
+              <span className="mono">{SPONSOR_ADDRESS}</span> {t("streamDetail.sponsorNoFund")}</p>
           )}
           {sponsor !== null && sponsorFundsThisToken && !sponsorBudgetLeft && (
             <p className="muted">
-              This sponsor has used its budget for the current window (
-              {sponsor.spend} of {sponsor.perPeriodLimit} units). It resets every{" "}
-              {sponsor.windowSeconds}s; until then claims pay their own fee.
-            </p>
+              {t("streamDetail.budgetUsedBefore")}{sponsor.spend} {t("streamDetail.of")}{" "}{sponsor.perPeriodLimit} {t("streamDetail.budgetResetMid")}{" "}
+              {sponsor.windowSeconds}{t("streamDetail.budgetResetAfter")}</p>
           )}
           {sponsorFundsThisToken && sponsorBudgetLeft && (
             <>
               <p className="muted">
-                <strong>You pay nothing.</strong>{" "}
-                <span className="mono">{SPONSOR_ADDRESS}</span> is the sponsor:
-                its operator builds and submits the transaction and pays the
-                Soroban network fee out of this budget —{" "}
-                {sponsor?.remaining} of {sponsor?.perPeriodLimit} units still
-                available this window. You sign a single claim intent with your
-                consent key, bound to this stream, amount, a one-time nonce and
-                a {DEFAULT_INTENT_TTL_SECONDS}s expiry, so nobody else can spend
-                it or reuse it.
-              </p>
+                <strong>{t("streamDetail.youPayNothing")}</strong>{" "}
+                <span className="mono">{SPONSOR_ADDRESS}</span> {t("streamDetail.sponsorIs")}{" "}
+                {sponsor?.remaining} {t("streamDetail.of")}{" "}{sponsor?.perPeriodLimit} {t("streamDetail.sponsorUnitsMid")}{" "}{DEFAULT_INTENT_TTL_SECONDS}{t("streamDetail.sponsorExpiryAfter")}</p>
               {!consentEnrolled && (
                 <>
                   <button
                     onClick={() => void doEnableSponsorship()}
                     disabled={busy}
                   >
-                    Enable sponsored claims
-                  </button>
+                    {t("streamDetail.enableSponsored")}</button>
                   <p className="muted">
-                    One-time setup: registers your consent key on-chain. This
-                    setup call is signed and paid by you; the claims it unlocks
-                    are not.
-                  </p>
+                    {t("streamDetail.sponsoredSetup")}</p>
                 </>
               )}
               {consentEnrolled && RELAY_URL === "" && (
                 <p className="muted">
-                  Consent key is enrolled, but no sponsor relay is configured
-                  (NEXT_PUBLIC_SPONSOR_RELAY_URL), so there is no operator to
-                  submit the claim. Use the self-paid withdrawal above.
-                </p>
+                  {t("streamDetail.noRelay")}</p>
               )}
               {consentEnrolled && RELAY_URL !== "" && (
                 <button
                   onClick={() => void doClaimForFree()}
                   disabled={busy}
-                  title="sponsored_withdraw: the sponsor's operator pays the fee"
+                  title={t("streamDetail.sponsoredWithdrawTitle")}
                 >
                   {busy ? "Relaying…" : "Claim for free"}
                 </button>
@@ -702,6 +680,31 @@ export default function StreamDetailClient() {
       )}
       {isRecipient && stream.status === "Active" && (
         <ClaimSchedulerSettings stream={stream} scheduler={scheduler} />
+      )}
+      {/* Auto-off-ramp rules (#775): recipient-only, any stream status so
+          paused/cancelled streams suspend their rules. Polls the canonical
+          available balance + anchor health/fee; the claim leg prompts for
+          a wallet signature via onClaimAmount and is never auto-signed. */}
+      {isRecipient && address && (
+        <OfframpRulesSection
+          streamId={streamId}
+          address={address}
+          networkLabel={NETWORK_LABEL}
+          streamStatus={stream.status}
+          available={available}
+          withdrawn={withdrawn}
+          assetCode={assetMeta?.code}
+          assetDecimals={assetMeta?.decimals}
+          onClaimAmount={async (amount) => {
+            await withdrawFromStream(
+              address,
+              streamId,
+              amount.toString(),
+              signTransaction
+            );
+            await engineRef.current?.refresh();
+          }}
+        />
       )}
       {PAYOUT_ROUTER_ID && isRecipient && address && stream.status === "Active" && (
         <PayoutBindingPanel
@@ -714,16 +717,13 @@ export default function StreamDetailClient() {
       {(isSender || (isRecipient && stream.cancelable)) &&
         stream.status === "Active" && (
           <section className="card">
-            <h2>Cancel stream</h2>
+            <h2>{t("streamDetail.cancelStream")}</h2>
             <p className="muted">
-              Pays the recipient everything accrued and refunds the sender the
-              rest, atomically. This is irreversible.
-            </p>
+              {t("streamDetail.cancelHelp")}</p>
             {refundRouted && (
               <p className="warn" role="note">
-                The unspent deposit on this stream is routed to{" "}
-                <span className="mono">{refundTarget}</span>, not to the sender.
-              </p>
+                {t("streamDetail.unspentBefore")}{" "}
+                <span className="mono">{refundTarget}</span>{t("streamDetail.unspentAfter")}</p>
             )}
             <button onClick={() => void doCancel()} disabled={submitting}>
               {submitting ? "Cancelling…" : "Cancel stream"}
@@ -733,17 +733,14 @@ export default function StreamDetailClient() {
 
       {(isSender || isRecipient) && (
         <section className="card">
-          <h2>Anonymized Discovery Listing</h2>
+          <h2>{t("streamDetail.discoveryTitle")}</h2>
           <p className="muted">
-            Opt into publishing an anonymized, verifiable listing for this stream to the public directory.
-            Requires cryptographic consent from both parties. No addresses are shared by default.
-          </p>
+            {t("streamDetail.discoveryHelp")}</p>
           <button
             type="button"
             onClick={() => setDiscoveryModalOpen(true)}
           >
-            Manage Discovery Listing
-          </button>
+            {t("streamDetail.manageDiscovery")}</button>
         </section>
       )}
 
@@ -757,23 +754,50 @@ export default function StreamDetailClient() {
       )}
 
       <section className="card">
-        <h2>Shareable Payment Link</h2>
+        <h2>{t("streamDetail.shareLinkTitle")}</h2>
         <p className="muted">
-          A deterministic, privacy-blinded claim URL for this stream. Scan the
-          QR code or copy the link; the reference never leaves your browser.
-        </p>
+          {t("streamDetail.shareLinkHelp")}</p>
         {shareRef ? (
           <PaymentShareActions refValue={shareRef} showHeading={false} />
         ) : (
-          <p className="muted">Generating payment link…</p>
+          <p className="muted">{t("streamDetail.generatingLink")}</p>
         )}
       </section>
 
+      {/* Conversion / cash-out helpers wired to this stream's real data:
+          FX slippage guard (801), anchor off-ramp recovery (776), and the
+          off-chain travel-rule packet builder (805, disabled by default). */}
+      <FxSlippageGuardPanel
+        streamId={streamId}
+        sendAssetCode={assetMeta?.code}
+        sendAmount={
+          amount !== "" && /^\d+$/.test(amount) ? BigInt(amount) : available
+        }
+      />
+      <OfframpRecoveryPanel
+        streamId={streamId}
+        assetCode={assetMeta?.code}
+        amount={
+          available !== null && assetMeta
+            ? formatAmount(available, assetMeta.decimals)
+            : undefined
+        }
+        streamWithdrawn={withdrawn > 0n}
+      />
+      <TravelRulePanel
+        defaultStreamId={streamId}
+        defaultAssetCode={assetMeta?.code ?? ""}
+        defaultAmount={
+          available !== null && assetMeta
+            ? formatAmount(available, assetMeta.decimals)
+            : ""
+        }
+      />
+
       <p style={{ display: "flex", gap: "16px" }}>
-        <Link href="/">← All streams</Link>
+        <Link href="/">{t("streamDetail.allStreams")}</Link>
         <Link href="/listings" style={{ color: "var(--accent2)" }}>
-          Browse Discovery Directory →
-        </Link>
+          {t("streamDetail.browseDirectory")}</Link>
       </p>
     </main>
   );

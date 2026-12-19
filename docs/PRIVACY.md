@@ -71,3 +71,44 @@ The test harness (`test/telemetry/privacy.test.ts`) verifies:
 2. Webhook credentials and query parameters are stripped.
 3. Secret keys (`S...`) are detected and rejected.
 4. Error stacks containing secret-like strings are sanitized before span status recording.
+
+---
+
+## 5. Offchain Data Retention, Redaction & Erasure
+
+StreamPay provides operator-configurable retention windows and idempotent erasure/redaction jobs (`indexer/src/retention.ts`) for **offchain** data stores.
+
+### Data-Class Inventory & Retention Table
+
+| Data Class | Indexer DB Store | Frontend Storage | Logs / Exports | Default Retention | Minimum Retention | Action on Expiry |
+|---|---|---|---|---:|---:|---|
+| `telemetry` | `events.trace_id`, `events.span_id` | `localStorage:streampay:telemetryConsent`, `traceCorrelationRegistry` | OTLP span exports | 30 days | 1 day | **Redact** (`trace_id`/`span_id` set to `NULL`; core event projection preserved) |
+| `webhook_logs` | `webhook_deliveries` (non-pending), `webhook_dead_letter`, `webhook_secret_rotations` | — | Webhook delivery logs | 90 days | 7 days | **Erase** expired rows |
+| `notification_endpoints` | `webhook_endpoints` (disabled/inactive), `outbox_consumers` (disabled) | `localStorage:notificationPreferences` | Masked endpoint URLs | 180 days | 7 days | **Erase** inactive endpoints |
+| `export_artifacts` | `export_artifacts` | `localStorage:streampay:*:streamIds` (user-clearable) | Audit/tax-lot manifests | 30 days | 1 day | **Erase** expired artifacts |
+
+Configuration values below the documented minimum retention days are rejected by `validateRetentionConfig()`.
+
+### Operator Workflow
+
+- **Dry-run**: `POST /api/privacy/retention/run` with `{"dryRun": true}` (or `store.retention.run({ dryRun: true })`) reports exact per-class counts without mutating any records.
+- **Execute**: `POST /api/privacy/retention/run` with `{"dryRun": false}` runs idempotently inside a SQLite transaction and records a counts-only entry in `retention_audit_log` (no erased payloads or PII are logged), attributed to the operator key (`trigger="manual"`, `actor="<tenant>/<key-id>"`). Retention config changes (`PUT`) are audited the same way (`action="config_update"`), and the destructive work and its audit entry commit in one transaction.
+- **Scheduler**: the indexer entrypoint starts `RetentionScheduler` on boot — one sweep at startup, then every `RETENTION_INTERVAL_MS` (default 3600000, minimum 60000) — audited as `trigger="scheduler"`, `actor="system"`. Windows come from `RETENTION_TELEMETRY_DAYS` / `RETENTION_WEBHOOK_LOGS_DAYS` / `RETENTION_NOTIFICATION_ENDPOINTS_DAYS` / `RETENTION_EXPORT_ARTIFACTS_DAYS` (defaults 30/90/180/30); malformed values fail the boot. `RETENTION_RUN_ON_START=0` skips the startup sweep; `RETENTION_SCHEDULER_ENABLED=0` disables the automatic sweep entirely (manual operator runs only), which is logged as a warning.
+- **Asset impact**: `GET /api/policy/asset-impact` aggregates live (active/paused, not fully withdrawn) stream counts per token from the `streams` projection for governance delisting preview. It is an `operator:admin` surface and fails closed (403) while API-key enforcement is off; clients must treat that as "unknown", never as zero impacted streams.
+- **Operator Report**: `GET /api/privacy/retention` returns the data-class inventory, active config, pending dry-run counts, and recent audit entries.
+- **Authorization**: Retention is an operator surface. With scoped API keys enabled (`INDEXER_API_KEYS_ENABLED=1`), every `/api/privacy/retention*` route requires an `operator:admin` key (401 without a key, 403 with a non-operator key). While enforcement is off, the destructive routes (`PUT /api/privacy/retention`, `POST /api/privacy/retention/run`) fail closed with 403 `retention_auth_not_configured` instead of running unauthenticated; enable API keys before using them over HTTP.
+- **Active Streams**: Active stream projections (`streams`) and required event payloads are never deleted by retention jobs.
+
+### What Cannot Be Erased (Onchain Immutability)
+
+Stellar ledger history, Soroban contract state, stream parameters, and emitted contract events are **immutable public onchain records** and **cannot be erased or redacted**. Offchain retention controls and browser cache clearing apply exclusively to offchain indexer databases, logs, and local browser storage.
+
+### Backup Handling Caveats
+
+1. **SQLite WAL & Snapshots**: Erased or redacted rows may persist in SQLite write-ahead log (WAL) frames until a checkpoint (`PRAGMA wal_checkpoint(TRUNCATE)`) or in filesystem/cloud volume snapshots until those snapshots age out of the backup rotation window.
+2. **Point-in-Time Recovery (PITR)**: Restoring an older database snapshot will reintroduce records that were erased after that snapshot was taken; operators should re-run `store.retention.run({ dryRun: false })` immediately after any PITR restore.
+3. **External Trace & Log Sinks**: OTLP collectors (Jaeger/Tempo) and centralized log aggregators are governed by their own backend retention policies.
+## 6. Off-Chain Travel-Rule Metadata & Analytics Cohort Suppression
+
+- **Off-chain travel-rule packets** (`frontend/lib/travel-rule.ts`, see [TRAVEL_RULE.md](TRAVEL_RULE.md)): Originator/beneficiary metadata (names, postal addresses, national IDs, institution names/LEIs) is strictly off-chain and operator-managed. StreamPay stores none of it on-chain, in transaction memos/events, or in OpenTelemetry traces; packets correlate with streams solely via `stream_id` and `tx_hash`.
+- **Template analytics cohort suppression** (`indexer/src/analytics/`, see [ANALYTICS.md](ANALYTICS.md)): Template adoption and outcome views aggregate by `(template_id, template_version, token)` only with no sender or recipient address dimensions. Cohorts below the small-cohort suppression threshold (`ANALYTICS_COHORT_MIN_SIZE`, default `5`) return an explicit `suppressed: true` marker rather than raw counts or zeroes that could leak small-group activity.

@@ -1,0 +1,62 @@
+{
+  "$defs": {},
+  "$id": "https://streampay.dev/schemas/events/v1/events/swap_unwound.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "Emitted when a stream rate swap is unwound on cancel, expiry, or explicit unwind.",
+  "properties": {
+    "leg_a_id": {
+      "minimum": 0,
+      "type": "integer",
+      "x-soroban-type": "u64"
+    },
+    "leg_b_id": {
+      "minimum": 0,
+      "type": "integer",
+      "x-soroban-type": "u64"
+    },
+    "reason": {
+      "description": "Soroban symbol (a short upper-/lower-case tag, not free text).",
+      "type": "string",
+      "x-soroban-type": "Symbol"
+    },
+    "total_net_to_a": {
+      "type": "integer",
+      "x-soroban-type": "i128"
+    },
+    "total_net_to_b": {
+      "type": "integer",
+      "x-soroban-type": "i128"
+    }
+  },
+  "required": [
+    "leg_a_id",
+    "leg_b_id",
+    "reason",
+    "total_net_to_b",
+    "total_net_to_a"
+  ],
+  "title": "SwapUnwound",
+  "type": "object",
+  "x-streampay": {
+    "event_key": "swap_unwound",
+    "fingerprint": "sha256:8b8b84a5cf3829aa14f813f77e2d8a99bd0b2ec16ad108c1f526ac339dc7a126",
+    "registry_version": 1,
+    "topicSchema": {
+      "items": [
+        {
+          "minimum": 0,
+          "type": "integer",
+          "x-soroban-type": "u64"
+        }
+      ],
+      "type": "array"
+    },
+    "topics": [
+      {
+        "name": "swap_id",
+        "type": "u64"
+      }
+    ]
+  }
+}

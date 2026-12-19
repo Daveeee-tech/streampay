@@ -1010,3 +1010,29 @@ After each drill execution, complete a post-mortem:
 - [StreamPay README](../README.md)
 - [Stellar Soroban Documentation](https://developers.stellar.org/docs/build/soroban)
 - [Stellar CLI Reference](https://developers.stellar.org/docs/tools/cli)
+
+
+---
+
+## Split-Aware Dual-Contract Incident Containment & Recovery (Issue #838)
+
+After the core/admin contract split, incidents involve **two contracts** (`core` stream escrow + `admin` governance/config).
+
+### Mandatory Freeze Ordering: Core FIRST, Admin SECOND
+
+1. **Freeze settlement first** (`admin.set_frozen(governor, true)`): there is a single freeze flag on `core`, set through the admin contract (`AdminAction::SetFrozen`); it immediately halts `withdraw`/`withdraw_max` on core and `withdraw_many` on admin alike — there are no separate `pause_core`/`pause_admin` entrypoints, so no inter-freeze race window exists.
+2. **Governance stays live during containment** (by design): governor rotation (`nominate_governor`/`accept_governor`) and cancelling attacker proposals (`cancel_upgrade`) remain available while frozen; use them before unfreezing.
+3. **Cancel attacker proposals**: Invalidate all pending governance proposals originated by the compromised admin or governor before unfreezing.
+4. **Recover, then unfreeze**: Rotate the compromised governor key (or execute migration), cancel pending attacker proposals, then `admin.set_frozen(new_governor, false)`. In-flight stream accrual continues cleanly across `freeze -> recover -> unfreeze` without zeroing or double-counting (asserted in the drill).
+
+### Documented Finding (`FINDING-838-ADMIN-WIRING`)
+
+> If `core` uses one-time `set_admin` wiring without an upgrade/replacement entrypoint, replacing a compromised `admin` contract address requires a timelocked migration or core contract upgrade path. The split drill explicitly surfaces `FINDING-838-ADMIN-WIRING` instead of masking it.
+
+### One-Command Local Sandbox Drill
+
+```bash
+bash scripts/drill_split_incident.sh
+```
+
+Expected output: both real-contract drill tests pass (`incident_drill_admin_compromise_containment_and_recovery`, `incident_drill_governor_compromise_rotation_and_recovery`), exact balance conservation verified, and `FINDING-838-ADMIN-WIRING` asserted (admin wiring is one-time; replacement requires migration/upgrade). `scripts/drill_split_incident.mjs` is a labelled simulation of the report shape only and is not the pass criterion.

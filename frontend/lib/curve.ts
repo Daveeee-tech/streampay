@@ -1,5 +1,9 @@
 import { createHash } from "node:crypto";
 import { computeAccruedAt } from "./accrual.ts";
+import {
+  computeVestingReleaseAt,
+  type VestingScheduleDescriptor,
+} from "./vesting-templates.ts";
 
 export interface CurvePoint {
   timestamp: number;
@@ -221,6 +225,31 @@ export function computeCurve(
       stream.endTime,
       BigInt(t)
     );
+    points.push({
+      timestamp: t,
+      accrued: accrued.toString(),
+    });
+  }
+
+  return points;
+}
+
+/**
+ * Computes the release curve for a vesting schedule template descriptor
+ * using the exact contract-parity segment math.
+ */
+export function computeVestingCurve(
+  deposit: bigint,
+  startTime: number,
+  duration: number,
+  descriptor: VestingScheduleDescriptor,
+  params: ValidatedQueryParams
+): CurvePoint[] {
+  const { from, to, step } = params;
+  const points: CurvePoint[] = [];
+
+  for (let t = from; t <= to; t += step) {
+    const accrued = computeVestingReleaseAt(deposit, startTime, duration, descriptor, t);
     points.push({
       timestamp: t,
       accrued: accrued.toString(),

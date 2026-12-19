@@ -13,17 +13,43 @@
   ],
   "security": [],
   "tags": [
-    { "name": "Health" },
-    { "name": "Streams" },
-    { "name": "Events" },
-    { "name": "Outbox" },
-    { "name": "Webhooks" },
-    { "name": "Traces" },
-    { "name": "WASM plugins" },
-    { "name": "GraphQL" },
-    { "name": "Observability" },
-    { "name": "API Keys" },
-    { "name": "Audit" }
+    {
+      "name": "Health"
+    },
+    {
+      "name": "Streams"
+    },
+    {
+      "name": "Events"
+    },
+    {
+      "name": "Outbox"
+    },
+    {
+      "name": "Webhooks"
+    },
+    {
+      "name": "Traces"
+    },
+    {
+      "name": "WASM plugins"
+    },
+    {
+      "name": "GraphQL"
+    },
+    {
+      "name": "Observability"
+    },
+    {
+      "name": "API Keys"
+    },
+    {
+      "name": "Audit"
+    },
+    {
+      "name": "Integrations",
+      "description": "Zapier, Make, and n8n polling fallback and read actions"
+    }
   ],
   "paths": {
     "/health": {
@@ -31,13 +57,17 @@
         "operationId": "getHealth",
         "security": [],
         "summary": "Liveness, ingestion progress and RPC endpoint health",
-        "tags": ["Health"],
+        "tags": [
+          "Health"
+        ],
         "responses": {
           "200": {
             "description": "Always returned while the process is up.",
             "content": {
               "application/json": {
-                "schema": { "$ref": "#/components/schemas/HealthResponse" }
+                "schema": {
+                  "$ref": "#/components/schemas/HealthResponse"
+                }
               }
             }
           }
@@ -47,89 +77,143 @@
     "/events/stream": {
       "get": {
         "operationId": "streamEvents",
-        "security": [{ "ApiKeyAuth": [] }, { "LegacyBearer": [] }],
+        "security": [
+          {
+            "ApiKeyAuth": []
+          },
+          {
+            "LegacyBearer": []
+          }
+        ],
         "x-required-scope": "streams:read",
         "summary": "Server-Sent Events stream of indexed contract events",
         "description": "Streams live events as `text/event-stream`. An optional `Last-Event-ID` header (or `lastEventId` query parameter) replays the journal after that event id first. A `: ping` comment frame is written every 15 seconds. Each `data:` frame is a JSON document conforming to `#/components/schemas/SseEvent`.",
-        "tags": ["Events"],
+        "tags": [
+          "Events"
+        ],
         "parameters": [
           {
             "name": "address",
             "in": "query",
             "required": false,
             "description": "Only events whose stream has this sender or recipient.",
-            "schema": { "type": "string", "pattern": "^[GCB][A-Z2-7]{55}$" }
+            "schema": {
+              "type": "string",
+              "pattern": "^[GCB][A-Z2-7]{55}$"
+            }
           },
           {
             "name": "streamId",
             "in": "query",
             "required": false,
             "description": "Only events for this stream id.",
-            "schema": { "type": "string", "pattern": "^\\d+$" }
+            "schema": {
+              "type": "string",
+              "pattern": "^\\d+$"
+            }
           },
           {
             "name": "lastEventId",
             "in": "query",
             "required": false,
             "description": "Replay journal events after this event id before switching to live delivery.",
-            "schema": { "type": "string" }
+            "schema": {
+              "type": "string"
+            }
           },
           {
             "name": "tenant",
             "in": "query",
             "required": false,
             "description": "Tenant used to resolve the WASM plugin named by `plugin`. Requires both parameters.",
-            "schema": { "type": "string" }
+            "schema": {
+              "type": "string"
+            }
           },
           {
             "name": "plugin",
             "in": "query",
             "required": false,
             "description": "Approved WASM plugin digest (lowercase hex sha256) to run this connection's events through.",
-            "schema": { "type": "string", "pattern": "^[0-9a-f]{64}$" }
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{64}$"
+            }
           }
         ],
         "responses": {
-          "401": { "$ref": "#/components/responses/Unauthorized" },
-          "403": { "$ref": "#/components/responses/Forbidden" },
-          "429": { "$ref": "#/components/responses/TooManyRequests" },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
           "200": {
             "description": "Event stream. Frames are `id:`, `event:` and `data:` lines terminated by a blank line.",
             "content": {
               "text/event-stream": {
-                "schema": { "type": "string" }
+                "schema": {
+                  "type": "string"
+                }
               }
             }
           },
-          "400": { "$ref": "#/components/responses/BadRequest" }
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          }
         }
       }
     },
     "/streams": {
       "get": {
         "operationId": "listStreamsByRecipient",
-        "security": [{ "ApiKeyAuth": [] }, { "LegacyBearer": [] }],
+        "security": [
+          {
+            "ApiKeyAuth": []
+          },
+          {
+            "LegacyBearer": []
+          }
+        ],
         "x-required-scope": "streams:read",
         "summary": "Streams for a recipient address",
         "description": "Returns every stream whose recipient is `recipient`. A missing `recipient` returns an empty array, not an error.",
-        "tags": ["Streams"],
+        "tags": [
+          "Streams"
+        ],
         "parameters": [
           {
             "name": "recipient",
             "in": "query",
             "required": false,
-            "schema": { "type": "string" }
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
-          "401": { "$ref": "#/components/responses/Unauthorized" },
-          "403": { "$ref": "#/components/responses/Forbidden" },
-          "429": { "$ref": "#/components/responses/TooManyRequests" },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
           "200": {
             "description": "Matching streams, oldest stream id first.",
             "content": {
               "application/json": {
-                "schema": { "type": "array", "items": { "$ref": "#/components/schemas/Stream" } }
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Stream"
+                  }
+                }
               }
             }
           }
@@ -139,46 +223,95 @@
     "/streams/{id}": {
       "get": {
         "operationId": "getStream",
-        "security": [{ "ApiKeyAuth": [] }, { "LegacyBearer": [] }],
+        "security": [
+          {
+            "ApiKeyAuth": []
+          },
+          {
+            "LegacyBearer": []
+          }
+        ],
         "x-required-scope": "streams:read",
         "summary": "Latest indexed projection of one stream",
-        "tags": ["Streams"],
-        "parameters": [{ "$ref": "#/components/parameters/StreamId" }],
+        "tags": [
+          "Streams"
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/StreamId"
+          }
+        ],
         "responses": {
-          "401": { "$ref": "#/components/responses/Unauthorized" },
-          "403": { "$ref": "#/components/responses/Forbidden" },
-          "429": { "$ref": "#/components/responses/TooManyRequests" },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
           "200": {
             "description": "The projected stream.",
             "content": {
               "application/json": {
-                "schema": { "$ref": "#/components/schemas/Stream" }
+                "schema": {
+                  "$ref": "#/components/schemas/Stream"
+                }
               }
             }
           },
-          "400": { "$ref": "#/components/responses/BadRequest" },
-          "404": { "$ref": "#/components/responses/NotFound" }
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
         }
       }
     },
     "/streams/{id}/history": {
       "get": {
         "operationId": "getStreamHistory",
-        "security": [{ "ApiKeyAuth": [] }, { "LegacyBearer": [] }],
+        "security": [
+          {
+            "ApiKeyAuth": []
+          },
+          {
+            "LegacyBearer": []
+          }
+        ],
         "x-required-scope": "streams:read",
         "summary": "Full event log for one stream",
         "description": "Events are ordered by ledger sequence, then event id. An unknown stream id returns an empty array, not 404.",
-        "tags": ["Streams"],
-        "parameters": [{ "$ref": "#/components/parameters/StreamId" }],
+        "tags": [
+          "Streams"
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/StreamId"
+          }
+        ],
         "responses": {
-          "401": { "$ref": "#/components/responses/Unauthorized" },
-          "403": { "$ref": "#/components/responses/Forbidden" },
-          "429": { "$ref": "#/components/responses/TooManyRequests" },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
           "200": {
             "description": "The stream's journal rows.",
             "content": {
               "application/json": {
-                "schema": { "type": "array", "items": { "$ref": "#/components/schemas/StreamHistoryEvent" } }
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/StreamHistoryEvent"
+                  }
+                }
               }
             }
           }
@@ -188,140 +321,258 @@
     "/streams/{id}/events": {
       "get": {
         "operationId": "replayStreamEvents",
-        "security": [{ "ApiKeyAuth": [] }, { "LegacyBearer": [] }],
+        "security": [
+          {
+            "ApiKeyAuth": []
+          },
+          {
+            "LegacyBearer": []
+          }
+        ],
         "x-required-scope": "streams:read",
         "summary": "Transactional-outbox replay feed for one stream",
         "description": "Cursor-based replay ordered by outbox `seq`. Retracted (reorged) rows are excluded. `next_cursor` is null when the page is empty; otherwise it is the last returned `seq`.",
-        "tags": ["Outbox"],
+        "tags": [
+          "Outbox"
+        ],
         "parameters": [
-          { "$ref": "#/components/parameters/StreamId" },
+          {
+            "$ref": "#/components/parameters/StreamId"
+          },
           {
             "name": "after",
             "in": "query",
             "required": false,
             "description": "Return rows with `seq` greater than this cursor. Defaults to 0.",
-            "schema": { "type": "integer", "minimum": 0, "default": 0 }
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "default": 0
+            }
           },
           {
             "name": "limit",
             "in": "query",
             "required": false,
             "description": "Page size, 1-1000. Invalid values fall back to 100.",
-            "schema": { "type": "integer", "minimum": 1, "maximum": 1000, "default": 100 }
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 1000,
+              "default": 100
+            }
           }
         ],
         "responses": {
-          "401": { "$ref": "#/components/responses/Unauthorized" },
-          "403": { "$ref": "#/components/responses/Forbidden" },
-          "429": { "$ref": "#/components/responses/TooManyRequests" },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
           "200": {
             "description": "One replay page.",
             "content": {
               "application/json": {
-                "schema": { "$ref": "#/components/schemas/OutboxReplayPage" }
+                "schema": {
+                  "$ref": "#/components/schemas/OutboxReplayPage"
+                }
               }
             }
           },
-          "400": { "$ref": "#/components/responses/BadRequest" }
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          }
         }
       }
     },
     "/streams/{id}/proof": {
       "get": {
         "operationId": "getStreamProof",
-        "security": [{ "ApiKeyAuth": [] }, { "LegacyBearer": [] }],
+        "security": [
+          {
+            "ApiKeyAuth": []
+          },
+          {
+            "LegacyBearer": []
+          }
+        ],
         "x-required-scope": "streams:read",
         "summary": "Signed light-client inclusion proof for one stream",
-        "tags": ["Streams"],
-        "parameters": [{ "$ref": "#/components/parameters/StreamId" }],
+        "tags": [
+          "Streams"
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/StreamId"
+          }
+        ],
         "responses": {
-          "401": { "$ref": "#/components/responses/Unauthorized" },
-          "403": { "$ref": "#/components/responses/Forbidden" },
-          "429": { "$ref": "#/components/responses/TooManyRequests" },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
           "200": {
             "description": "Merkle inclusion proof against the signed checkpoint.",
             "content": {
               "application/json": {
-                "schema": { "$ref": "#/components/schemas/LightClientStreamProof" }
+                "schema": {
+                  "$ref": "#/components/schemas/LightClientStreamProof"
+                }
               }
             }
           },
-          "400": { "$ref": "#/components/responses/BadRequest" },
-          "404": { "$ref": "#/components/responses/NotFound" },
-          "503": { "$ref": "#/components/responses/ServiceUnavailable" }
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "503": {
+            "$ref": "#/components/responses/ServiceUnavailable"
+          }
         }
       }
     },
     "/address/{addr}/streams": {
       "get": {
         "operationId": "listAddressStreams",
-        "security": [{ "ApiKeyAuth": [] }, { "LegacyBearer": [] }],
+        "security": [
+          {
+            "ApiKeyAuth": []
+          },
+          {
+            "LegacyBearer": []
+          }
+        ],
         "x-required-scope": "streams:read",
         "summary": "Streams where the address is sender or recipient",
-        "tags": ["Streams"],
+        "tags": [
+          "Streams"
+        ],
         "parameters": [
           {
             "name": "addr",
             "in": "path",
             "required": true,
-            "schema": { "type": "string", "pattern": "^[GCB][A-Z2-7]{55}$" }
+            "schema": {
+              "type": "string",
+              "pattern": "^[GCB][A-Z2-7]{55}$"
+            }
           }
         ],
         "responses": {
-          "401": { "$ref": "#/components/responses/Unauthorized" },
-          "403": { "$ref": "#/components/responses/Forbidden" },
-          "429": { "$ref": "#/components/responses/TooManyRequests" },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
           "200": {
             "description": "Streams plus the total count.",
             "content": {
               "application/json": {
-                "schema": { "$ref": "#/components/schemas/AddressStreamsResponse" }
+                "schema": {
+                  "$ref": "#/components/schemas/AddressStreamsResponse"
+                }
               }
             }
           },
-          "400": { "$ref": "#/components/responses/BadRequest" }
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          }
         }
       }
     },
     "/api/ingest/stats": {
       "get": {
         "operationId": "getIngestStats",
-        "security": [{ "ApiKeyAuth": [] }, { "LegacyBearer": [] }],
+        "security": [
+          {
+            "ApiKeyAuth": []
+          },
+          {
+            "LegacyBearer": []
+          }
+        ],
         "x-required-scope": "operator:admin",
         "summary": "Parallel-ingest accounting for the last tick",
-        "tags": ["Observability"],
+        "tags": [
+          "Observability"
+        ],
         "responses": {
-          "401": { "$ref": "#/components/responses/Unauthorized" },
-          "403": { "$ref": "#/components/responses/Forbidden" },
-          "429": { "$ref": "#/components/responses/TooManyRequests" },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
           "200": {
             "description": "Ingest statistics.",
             "content": {
               "application/json": {
-                "schema": { "$ref": "#/components/schemas/IngestStats" }
+                "schema": {
+                  "$ref": "#/components/schemas/IngestStats"
+                }
               }
             }
           },
-          "503": { "$ref": "#/components/responses/ServiceUnavailable" }
+          "503": {
+            "$ref": "#/components/responses/ServiceUnavailable"
+          }
         }
       }
     },
     "/api/outbox/consumers": {
       "get": {
         "operationId": "listOutboxConsumers",
-        "security": [{ "ApiKeyAuth": [] }, { "LegacyBearer": [] }],
+        "security": [
+          {
+            "ApiKeyAuth": []
+          },
+          {
+            "LegacyBearer": []
+          }
+        ],
         "x-required-scope": "outbox:replay",
         "summary": "Registered outbox consumers",
-        "tags": ["Outbox"],
+        "tags": [
+          "Outbox"
+        ],
         "responses": {
-          "401": { "$ref": "#/components/responses/Unauthorized" },
-          "403": { "$ref": "#/components/responses/Forbidden" },
-          "429": { "$ref": "#/components/responses/TooManyRequests" },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
           "200": {
             "description": "Consumers, oldest first.",
             "content": {
               "application/json": {
-                "schema": { "type": "array", "items": { "$ref": "#/components/schemas/OutboxConsumer" } }
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/OutboxConsumer"
+                  }
+                }
               }
             }
           }
@@ -331,94 +582,163 @@
     "/api/outbox/consumers/{id}": {
       "get": {
         "operationId": "getOutboxConsumer",
-        "security": [{ "ApiKeyAuth": [] }, { "LegacyBearer": [] }],
+        "security": [
+          {
+            "ApiKeyAuth": []
+          },
+          {
+            "LegacyBearer": []
+          }
+        ],
         "x-required-scope": "outbox:replay",
         "summary": "One outbox consumer",
-        "tags": ["Outbox"],
+        "tags": [
+          "Outbox"
+        ],
         "parameters": [
           {
             "name": "id",
             "in": "path",
             "required": true,
-            "schema": { "type": "string" }
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
-          "401": { "$ref": "#/components/responses/Unauthorized" },
-          "403": { "$ref": "#/components/responses/Forbidden" },
-          "429": { "$ref": "#/components/responses/TooManyRequests" },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
           "200": {
             "description": "The consumer.",
             "content": {
               "application/json": {
-                "schema": { "$ref": "#/components/schemas/OutboxConsumer" }
+                "schema": {
+                  "$ref": "#/components/schemas/OutboxConsumer"
+                }
               }
             }
           },
-          "404": { "$ref": "#/components/responses/NotFound" }
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
         }
       }
     },
     "/api/outbox/intents": {
       "get": {
         "operationId": "listOutboxIntents",
-        "security": [{ "ApiKeyAuth": [] }, { "LegacyBearer": [] }],
+        "security": [
+          {
+            "ApiKeyAuth": []
+          },
+          {
+            "LegacyBearer": []
+          }
+        ],
         "x-required-scope": "outbox:replay",
         "summary": "Delivery intents, optionally filtered by state or consumer",
-        "tags": ["Outbox"],
+        "tags": [
+          "Outbox"
+        ],
         "parameters": [
           {
             "name": "state",
             "in": "query",
             "required": false,
-            "schema": { "$ref": "#/components/schemas/OutboxState" }
+            "schema": {
+              "$ref": "#/components/schemas/OutboxState"
+            }
           },
           {
             "name": "consumer",
             "in": "query",
             "required": false,
-            "schema": { "type": "string" }
+            "schema": {
+              "type": "string"
+            }
           },
           {
             "name": "limit",
             "in": "query",
             "required": false,
             "description": "Page size, 1-500. Invalid values fall back to 50.",
-            "schema": { "type": "integer", "minimum": 1, "maximum": 500, "default": 50 }
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 500,
+              "default": 50
+            }
           }
         ],
         "responses": {
-          "401": { "$ref": "#/components/responses/Unauthorized" },
-          "403": { "$ref": "#/components/responses/Forbidden" },
-          "429": { "$ref": "#/components/responses/TooManyRequests" },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
           "200": {
             "description": "Matching intents, oldest id first.",
             "content": {
               "application/json": {
-                "schema": { "type": "array", "items": { "$ref": "#/components/schemas/OutboxIntent" } }
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/OutboxIntent"
+                  }
+                }
               }
             }
           },
-          "400": { "$ref": "#/components/responses/BadRequest" }
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          }
         }
       }
     },
     "/api/outbox/stats": {
       "get": {
         "operationId": "getOutboxStats",
-        "security": [{ "ApiKeyAuth": [] }, { "LegacyBearer": [] }],
+        "security": [
+          {
+            "ApiKeyAuth": []
+          },
+          {
+            "LegacyBearer": []
+          }
+        ],
         "x-required-scope": "outbox:replay",
         "summary": "Outbox depth by state and replay high-water mark",
-        "tags": ["Outbox"],
+        "tags": [
+          "Outbox"
+        ],
         "responses": {
-          "401": { "$ref": "#/components/responses/Unauthorized" },
-          "403": { "$ref": "#/components/responses/Forbidden" },
-          "429": { "$ref": "#/components/responses/TooManyRequests" },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
           "200": {
             "description": "Outbox counters.",
             "content": {
               "application/json": {
-                "schema": { "$ref": "#/components/schemas/OutboxStats" }
+                "schema": {
+                  "$ref": "#/components/schemas/OutboxStats"
+                }
               }
             }
           }
@@ -428,20 +748,40 @@
     "/api/webhooks/endpoints": {
       "get": {
         "operationId": "listWebhookEndpoints",
-        "security": [{ "ApiKeyAuth": [] }, { "LegacyBearer": [] }],
+        "security": [
+          {
+            "ApiKeyAuth": []
+          },
+          {
+            "LegacyBearer": []
+          }
+        ],
         "x-required-scope": "webhooks:admin",
         "summary": "Registered webhook endpoints",
         "description": "Administrative surface: responses include the endpoint's signing secret so an operator can verify deliveries.",
-        "tags": ["Webhooks"],
+        "tags": [
+          "Webhooks"
+        ],
         "responses": {
-          "401": { "$ref": "#/components/responses/Unauthorized" },
-          "403": { "$ref": "#/components/responses/Forbidden" },
-          "429": { "$ref": "#/components/responses/TooManyRequests" },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
           "200": {
             "description": "Endpoints, newest first.",
             "content": {
               "application/json": {
-                "schema": { "type": "array", "items": { "$ref": "#/components/schemas/WebhookEndpoint" } }
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/WebhookEndpoint"
+                  }
+                }
               }
             }
           }
@@ -451,59 +791,105 @@
     "/api/webhooks/endpoints/{id}": {
       "get": {
         "operationId": "getWebhookEndpoint",
-        "security": [{ "ApiKeyAuth": [] }, { "LegacyBearer": [] }],
+        "security": [
+          {
+            "ApiKeyAuth": []
+          },
+          {
+            "LegacyBearer": []
+          }
+        ],
         "x-required-scope": "webhooks:admin",
         "summary": "One webhook endpoint (includes its signing secret)",
-        "tags": ["Webhooks"],
+        "tags": [
+          "Webhooks"
+        ],
         "parameters": [
           {
             "name": "id",
             "in": "path",
             "required": true,
-            "schema": { "type": "string" }
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
-          "401": { "$ref": "#/components/responses/Unauthorized" },
-          "403": { "$ref": "#/components/responses/Forbidden" },
-          "429": { "$ref": "#/components/responses/TooManyRequests" },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
           "200": {
             "description": "The endpoint.",
             "content": {
               "application/json": {
-                "schema": { "$ref": "#/components/schemas/WebhookEndpoint" }
+                "schema": {
+                  "$ref": "#/components/schemas/WebhookEndpoint"
+                }
               }
             }
           },
-          "404": { "$ref": "#/components/responses/NotFound" }
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
         }
       }
     },
     "/api/webhooks/deliveries": {
       "get": {
         "operationId": "listWebhookDeliveries",
-        "security": [{ "ApiKeyAuth": [] }, { "LegacyBearer": [] }],
+        "security": [
+          {
+            "ApiKeyAuth": []
+          },
+          {
+            "LegacyBearer": []
+          }
+        ],
         "x-required-scope": "webhooks:admin",
         "summary": "Recent webhook delivery attempts",
-        "tags": ["Webhooks"],
+        "tags": [
+          "Webhooks"
+        ],
         "parameters": [
           {
             "name": "limit",
             "in": "query",
             "required": false,
             "description": "Page size, clamped to 1-100. Defaults to 50.",
-            "schema": { "type": "integer", "minimum": 1, "maximum": 100, "default": 50 }
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 50
+            }
           }
         ],
         "responses": {
-          "401": { "$ref": "#/components/responses/Unauthorized" },
-          "403": { "$ref": "#/components/responses/Forbidden" },
-          "429": { "$ref": "#/components/responses/TooManyRequests" },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
           "200": {
             "description": "Deliveries, newest first.",
             "content": {
               "application/json": {
-                "schema": { "type": "array", "items": { "$ref": "#/components/schemas/WebhookDelivery" } }
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/WebhookDelivery"
+                  }
+                }
               }
             }
           }
@@ -513,28 +899,53 @@
     "/api/webhooks/dlq": {
       "get": {
         "operationId": "listWebhookDeadLetters",
-        "security": [{ "ApiKeyAuth": [] }, { "LegacyBearer": [] }],
+        "security": [
+          {
+            "ApiKeyAuth": []
+          },
+          {
+            "LegacyBearer": []
+          }
+        ],
         "x-required-scope": "webhooks:admin",
         "summary": "Webhook dead-letter queue",
-        "tags": ["Webhooks"],
+        "tags": [
+          "Webhooks"
+        ],
         "parameters": [
           {
             "name": "limit",
             "in": "query",
             "required": false,
             "description": "Page size, clamped to 1-100. Defaults to 50.",
-            "schema": { "type": "integer", "minimum": 1, "maximum": 100, "default": 50 }
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 50
+            }
           }
         ],
         "responses": {
-          "401": { "$ref": "#/components/responses/Unauthorized" },
-          "403": { "$ref": "#/components/responses/Forbidden" },
-          "429": { "$ref": "#/components/responses/TooManyRequests" },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
           "200": {
             "description": "Dead-letter items, newest first.",
             "content": {
               "application/json": {
-                "schema": { "type": "array", "items": { "$ref": "#/components/schemas/WebhookDeadLetterItem" } }
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/WebhookDeadLetterItem"
+                  }
+                }
               }
             }
           }
@@ -544,56 +955,99 @@
     "/api/traces/correlate": {
       "get": {
         "operationId": "getTraceCorrelation",
-        "security": [{ "ApiKeyAuth": [] }, { "LegacyBearer": [] }],
+        "security": [
+          {
+            "ApiKeyAuth": []
+          },
+          {
+            "LegacyBearer": []
+          }
+        ],
         "x-required-scope": "operator:admin",
         "summary": "Look up a registered trace correlation by transaction hash or stream id",
-        "tags": ["Traces"],
+        "tags": [
+          "Traces"
+        ],
         "parameters": [
           {
             "name": "txHash",
             "in": "query",
             "required": false,
-            "schema": { "type": "string" }
+            "schema": {
+              "type": "string"
+            }
           },
           {
             "name": "streamId",
             "in": "query",
             "required": false,
-            "schema": { "type": "string" }
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
-          "401": { "$ref": "#/components/responses/Unauthorized" },
-          "403": { "$ref": "#/components/responses/Forbidden" },
-          "429": { "$ref": "#/components/responses/TooManyRequests" },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
           "200": {
             "description": "The stored span context.",
             "content": {
               "application/json": {
-                "schema": { "$ref": "#/components/schemas/TraceCorrelationResponse" }
+                "schema": {
+                  "$ref": "#/components/schemas/TraceCorrelationResponse"
+                }
               }
             }
           },
-          "404": { "$ref": "#/components/responses/NotFound" }
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
         }
       }
     },
     "/api/wasm/plugins": {
       "get": {
         "operationId": "listWasmPlugins",
-        "security": [{ "ApiKeyAuth": [] }, { "LegacyBearer": [] }],
+        "security": [
+          {
+            "ApiKeyAuth": []
+          },
+          {
+            "LegacyBearer": []
+          }
+        ],
         "x-required-scope": "operator:admin",
         "summary": "Registered WASM plugins (only present when a dispatcher is configured)",
-        "tags": ["WASM plugins"],
+        "tags": [
+          "WASM plugins"
+        ],
         "responses": {
-          "401": { "$ref": "#/components/responses/Unauthorized" },
-          "403": { "$ref": "#/components/responses/Forbidden" },
-          "429": { "$ref": "#/components/responses/TooManyRequests" },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
           "200": {
             "description": "Plugins, newest first. Plugin bytes are not returned, only their size.",
             "content": {
               "application/json": {
-                "schema": { "type": "array", "items": { "$ref": "#/components/schemas/WasmPluginSummary" } }
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/WasmPluginSummary"
+                  }
+                }
               }
             }
           }
@@ -603,19 +1057,39 @@
     "/api/wasm/fallbacks": {
       "get": {
         "operationId": "listWasmFallbacks",
-        "security": [{ "ApiKeyAuth": [] }, { "LegacyBearer": [] }],
+        "security": [
+          {
+            "ApiKeyAuth": []
+          },
+          {
+            "LegacyBearer": []
+          }
+        ],
         "x-required-scope": "operator:admin",
         "summary": "Last 100 WASM plugin fallbacks (only present when a dispatcher is configured)",
-        "tags": ["WASM plugins"],
+        "tags": [
+          "WASM plugins"
+        ],
         "responses": {
-          "401": { "$ref": "#/components/responses/Unauthorized" },
-          "403": { "$ref": "#/components/responses/Forbidden" },
-          "429": { "$ref": "#/components/responses/TooManyRequests" },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
           "200": {
             "description": "Fallback alerts, oldest first.",
             "content": {
               "application/json": {
-                "schema": { "type": "array", "items": { "$ref": "#/components/schemas/WasmFallbackAlert" } }
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/WasmFallbackAlert"
+                  }
+                }
               }
             }
           }
@@ -625,20 +1099,37 @@
     "/graphql": {
       "get": {
         "operationId": "getGraphql",
-        "security": [{ "ApiKeyAuth": [] }, { "LegacyBearer": [] }],
+        "security": [
+          {
+            "ApiKeyAuth": []
+          },
+          {
+            "LegacyBearer": []
+          }
+        ],
         "x-required-scope": "streams:read",
         "summary": "Ad-hoc GraphQL queries are not supported",
         "description": "Always answers 400 with the list of allowlisted persisted query ids.",
-        "tags": ["GraphQL"],
+        "tags": [
+          "GraphQL"
+        ],
         "responses": {
-          "401": { "$ref": "#/components/responses/Unauthorized" },
-          "403": { "$ref": "#/components/responses/Forbidden" },
-          "429": { "$ref": "#/components/responses/TooManyRequests" },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
           "400": {
             "description": "Ad-hoc queries are rejected; use `POST /graphql` with a persisted `queryId`.",
             "content": {
               "application/json": {
-                "schema": { "$ref": "#/components/schemas/GraphQLResponse" }
+                "schema": {
+                  "$ref": "#/components/schemas/GraphQLResponse"
+                }
               }
             }
           }
@@ -650,13 +1141,17 @@
         "operationId": "getGraphqlSchema",
         "security": [],
         "summary": "GraphQL schema SDL",
-        "tags": ["GraphQL"],
+        "tags": [
+          "GraphQL"
+        ],
         "responses": {
           "200": {
             "description": "The schema SDL served verbatim.",
             "content": {
               "text/plain": {
-                "schema": { "type": "string" }
+                "schema": {
+                  "type": "string"
+                }
               }
             }
           }
@@ -666,50 +1161,139 @@
     "/api/audit/export": {
       "get": {
         "operationId": "getAuditExport",
-        "security": [{ "ApiKeyAuth": [] }, { "LegacyBearer": [] }],
+        "security": [
+          {
+            "ApiKeyAuth": []
+          },
+          {
+            "LegacyBearer": []
+          }
+        ],
         "x-required-scope": "operator:admin",
         "summary": "Signed, hash-chained audit log export page (governance + stream events)",
-        "tags": ["Audit"],
+        "tags": [
+          "Audit"
+        ],
         "parameters": [
-          { "name": "fromLedger", "in": "query", "required": false, "description": "First ledger of the range (default: certified history start).", "schema": { "type": "integer", "minimum": 0 } },
-          { "name": "toLedger", "in": "query", "required": false, "description": "Last ledger of the range (default: indexed-through ledger).", "schema": { "type": "integer", "minimum": 0 } },
-          { "name": "limit", "in": "query", "required": false, "description": "Records per page.", "schema": { "type": "integer", "minimum": 1, "maximum": 10000, "default": 1000 } },
-          { "name": "cursor", "in": "query", "required": false, "description": "HMAC-signed nextCursor from the previous page's manifest; resumes the hash chain. Altered cursors are refused.", "schema": { "type": "string" } },
-          { "name": "format", "in": "query", "required": false, "description": "json bundle, csv records, or manifest only.", "schema": { "type": "string", "enum": ["json", "csv", "manifest"], "default": "json" } }
+          {
+            "name": "fromLedger",
+            "in": "query",
+            "required": false,
+            "description": "First ledger of the range (default: certified history start).",
+            "schema": {
+              "type": "integer",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "toLedger",
+            "in": "query",
+            "required": false,
+            "description": "Last ledger of the range (default: indexed-through ledger).",
+            "schema": {
+              "type": "integer",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "description": "Records per page.",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 10000,
+              "default": 1000
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "description": "HMAC-signed nextCursor from the previous page's manifest; resumes the hash chain. Altered cursors are refused.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "format",
+            "in": "query",
+            "required": false,
+            "description": "json bundle, csv records, or manifest only.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "json",
+                "csv",
+                "manifest"
+              ],
+              "default": "json"
+            }
+          }
         ],
         "responses": {
           "200": {
             "description": "One signed export page. format=csv returns text/csv records with x-audit-chain-head / x-audit-next-cursor headers; format=manifest returns the manifest alone.",
             "content": {
               "application/json": {
-                "schema": { "$ref": "#/components/schemas/AuditBundle" }
+                "schema": {
+                  "$ref": "#/components/schemas/AuditBundle"
+                }
               }
             }
           },
-          "400": { "$ref": "#/components/responses/BadRequest" },
-          "401": { "$ref": "#/components/responses/Unauthorized" },
-          "403": { "$ref": "#/components/responses/Forbidden" },
-          "429": { "description": "Per-client export rate limit exceeded; see Retry-After." },
-          "503": { "$ref": "#/components/responses/ServiceUnavailable" }
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "429": {
+            "description": "Per-client export rate limit exceeded; see Retry-After."
+          },
+          "503": {
+            "$ref": "#/components/responses/ServiceUnavailable"
+          }
         }
       }
     },
     "/metrics": {
       "get": {
         "operationId": "getMetrics",
-        "security": [{ "ApiKeyAuth": [] }, { "LegacyBearer": [] }],
+        "security": [
+          {
+            "ApiKeyAuth": []
+          },
+          {
+            "LegacyBearer": []
+          }
+        ],
         "x-required-scope": "operator:admin",
         "summary": "Prometheus text exposition",
-        "tags": ["Observability"],
+        "tags": [
+          "Observability"
+        ],
         "responses": {
-          "401": { "$ref": "#/components/responses/Unauthorized" },
-          "403": { "$ref": "#/components/responses/Forbidden" },
-          "429": { "$ref": "#/components/responses/TooManyRequests" },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
           "200": {
             "description": "Prometheus exposition format. When no outbox metrics are configured the body is a single comment line.",
             "content": {
               "text/plain": {
-                "schema": { "type": "string" }
+                "schema": {
+                  "type": "string"
+                }
               }
             }
           }
@@ -721,19 +1305,47 @@
         "operationId": "listApiKeys",
         "summary": "List the calling tenant's API keys (metadata only)",
         "description": "Requires the `keys:admin` scope (or the admin token with `tenant_id`). Plaintext keys are shown once at creation/rotation and never again; only the public prefix is listed.",
-        "tags": ["API Keys"],
-        "security": [{ "ApiKeyAuth": [] }, { "LegacyBearer": [] }],
+        "tags": [
+          "API Keys"
+        ],
+        "security": [
+          {
+            "ApiKeyAuth": []
+          },
+          {
+            "LegacyBearer": []
+          }
+        ],
         "x-required-scope": "keys:admin",
         "parameters": [
-          { "name": "tenant_id", "in": "query", "required": false, "schema": { "type": "string" } }
+          {
+            "name": "tenant_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
         ],
         "responses": {
-          "401": { "$ref": "#/components/responses/Unauthorized" },
-          "403": { "$ref": "#/components/responses/Forbidden" },
-          "429": { "$ref": "#/components/responses/TooManyRequests" },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
           "200": {
             "description": "The tenant's keys, oldest first.",
-            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ApiKeyList" } } }
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiKeyList"
+                }
+              }
+            }
           }
         }
       }
@@ -743,21 +1355,65 @@
         "operationId": "getApiKeyUsage",
         "summary": "Hourly usage metering for the calling tenant",
         "description": "Requests bucketed by hour, key, route template and status. Route labels never contain addresses or amounts. `metering.dropped` counts events dropped because the bounded metering buffer was full.",
-        "tags": ["API Keys"],
-        "security": [{ "ApiKeyAuth": [] }, { "LegacyBearer": [] }],
+        "tags": [
+          "API Keys"
+        ],
+        "security": [
+          {
+            "ApiKeyAuth": []
+          },
+          {
+            "LegacyBearer": []
+          }
+        ],
         "x-required-scope": "keys:admin",
         "parameters": [
-          { "name": "tenant_id", "in": "query", "required": false, "schema": { "type": "string" } },
-          { "name": "from", "in": "query", "required": false, "schema": { "type": "string", "format": "date-time" } },
-          { "name": "to", "in": "query", "required": false, "schema": { "type": "string", "format": "date-time" } }
+          {
+            "name": "tenant_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "from",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            }
+          }
         ],
         "responses": {
-          "401": { "$ref": "#/components/responses/Unauthorized" },
-          "403": { "$ref": "#/components/responses/Forbidden" },
-          "429": { "$ref": "#/components/responses/TooManyRequests" },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
           "200": {
             "description": "Hourly usage buckets for the tenant.",
-            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ApiKeyUsage" } } }
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiKeyUsage"
+                }
+              }
+            }
           }
         }
       }
@@ -767,22 +1423,390 @@
         "operationId": "getApiKeyAudit",
         "summary": "Key lifecycle audit log for the calling tenant",
         "description": "Create, rotate and revoke events, newest first.",
-        "tags": ["API Keys"],
-        "security": [{ "ApiKeyAuth": [] }, { "LegacyBearer": [] }],
+        "tags": [
+          "API Keys"
+        ],
+        "security": [
+          {
+            "ApiKeyAuth": []
+          },
+          {
+            "LegacyBearer": []
+          }
+        ],
         "x-required-scope": "keys:admin",
         "parameters": [
-          { "name": "tenant_id", "in": "query", "required": false, "schema": { "type": "string" } },
-          { "name": "limit", "in": "query", "required": false, "schema": { "type": "integer", "minimum": 1, "maximum": 500 } }
+          {
+            "name": "tenant_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 500
+            }
+          }
         ],
         "responses": {
-          "401": { "$ref": "#/components/responses/Unauthorized" },
-          "403": { "$ref": "#/components/responses/Forbidden" },
-          "429": { "$ref": "#/components/responses/TooManyRequests" },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
           "200": {
             "description": "Audit entries for the tenant.",
-            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ApiKeyAudit" } } }
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiKeyAudit"
+                }
+              }
+            }
           }
         }
+      }
+    },
+    "/api/webhooks/endpoints/{id}/keys": {
+      "get": {
+        "operationId": "listWebhookSigningKeys",
+        "summary": "List signing keys for a webhook endpoint (no plaintext secrets)",
+        "tags": [
+          "Webhooks"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Signing key metadata",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Registry unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "string"
+                    }
+                  },
+                  "additionalProperties": true
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/webhooks/endpoints/{id}/deliveries": {
+      "get": {
+        "operationId": "inspectWebhookEndpointDeliveries",
+        "summary": "Inspect delivery attempts, latency, response snippet, and dead-letter state",
+        "tags": [
+          "Webhooks"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Delivery attempts",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Registry unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "string"
+                    }
+                  },
+                  "additionalProperties": true
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/webhooks/audit": {
+      "get": {
+        "operationId": "listWebhookAuditLogs",
+        "summary": "List tenant-scoped webhook self-service audit logs",
+        "tags": [
+          "Webhooks"
+        ],
+        "responses": {
+          "200": {
+            "description": "Audit log entries",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Registry unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "string"
+                    }
+                  },
+                  "additionalProperties": true
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/integrations/events/poll": {
+      "get": {
+        "operationId": "pollIntegrationEvents",
+        "summary": "Cursor-paginated polling fallback for Zapier, Make, and n8n with stable dedupe keys",
+        "tags": [
+          "Integrations"
+        ],
+        "responses": {
+          "200": {
+            "description": "Polled events page",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "410": {
+            "description": "Cursor expired; resync required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required: streams:read API key or tenant webhook key",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "ApiKeyAuth": []
+          }
+        ]
+      }
+    },
+    "/api/integrations/streams": {
+      "get": {
+        "operationId": "listIntegrationStreamsByAddress",
+        "summary": "List streams for an address with bounded pagination",
+        "tags": [
+          "Integrations"
+        ],
+        "responses": {
+          "200": {
+            "description": "Streams list",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Missing address",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "string"
+                    }
+                  },
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required: streams:read API key or tenant webhook key",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "ApiKeyAuth": []
+          }
+        ]
+      }
+    },
+    "/api/integrations/streams/{id}": {
+      "get": {
+        "operationId": "getIntegrationStreamSnapshot",
+        "summary": "Look up a stream and compute its accrual snapshot",
+        "tags": [
+          "Integrations"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Stream and accrual snapshot",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Stream not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "string"
+                    }
+                  },
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required: streams:read API key or tenant webhook key",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "ApiKeyAuth": []
+          }
+        ]
       }
     }
   },
@@ -806,7 +1830,10 @@
         "in": "path",
         "required": true,
         "description": "Unsigned integer stream id.",
-        "schema": { "type": "string", "pattern": "^\\d+$" }
+        "schema": {
+          "type": "string",
+          "pattern": "^\\d+$"
+        }
       }
     },
     "responses": {
@@ -814,7 +1841,9 @@
         "description": "Invalid parameter.",
         "content": {
           "application/json": {
-            "schema": { "$ref": "#/components/schemas/ErrorResponse" }
+            "schema": {
+              "$ref": "#/components/schemas/ErrorResponse"
+            }
           }
         }
       },
@@ -822,7 +1851,9 @@
         "description": "The requested resource does not exist.",
         "content": {
           "application/json": {
-            "schema": { "$ref": "#/components/schemas/ErrorResponse" }
+            "schema": {
+              "$ref": "#/components/schemas/ErrorResponse"
+            }
           }
         }
       },
@@ -830,30 +1861,54 @@
         "description": "The feature is not configured in this process.",
         "content": {
           "application/json": {
-            "schema": { "$ref": "#/components/schemas/ErrorResponse" }
+            "schema": {
+              "$ref": "#/components/schemas/ErrorResponse"
+            }
           }
         }
       },
       "Unauthorized": {
         "description": "Missing, invalid, revoked or expired API key. Body `code` is `unauthorized`, `api_key_revoked` or `api_key_expired`.",
-        "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ApiKeyErrorResponse" } } }
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ApiKeyErrorResponse"
+            }
+          }
+        }
       },
       "Forbidden": {
         "description": "The API key does not carry the operation's required scope (`code: insufficient_scope`, with `required_scope`).",
-        "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ApiKeyErrorResponse" } } }
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ApiKeyErrorResponse"
+            }
+          }
+        }
       },
       "TooManyRequests": {
         "description": "Per-key rate limit (`code: rate_limited`, minute window) or hourly quota (`code: quota_exceeded`) exhausted. `Retry-After` and `retry_after_seconds` say when to retry; `X-RateLimit-*` / `X-Quota-*` headers carry the budget.",
-        "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ApiKeyErrorResponse" } } }
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ApiKeyErrorResponse"
+            }
+          }
+        }
       }
     },
     "schemas": {
       "ErrorResponse": {
         "type": "object",
         "additionalProperties": false,
-        "required": ["error"],
+        "required": [
+          "error"
+        ],
         "properties": {
-          "error": { "type": "string" }
+          "error": {
+            "type": "string"
+          }
         }
       },
       "Stream": {
@@ -875,101 +1930,329 @@
           "updatedAt"
         ],
         "properties": {
-          "id": { "type": "string" },
-          "streamId": { "type": "string" },
-          "sender": { "type": ["string", "null"] },
-          "recipient": { "type": ["string", "null"] },
-          "token": { "type": ["string", "null"] },
-          "deposit": { "type": ["string", "null"] },
-          "withdrawn": { "type": "string" },
-          "startTime": { "type": ["string", "null"] },
-          "endTime": { "type": ["string", "null"] },
-          "cancelable": { "type": ["boolean", "null"] },
-          "status": { "type": "string" },
-          "cancelled_by": { "type": ["string", "null"] },
-          "recipient_amount": { "type": ["string", "null"] },
-          "sender_amount": { "type": ["string", "null"] },
-          "refund_target": { "type": ["string", "null"] },
-          "lastLedger": { "type": "integer" },
-          "updatedAt": { "type": "string" }
+          "id": {
+            "type": "string"
+          },
+          "streamId": {
+            "type": "string"
+          },
+          "sender": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "recipient": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "token": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "deposit": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "withdrawn": {
+            "type": "string"
+          },
+          "startTime": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "endTime": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "cancelable": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "status": {
+            "type": "string"
+          },
+          "cancelled_by": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "recipient_amount": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "sender_amount": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "refund_target": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "lastLedger": {
+            "type": "integer"
+          },
+          "updatedAt": {
+            "type": "string"
+          }
         }
       },
       "SseEvent": {
         "type": "object",
         "additionalProperties": false,
         "description": "JSON body of one Server-Sent Events `data:` frame. Mirrors `StreamServerEvent`, except `streamId` is nullable on the wire.",
-        "required": ["id", "streamId", "eventType", "ledger", "ledgerClosedAt", "data"],
+        "required": [
+          "id",
+          "streamId",
+          "eventType",
+          "ledger",
+          "ledgerClosedAt",
+          "data"
+        ],
         "properties": {
-          "id": { "type": "string" },
-          "streamId": { "type": ["string", "null"] },
-          "eventType": { "type": "string" },
-          "ledger": { "type": "integer" },
-          "ledgerClosedAt": { "type": "string" },
-          "data": { "type": "object", "additionalProperties": true },
-          "stream": { "$ref": "#/components/schemas/Stream" }
+          "id": {
+            "type": "string"
+          },
+          "streamId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "eventType": {
+            "type": "string"
+          },
+          "ledger": {
+            "type": "integer"
+          },
+          "ledgerClosedAt": {
+            "type": "string"
+          },
+          "data": {
+            "type": "object",
+            "additionalProperties": true
+          },
+          "stream": {
+            "$ref": "#/components/schemas/Stream"
+          }
         }
       },
       "StreamHistoryEvent": {
         "type": "object",
         "additionalProperties": false,
-        "required": ["id", "stream_id", "event_type", "ledger", "ledger_closed_at", "tx_hash", "trace_id", "span_id", "payload"],
+        "required": [
+          "id",
+          "stream_id",
+          "event_type",
+          "ledger",
+          "ledger_closed_at",
+          "tx_hash",
+          "trace_id",
+          "span_id",
+          "payload"
+        ],
         "properties": {
-          "id": { "type": "string" },
-          "stream_id": { "type": "string" },
-          "event_type": { "type": "string" },
-          "ledger": { "type": "integer" },
-          "ledger_closed_at": { "type": "string" },
-          "tx_hash": { "type": ["string", "null"] },
-          "trace_id": { "type": ["string", "null"] },
-          "span_id": { "type": ["string", "null"] },
+          "id": {
+            "type": "string"
+          },
+          "stream_id": {
+            "type": "string"
+          },
+          "event_type": {
+            "type": "string"
+          },
+          "ledger": {
+            "type": "integer"
+          },
+          "ledger_closed_at": {
+            "type": "string"
+          },
+          "tx_hash": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "trace_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "span_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "payload": {}
         }
       },
       "OutboxReplayPage": {
         "type": "object",
         "additionalProperties": false,
-        "required": ["events", "next_cursor"],
+        "required": [
+          "events",
+          "next_cursor"
+        ],
         "properties": {
-          "events": { "type": "array", "items": { "$ref": "#/components/schemas/OutboxReplayEvent" } },
-          "next_cursor": { "type": ["integer", "null"] }
+          "events": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OutboxReplayEvent"
+            }
+          },
+          "next_cursor": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          }
         }
       },
       "OutboxReplayEvent": {
         "type": "object",
         "additionalProperties": false,
-        "required": ["seq", "idempotency_key", "event_id", "stream_id", "name", "ledger", "ledger_closed_at", "tx_hash", "ledger_cursor", "payload", "ingested_at"],
+        "required": [
+          "seq",
+          "idempotency_key",
+          "event_id",
+          "stream_id",
+          "name",
+          "ledger",
+          "ledger_closed_at",
+          "tx_hash",
+          "ledger_cursor",
+          "payload",
+          "ingested_at"
+        ],
         "properties": {
-          "seq": { "type": "integer" },
-          "idempotency_key": { "type": "string" },
-          "event_id": { "type": "string" },
-          "stream_id": { "type": ["string", "null"] },
-          "name": { "type": "string" },
-          "ledger": { "type": "integer" },
-          "ledger_closed_at": { "type": "string" },
-          "tx_hash": { "type": ["string", "null"] },
-          "ledger_cursor": { "type": "string" },
-          "payload": { "type": "object", "additionalProperties": true },
-          "ingested_at": { "type": "string" }
+          "seq": {
+            "type": "integer"
+          },
+          "idempotency_key": {
+            "type": "string"
+          },
+          "event_id": {
+            "type": "string"
+          },
+          "stream_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "name": {
+            "type": "string"
+          },
+          "ledger": {
+            "type": "integer"
+          },
+          "ledger_closed_at": {
+            "type": "string"
+          },
+          "tx_hash": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "ledger_cursor": {
+            "type": "string"
+          },
+          "payload": {
+            "type": "object",
+            "additionalProperties": true
+          },
+          "ingested_at": {
+            "type": "string"
+          }
         }
       },
       "OutboxConsumer": {
         "type": "object",
         "additionalProperties": false,
-        "required": ["id", "kind", "url", "secret", "max_attempts", "rate_limit_per_sec", "status", "created_at"],
+        "required": [
+          "id",
+          "kind",
+          "url",
+          "secret",
+          "max_attempts",
+          "rate_limit_per_sec",
+          "status",
+          "created_at"
+        ],
         "properties": {
-          "id": { "type": "string" },
-          "kind": { "type": "string", "enum": ["push", "pull"] },
-          "url": { "type": ["string", "null"] },
-          "secret": { "type": ["string", "null"] },
-          "max_attempts": { "type": "integer" },
-          "rate_limit_per_sec": { "type": ["number", "null"] },
-          "status": { "type": "string", "enum": ["active", "disabled"] },
-          "created_at": { "type": "string" }
+          "id": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "push",
+              "pull"
+            ]
+          },
+          "url": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "secret": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "max_attempts": {
+            "type": "integer"
+          },
+          "rate_limit_per_sec": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "active",
+              "disabled"
+            ]
+          },
+          "created_at": {
+            "type": "string"
+          }
         }
       },
       "OutboxState": {
         "type": "string",
-        "enum": ["pending", "in_flight", "delivered", "dead"]
+        "enum": [
+          "pending",
+          "in_flight",
+          "delivered",
+          "dead"
+        ]
       },
       "OutboxIntent": {
         "type": "object",
@@ -995,146 +2278,413 @@
           "payload"
         ],
         "properties": {
-          "id": { "type": "integer" },
-          "event_seq": { "type": "integer" },
-          "consumer_id": { "type": "string" },
-          "idempotency_key": { "type": "string" },
-          "state": { "$ref": "#/components/schemas/OutboxState" },
-          "attempts": { "type": "integer" },
-          "next_retry_at": { "type": "integer" },
-          "claimed_at": { "type": ["integer", "null"] },
-          "claim_token": { "type": ["string", "null"] },
-          "delivered_at": { "type": ["string", "null"] },
-          "dead_reason": { "type": ["string", "null"] },
-          "last_error": { "type": ["string", "null"] },
-          "created_at": { "type": "string" },
-          "event_id": { "type": "string" },
-          "stream_id": { "type": ["string", "null"] },
-          "name": { "type": "string" },
-          "ledger": { "type": "integer" },
-          "payload": { "type": "object", "additionalProperties": true }
+          "id": {
+            "type": "integer"
+          },
+          "event_seq": {
+            "type": "integer"
+          },
+          "consumer_id": {
+            "type": "string"
+          },
+          "idempotency_key": {
+            "type": "string"
+          },
+          "state": {
+            "$ref": "#/components/schemas/OutboxState"
+          },
+          "attempts": {
+            "type": "integer"
+          },
+          "next_retry_at": {
+            "type": "integer"
+          },
+          "claimed_at": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "claim_token": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "delivered_at": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "dead_reason": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "last_error": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "created_at": {
+            "type": "string"
+          },
+          "event_id": {
+            "type": "string"
+          },
+          "stream_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "name": {
+            "type": "string"
+          },
+          "ledger": {
+            "type": "integer"
+          },
+          "payload": {
+            "type": "object",
+            "additionalProperties": true
+          }
         }
       },
       "OutboxStats": {
         "type": "object",
         "additionalProperties": false,
-        "required": ["events", "depth", "oldestPendingAgeMs", "maxSeq"],
+        "required": [
+          "events",
+          "depth",
+          "oldestPendingAgeMs",
+          "maxSeq"
+        ],
         "properties": {
-          "events": { "type": "integer" },
+          "events": {
+            "type": "integer"
+          },
           "depth": {
             "type": "object",
             "additionalProperties": false,
-            "required": ["pending", "in_flight", "delivered", "dead"],
+            "required": [
+              "pending",
+              "in_flight",
+              "delivered",
+              "dead"
+            ],
             "properties": {
-              "pending": { "type": "integer" },
-              "in_flight": { "type": "integer" },
-              "delivered": { "type": "integer" },
-              "dead": { "type": "integer" }
+              "pending": {
+                "type": "integer"
+              },
+              "in_flight": {
+                "type": "integer"
+              },
+              "delivered": {
+                "type": "integer"
+              },
+              "dead": {
+                "type": "integer"
+              }
             }
           },
-          "oldestPendingAgeMs": { "type": "number" },
-          "maxSeq": { "type": "integer" }
+          "oldestPendingAgeMs": {
+            "type": "number"
+          },
+          "maxSeq": {
+            "type": "integer"
+          }
         }
       },
       "WebhookEndpoint": {
         "type": "object",
         "additionalProperties": false,
-        "required": ["id", "url", "secret", "events", "status", "created_at", "updated_at"],
+        "required": [
+          "id",
+          "url",
+          "secret",
+          "events",
+          "status",
+          "created_at",
+          "updated_at"
+        ],
         "properties": {
-          "id": { "type": "string" },
-          "url": { "type": "string" },
-          "secret": { "type": "string" },
-          "previous_secret": { "type": ["string", "null"] },
-          "events": { "type": "array", "items": { "type": "string" } },
-          "status": { "type": "string", "enum": ["active", "disabled"] },
-          "created_at": { "type": "string" },
-          "updated_at": { "type": "string" }
+          "id": {
+            "type": "string"
+          },
+          "url": {
+            "type": "string"
+          },
+          "secret": {
+            "type": "string"
+          },
+          "previous_secret": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "events": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "active",
+              "disabled"
+            ]
+          },
+          "created_at": {
+            "type": "string"
+          },
+          "updated_at": {
+            "type": "string"
+          }
         }
       },
       "WebhookDelivery": {
         "type": "object",
         "additionalProperties": false,
-        "required": ["id", "endpoint_id", "event_id", "stream_id", "event_type", "payload", "attempt", "status", "next_retry_at", "history", "created_at"],
+        "required": [
+          "id",
+          "endpoint_id",
+          "event_id",
+          "stream_id",
+          "event_type",
+          "payload",
+          "attempt",
+          "status",
+          "next_retry_at",
+          "history",
+          "created_at"
+        ],
         "properties": {
-          "id": { "type": "string" },
-          "endpoint_id": { "type": "string" },
-          "event_id": { "type": "string" },
-          "stream_id": { "type": ["string", "null"] },
-          "event_type": { "type": "string" },
-          "payload": { "type": "object", "additionalProperties": true },
-          "attempt": { "type": "integer" },
-          "status": { "type": "string", "enum": ["pending", "delivered", "failed", "dead_letter"] },
-          "status_code": { "type": "integer" },
-          "error": { "type": "string" },
-          "next_retry_at": { "type": "integer" },
-          "history": { "type": "array", "items": { "$ref": "#/components/schemas/WebhookAttemptRecord" } },
-          "created_at": { "type": "string" },
-          "completed_at": { "type": "string" }
+          "id": {
+            "type": "string"
+          },
+          "endpoint_id": {
+            "type": "string"
+          },
+          "event_id": {
+            "type": "string"
+          },
+          "stream_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "event_type": {
+            "type": "string"
+          },
+          "payload": {
+            "type": "object",
+            "additionalProperties": true
+          },
+          "attempt": {
+            "type": "integer"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "pending",
+              "delivered",
+              "failed",
+              "dead_letter"
+            ]
+          },
+          "status_code": {
+            "type": "integer"
+          },
+          "error": {
+            "type": "string"
+          },
+          "next_retry_at": {
+            "type": "integer"
+          },
+          "history": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/WebhookAttemptRecord"
+            }
+          },
+          "created_at": {
+            "type": "string"
+          },
+          "completed_at": {
+            "type": "string"
+          }
         }
       },
       "WebhookAttemptRecord": {
         "type": "object",
         "additionalProperties": false,
-        "required": ["attempt", "timestamp", "duration_ms"],
+        "required": [
+          "attempt",
+          "timestamp",
+          "duration_ms"
+        ],
         "properties": {
-          "attempt": { "type": "integer" },
-          "timestamp": { "type": "integer" },
-          "status_code": { "type": "integer" },
-          "error": { "type": "string" },
-          "duration_ms": { "type": "integer" }
+          "attempt": {
+            "type": "integer"
+          },
+          "timestamp": {
+            "type": "integer"
+          },
+          "status_code": {
+            "type": "integer"
+          },
+          "error": {
+            "type": "string"
+          },
+          "duration_ms": {
+            "type": "integer"
+          }
         }
       },
       "WebhookDeadLetterItem": {
         "type": "object",
         "additionalProperties": false,
-        "required": ["id", "delivery_id", "endpoint_id", "event_id", "stream_id", "event_type", "payload", "attempts_count", "last_error", "created_at"],
+        "required": [
+          "id",
+          "delivery_id",
+          "endpoint_id",
+          "event_id",
+          "stream_id",
+          "event_type",
+          "payload",
+          "attempts_count",
+          "last_error",
+          "created_at"
+        ],
         "properties": {
-          "id": { "type": "string" },
-          "delivery_id": { "type": "string" },
-          "endpoint_id": { "type": "string" },
-          "event_id": { "type": "string" },
-          "stream_id": { "type": ["string", "null"] },
-          "event_type": { "type": "string" },
-          "payload": { "type": "object", "additionalProperties": true },
-          "attempts_count": { "type": "integer" },
-          "last_error": { "type": "string" },
-          "last_status_code": { "type": "integer" },
-          "created_at": { "type": "string" },
-          "replayed_at": { "type": "string" }
+          "id": {
+            "type": "string"
+          },
+          "delivery_id": {
+            "type": "string"
+          },
+          "endpoint_id": {
+            "type": "string"
+          },
+          "event_id": {
+            "type": "string"
+          },
+          "stream_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "event_type": {
+            "type": "string"
+          },
+          "payload": {
+            "type": "object",
+            "additionalProperties": true
+          },
+          "attempts_count": {
+            "type": "integer"
+          },
+          "last_error": {
+            "type": "string"
+          },
+          "last_status_code": {
+            "type": "integer"
+          },
+          "created_at": {
+            "type": "string"
+          },
+          "replayed_at": {
+            "type": "string"
+          }
         }
       },
       "HealthResponse": {
         "type": "object",
         "additionalProperties": false,
-        "required": ["ok", "status", "lastLedger", "cursor", "ingest", "rpcEndpoints", "checkpointSigner"],
+        "required": [
+          "ok",
+          "status",
+          "lastLedger",
+          "cursor",
+          "ingest",
+          "rpcEndpoints",
+          "checkpointSigner"
+        ],
         "properties": {
-          "ok": { "type": "boolean" },
-          "status": { "type": "string" },
-          "lastLedger": { "type": ["string", "null"] },
-          "cursor": { "type": ["string", "null"] },
-          "ingest": {
-            "oneOf": [
-              { "$ref": "#/components/schemas/IngestStats" },
-              { "type": "null" }
+          "ok": {
+            "type": "boolean"
+          },
+          "status": {
+            "type": "string"
+          },
+          "lastLedger": {
+            "type": [
+              "string",
+              "null"
             ]
           },
-          "rpcEndpoints": { "type": "array", "items": { "$ref": "#/components/schemas/RpcEndpointHealth" } },
-          "checkpointSigner": { "type": ["string", "null"] }
+          "cursor": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "ingest": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/IngestStats"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "rpcEndpoints": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RpcEndpointHealth"
+            }
+          },
+          "checkpointSigner": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
         }
       },
       "IngestStats": {
         "type": "object",
         "additionalProperties": false,
-        "required": ["lastTick", "sequencer", "budget"],
+        "required": [
+          "lastTick",
+          "sequencer",
+          "budget"
+        ],
         "properties": {
           "lastTick": {
             "oneOf": [
-              { "$ref": "#/components/schemas/IngestTickReport" },
-              { "type": "null" }
+              {
+                "$ref": "#/components/schemas/IngestTickReport"
+              },
+              {
+                "type": "null"
+              }
             ]
           },
-          "sequencer": { "$ref": "#/components/schemas/SequencerMetrics" },
-          "budget": { "$ref": "#/components/schemas/RateBudgetSnapshot" }
+          "sequencer": {
+            "$ref": "#/components/schemas/SequencerMetrics"
+          },
+          "budget": {
+            "$ref": "#/components/schemas/RateBudgetSnapshot"
+          }
         }
       },
       "IngestTickReport": {
@@ -1160,25 +2710,63 @@
           "durationMs"
         ],
         "properties": {
-          "ok": { "type": "boolean" },
-          "serial": { "type": "boolean" },
-          "depth": { "type": "integer" },
-          "maxInFlightObserved": { "type": "integer" },
-          "windowsPlanned": { "type": "integer" },
-          "windowsCommitted": { "type": "integer" },
-          "requests": { "type": "integer" },
-          "caughtUp": { "type": "boolean" },
-          "eventsSeen": { "type": "integer" },
-          "eventsInserted": { "type": "integer" },
-          "duplicates": { "type": "integer" },
-          "projectionSkips": { "type": "integer" },
-          "lateEvents": { "type": "integer" },
-          "gapLedgers": { "type": "integer" },
-          "windowLedgers": { "type": "integer" },
-          "ledgersCovered": { "type": "integer" },
-          "resumeAt": { "type": "integer" },
-          "durationMs": { "type": "integer" },
-          "error": { "type": "string" }
+          "ok": {
+            "type": "boolean"
+          },
+          "serial": {
+            "type": "boolean"
+          },
+          "depth": {
+            "type": "integer"
+          },
+          "maxInFlightObserved": {
+            "type": "integer"
+          },
+          "windowsPlanned": {
+            "type": "integer"
+          },
+          "windowsCommitted": {
+            "type": "integer"
+          },
+          "requests": {
+            "type": "integer"
+          },
+          "caughtUp": {
+            "type": "boolean"
+          },
+          "eventsSeen": {
+            "type": "integer"
+          },
+          "eventsInserted": {
+            "type": "integer"
+          },
+          "duplicates": {
+            "type": "integer"
+          },
+          "projectionSkips": {
+            "type": "integer"
+          },
+          "lateEvents": {
+            "type": "integer"
+          },
+          "gapLedgers": {
+            "type": "integer"
+          },
+          "windowLedgers": {
+            "type": "integer"
+          },
+          "ledgersCovered": {
+            "type": "integer"
+          },
+          "resumeAt": {
+            "type": "integer"
+          },
+          "durationMs": {
+            "type": "integer"
+          },
+          "error": {
+            "type": "string"
+          }
         }
       },
       "SequencerMetrics": {
@@ -1195,169 +2783,414 @@
           "streamsTracked"
         ],
         "properties": {
-          "windowsCommitted": { "type": "integer" },
-          "ledgersCovered": { "type": "integer" },
-          "gapWindows": { "type": "integer" },
-          "gapLedgers": { "type": "integer" },
-          "eventsSeen": { "type": "integer" },
-          "lateEvents": { "type": "integer" },
-          "maxLateDepth": { "type": "integer" },
-          "streamsTracked": { "type": "integer" }
+          "windowsCommitted": {
+            "type": "integer"
+          },
+          "ledgersCovered": {
+            "type": "integer"
+          },
+          "gapWindows": {
+            "type": "integer"
+          },
+          "gapLedgers": {
+            "type": "integer"
+          },
+          "eventsSeen": {
+            "type": "integer"
+          },
+          "lateEvents": {
+            "type": "integer"
+          },
+          "maxLateDepth": {
+            "type": "integer"
+          },
+          "streamsTracked": {
+            "type": "integer"
+          }
         }
       },
       "RateBudgetSnapshot": {
         "type": "object",
         "additionalProperties": false,
-        "required": ["maxRps", "burstCapacity", "availableTokens", "observedLatencyMs", "healthyEndpoints", "hedgedReads"],
+        "required": [
+          "maxRps",
+          "burstCapacity",
+          "availableTokens",
+          "observedLatencyMs",
+          "healthyEndpoints",
+          "hedgedReads"
+        ],
         "properties": {
-          "maxRps": { "type": "number" },
-          "burstCapacity": { "type": "number" },
-          "availableTokens": { "type": "number" },
-          "observedLatencyMs": { "type": "number" },
-          "healthyEndpoints": { "type": "integer" },
-          "hedgedReads": { "type": "boolean" }
+          "maxRps": {
+            "type": "number"
+          },
+          "burstCapacity": {
+            "type": "number"
+          },
+          "availableTokens": {
+            "type": "number"
+          },
+          "observedLatencyMs": {
+            "type": "number"
+          },
+          "healthyEndpoints": {
+            "type": "integer"
+          },
+          "hedgedReads": {
+            "type": "boolean"
+          }
         }
       },
       "RpcEndpointHealth": {
         "type": "object",
         "additionalProperties": false,
-        "required": ["url", "healthy", "latestLedger", "lastSuccessAt", "failures", "lagSeconds"],
+        "required": [
+          "url",
+          "healthy",
+          "latestLedger",
+          "lastSuccessAt",
+          "failures",
+          "lagSeconds"
+        ],
         "properties": {
-          "url": { "type": "string" },
-          "healthy": { "type": "boolean" },
-          "latestLedger": { "type": "integer" },
-          "lastSuccessAt": { "type": "integer" },
-          "failures": { "type": "integer" },
-          "lagSeconds": { "type": "number" }
+          "url": {
+            "type": "string"
+          },
+          "healthy": {
+            "type": "boolean"
+          },
+          "latestLedger": {
+            "type": "integer"
+          },
+          "lastSuccessAt": {
+            "type": "integer"
+          },
+          "failures": {
+            "type": "integer"
+          },
+          "lagSeconds": {
+            "type": "number"
+          }
         }
       },
       "AddressStreamsResponse": {
         "type": "object",
         "additionalProperties": false,
-        "required": ["address", "count", "streams"],
+        "required": [
+          "address",
+          "count",
+          "streams"
+        ],
         "properties": {
-          "address": { "type": "string" },
-          "count": { "type": "integer" },
-          "streams": { "type": "array", "items": { "$ref": "#/components/schemas/Stream" } }
+          "address": {
+            "type": "string"
+          },
+          "count": {
+            "type": "integer"
+          },
+          "streams": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Stream"
+            }
+          }
         }
       },
       "TraceCorrelationResponse": {
         "type": "object",
         "additionalProperties": false,
-        "required": ["ok", "context"],
+        "required": [
+          "ok",
+          "context"
+        ],
         "properties": {
-          "ok": { "type": "boolean" },
-          "context": { "$ref": "#/components/schemas/SpanContext" }
+          "ok": {
+            "type": "boolean"
+          },
+          "context": {
+            "$ref": "#/components/schemas/SpanContext"
+          }
         }
       },
       "SpanContext": {
         "type": "object",
         "additionalProperties": true,
         "description": "The context stored by `POST /api/traces/correlate`. That route validates only `traceContext.traceId` and `traceContext.spanId` and stores the object verbatim, so `traceFlags` and any extra keys are whatever the caller registered.",
-        "required": ["traceId", "spanId"],
+        "required": [
+          "traceId",
+          "spanId"
+        ],
         "properties": {
-          "traceId": { "type": "string" },
-          "spanId": { "type": "string" },
-          "traceFlags": { "type": "integer" },
-          "traceState": { "type": "string" }
+          "traceId": {
+            "type": "string"
+          },
+          "spanId": {
+            "type": "string"
+          },
+          "traceFlags": {
+            "type": "integer"
+          },
+          "traceState": {
+            "type": "string"
+          }
         }
       },
       "WasmPluginSummary": {
         "type": "object",
         "additionalProperties": false,
-        "required": ["digest", "version", "name", "createdAt", "size"],
+        "required": [
+          "digest",
+          "version",
+          "name",
+          "createdAt",
+          "size"
+        ],
         "properties": {
-          "digest": { "type": "string" },
-          "version": { "type": "string" },
-          "name": { "type": ["string", "null"] },
-          "createdAt": { "type": "string" },
-          "size": { "type": "integer" }
+          "digest": {
+            "type": "string"
+          },
+          "version": {
+            "type": "string"
+          },
+          "name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "createdAt": {
+            "type": "string"
+          },
+          "size": {
+            "type": "integer"
+          }
         }
       },
       "WasmFallbackAlert": {
         "type": "object",
         "additionalProperties": false,
-        "required": ["tenant", "subscriptionId", "pluginDigest", "eventId", "reason", "at"],
+        "required": [
+          "tenant",
+          "subscriptionId",
+          "pluginDigest",
+          "eventId",
+          "reason",
+          "at"
+        ],
         "properties": {
-          "tenant": { "type": "string" },
-          "subscriptionId": { "type": "string" },
-          "pluginDigest": { "type": ["string", "null"] },
-          "eventId": { "type": "string" },
-          "reason": { "type": "string" },
-          "at": { "type": "string" }
+          "tenant": {
+            "type": "string"
+          },
+          "subscriptionId": {
+            "type": "string"
+          },
+          "pluginDigest": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "eventId": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "at": {
+            "type": "string"
+          }
         }
       },
       "GraphQLResponse": {
         "type": "object",
         "additionalProperties": false,
-        "required": ["data", "errors"],
+        "required": [
+          "data",
+          "errors"
+        ],
         "properties": {
-          "data": { "type": "null" },
-          "errors": { "type": "array", "items": { "$ref": "#/components/schemas/GraphQLError" } },
-          "persistedQueries": { "type": "array", "items": { "type": "string" } },
-          "retryAfter": { "type": "integer" }
+          "data": {
+            "type": "null"
+          },
+          "errors": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/GraphQLError"
+            }
+          },
+          "persistedQueries": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "retryAfter": {
+            "type": "integer"
+          }
         }
       },
       "GraphQLError": {
         "type": "object",
         "additionalProperties": false,
-        "required": ["message"],
+        "required": [
+          "message"
+        ],
         "properties": {
-          "message": { "type": "string" }
+          "message": {
+            "type": "string"
+          }
         }
       },
       "LightClientStreamProof": {
         "type": "object",
         "additionalProperties": false,
-        "required": ["version", "contractId", "streamId", "ledger", "stream", "rpcEntry", "stateLeafHash", "stateProof", "checkpoint"],
+        "required": [
+          "version",
+          "contractId",
+          "streamId",
+          "ledger",
+          "stream",
+          "rpcEntry",
+          "stateLeafHash",
+          "stateProof",
+          "checkpoint"
+        ],
         "properties": {
-          "version": { "const": 1 },
-          "contractId": { "type": "string" },
-          "streamId": { "type": "string" },
-          "ledger": { "type": "integer" },
-          "stream": { "$ref": "#/components/schemas/VerifiedStreamState" },
-          "rpcEntry": { "$ref": "#/components/schemas/RpcLedgerEntryProofData" },
-          "stateLeafHash": { "type": "string" },
-          "stateProof": { "type": "array", "items": { "$ref": "#/components/schemas/MerkleStep" } },
-          "events": { "type": "array", "items": { "$ref": "#/components/schemas/EventProofItem" } },
-          "checkpoint": { "$ref": "#/components/schemas/SignedCheckpoint" }
+          "version": {
+            "const": 1
+          },
+          "contractId": {
+            "type": "string"
+          },
+          "streamId": {
+            "type": "string"
+          },
+          "ledger": {
+            "type": "integer"
+          },
+          "stream": {
+            "$ref": "#/components/schemas/VerifiedStreamState"
+          },
+          "rpcEntry": {
+            "$ref": "#/components/schemas/RpcLedgerEntryProofData"
+          },
+          "stateLeafHash": {
+            "type": "string"
+          },
+          "stateProof": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MerkleStep"
+            }
+          },
+          "events": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/EventProofItem"
+            }
+          },
+          "checkpoint": {
+            "$ref": "#/components/schemas/SignedCheckpoint"
+          }
         }
       },
       "VerifiedStreamState": {
         "type": "object",
         "additionalProperties": false,
-        "required": ["streamId", "sender", "recipient", "token", "deposit", "withdrawn", "startTime", "endTime", "cancelable", "status"],
+        "required": [
+          "streamId",
+          "sender",
+          "recipient",
+          "token",
+          "deposit",
+          "withdrawn",
+          "startTime",
+          "endTime",
+          "cancelable",
+          "status"
+        ],
         "properties": {
-          "streamId": { "type": "string" },
-          "sender": { "type": "string" },
-          "recipient": { "type": "string" },
-          "token": { "type": "string" },
-          "deposit": { "type": "string" },
-          "withdrawn": { "type": "string" },
-          "startTime": { "type": "string" },
-          "endTime": { "type": "string" },
-          "cancelable": { "type": "boolean" },
-          "status": { "type": "string", "enum": ["Active", "Cancelled", "Depleted", "Paused"] }
+          "streamId": {
+            "type": "string"
+          },
+          "sender": {
+            "type": "string"
+          },
+          "recipient": {
+            "type": "string"
+          },
+          "token": {
+            "type": "string"
+          },
+          "deposit": {
+            "type": "string"
+          },
+          "withdrawn": {
+            "type": "string"
+          },
+          "startTime": {
+            "type": "string"
+          },
+          "endTime": {
+            "type": "string"
+          },
+          "cancelable": {
+            "type": "boolean"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "Active",
+              "Cancelled",
+              "Depleted",
+              "Paused"
+            ]
+          }
         }
       },
       "RpcLedgerEntryProofData": {
         "type": "object",
         "additionalProperties": false,
-        "required": ["keyXdr", "entryXdr", "lastModifiedLedgerSeq", "liveUntilLedgerSeq"],
+        "required": [
+          "keyXdr",
+          "entryXdr",
+          "lastModifiedLedgerSeq",
+          "liveUntilLedgerSeq"
+        ],
         "properties": {
-          "keyXdr": { "type": "string" },
-          "entryXdr": { "type": "string" },
-          "lastModifiedLedgerSeq": { "type": "integer" },
-          "liveUntilLedgerSeq": { "type": "integer" }
+          "keyXdr": {
+            "type": "string"
+          },
+          "entryXdr": {
+            "type": "string"
+          },
+          "lastModifiedLedgerSeq": {
+            "type": "integer"
+          },
+          "liveUntilLedgerSeq": {
+            "type": "integer"
+          }
         }
       },
       "MerkleStep": {
         "type": "object",
         "additionalProperties": false,
-        "required": ["position", "hash"],
+        "required": [
+          "position",
+          "hash"
+        ],
         "properties": {
-          "position": { "type": "string", "enum": ["left", "right"] },
-          "hash": { "type": "string", "pattern": "^[0-9a-f]{64}$" }
+          "position": {
+            "type": "string",
+            "enum": [
+              "left",
+              "right"
+            ]
+          },
+          "hash": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$"
+          }
         }
       },
       "SignedCheckpoint": {
@@ -1376,114 +3209,322 @@
           "signature"
         ],
         "properties": {
-          "version": { "const": 1 },
-          "networkPassphrase": { "type": "string" },
-          "contractId": { "type": "string" },
-          "ledger": { "type": "integer" },
-          "ledgerCloseTime": { "type": "integer" },
-          "stateRoot": { "type": "string" },
-          "eventRoot": { "type": "string" },
-          "streamCount": { "type": "integer" },
-          "signerPublicKey": { "type": "string" },
-          "signature": { "type": "string" }
+          "version": {
+            "const": 1
+          },
+          "networkPassphrase": {
+            "type": "string"
+          },
+          "contractId": {
+            "type": "string"
+          },
+          "ledger": {
+            "type": "integer"
+          },
+          "ledgerCloseTime": {
+            "type": "integer"
+          },
+          "stateRoot": {
+            "type": "string"
+          },
+          "eventRoot": {
+            "type": "string"
+          },
+          "streamCount": {
+            "type": "integer"
+          },
+          "signerPublicKey": {
+            "type": "string"
+          },
+          "signature": {
+            "type": "string"
+          }
         }
       },
       "EventProofItem": {
         "type": "object",
         "additionalProperties": false,
-        "required": ["event", "leafHash", "proof"],
+        "required": [
+          "event",
+          "leafHash",
+          "proof"
+        ],
         "properties": {
-          "event": { "$ref": "#/components/schemas/RpcEvent" },
-          "leafHash": { "type": "string" },
-          "proof": { "type": "array", "items": { "$ref": "#/components/schemas/MerkleStep" } }
+          "event": {
+            "$ref": "#/components/schemas/RpcEvent"
+          },
+          "leafHash": {
+            "type": "string"
+          },
+          "proof": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MerkleStep"
+            }
+          }
         }
       },
       "RpcEvent": {
         "type": "object",
         "additionalProperties": false,
         "description": "Mirrors the `RpcEvent` interface in `src/types.ts`.",
-        "required": ["id", "ledger", "ledgerClosedAt", "contractId", "topic", "value"],
+        "required": [
+          "id",
+          "ledger",
+          "ledgerClosedAt",
+          "contractId",
+          "topic",
+          "value"
+        ],
         "properties": {
-          "id": { "type": "string" },
-          "pagingToken": { "type": "string" },
-          "ledger": { "type": "integer" },
-          "ledgerClosedAt": { "type": "string" },
-          "contractId": { "type": "string" },
-          "topic": { "type": "array", "items": {} },
+          "id": {
+            "type": "string"
+          },
+          "pagingToken": {
+            "type": "string"
+          },
+          "ledger": {
+            "type": "integer"
+          },
+          "ledgerClosedAt": {
+            "type": "string"
+          },
+          "contractId": {
+            "type": "string"
+          },
+          "topic": {
+            "type": "array",
+            "items": {}
+          },
           "value": {},
-          "txHash": { "type": "string" },
-          "transactionHash": { "type": "string" }
+          "txHash": {
+            "type": "string"
+          },
+          "transactionHash": {
+            "type": "string"
+          }
         }
       },
       "ApiKeyErrorResponse": {
         "type": "object",
         "additionalProperties": false,
-        "required": ["code", "error"],
+        "required": [
+          "code",
+          "error"
+        ],
         "properties": {
-          "code": { "type": "string" },
-          "error": { "type": "string" },
-          "required_scope": { "type": "string" },
-          "retry_after_seconds": { "type": "integer" },
-          "limit": { "type": "integer" },
-          "window": { "type": "string", "enum": ["minute", "hour"] }
+          "code": {
+            "type": "string"
+          },
+          "error": {
+            "type": "string"
+          },
+          "required_scope": {
+            "type": "string"
+          },
+          "retry_after_seconds": {
+            "type": "integer"
+          },
+          "limit": {
+            "type": "integer"
+          },
+          "window": {
+            "type": "string",
+            "enum": [
+              "minute",
+              "hour"
+            ]
+          }
         }
       },
       "ApiKey": {
         "type": "object",
         "additionalProperties": false,
-        "required": ["id", "tenant_id", "name", "prefix", "scopes", "rate_limit_per_minute", "hourly_quota", "status", "created_at", "expires_at", "revoked_at", "rotated_at", "last_used_at"],
+        "required": [
+          "id",
+          "tenant_id",
+          "name",
+          "prefix",
+          "scopes",
+          "rate_limit_per_minute",
+          "hourly_quota",
+          "status",
+          "created_at",
+          "expires_at",
+          "revoked_at",
+          "rotated_at",
+          "last_used_at"
+        ],
         "properties": {
-          "id": { "type": "string" },
-          "tenant_id": { "type": "string" },
-          "name": { "type": "string" },
-          "prefix": { "type": "string" },
-          "scopes": { "type": "array", "items": { "type": "string", "enum": ["streams:read", "analytics:read", "analytics:admin", "webhooks:admin", "outbox:replay", "keys:admin", "operator:admin"] } },
-          "rate_limit_per_minute": { "type": ["integer", "null"], "minimum": 1, "maximum": 10000 },
-          "hourly_quota": { "type": ["integer", "null"], "minimum": 1, "maximum": 1000000 },
-          "status": { "type": "string", "enum": ["active", "revoked", "expired"] },
-          "created_at": { "type": "string", "format": "date-time" },
-          "expires_at": { "type": ["string", "null"], "format": "date-time" },
-          "revoked_at": { "type": ["string", "null"], "format": "date-time" },
-          "rotated_at": { "type": ["string", "null"], "format": "date-time" },
-          "last_used_at": { "type": ["string", "null"], "format": "date-time" }
+          "id": {
+            "type": "string"
+          },
+          "tenant_id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "prefix": {
+            "type": "string"
+          },
+          "scopes": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "streams:read",
+                "analytics:read",
+                "analytics:admin",
+                "webhooks:admin",
+                "outbox:replay",
+                "keys:admin",
+                "operator:admin"
+              ]
+            }
+          },
+          "rate_limit_per_minute": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 1,
+            "maximum": 10000
+          },
+          "hourly_quota": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 1,
+            "maximum": 1000000
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "active",
+              "revoked",
+              "expired"
+            ]
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "expires_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "revoked_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "rotated_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "last_used_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          }
         }
       },
       "ApiKeyList": {
         "type": "object",
         "additionalProperties": false,
-        "required": ["tenant_id", "keys"],
+        "required": [
+          "tenant_id",
+          "keys"
+        ],
         "properties": {
-          "tenant_id": { "type": "string" },
-          "keys": { "type": "array", "items": { "$ref": "#/components/schemas/ApiKey" } }
+          "tenant_id": {
+            "type": "string"
+          },
+          "keys": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ApiKey"
+            }
+          }
         }
       },
       "ApiKeyUsageBucket": {
         "type": "object",
         "additionalProperties": false,
-        "required": ["key_id", "tenant_id", "hour", "route", "status", "requests"],
+        "required": [
+          "key_id",
+          "tenant_id",
+          "hour",
+          "route",
+          "status",
+          "requests"
+        ],
         "properties": {
-          "key_id": { "type": "string" },
-          "tenant_id": { "type": "string" },
-          "hour": { "type": "string", "format": "date-time" },
-          "route": { "type": "string" },
-          "status": { "type": "integer" },
-          "requests": { "type": "integer" }
+          "key_id": {
+            "type": "string"
+          },
+          "tenant_id": {
+            "type": "string"
+          },
+          "hour": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "route": {
+            "type": "string"
+          },
+          "status": {
+            "type": "integer"
+          },
+          "requests": {
+            "type": "integer"
+          }
         }
       },
       "ApiKeyUsage": {
         "type": "object",
         "additionalProperties": false,
-        "required": ["tenant_id", "usage", "metering"],
+        "required": [
+          "tenant_id",
+          "usage",
+          "metering"
+        ],
         "properties": {
-          "tenant_id": { "type": "string" },
-          "usage": { "type": "array", "items": { "$ref": "#/components/schemas/ApiKeyUsageBucket" } },
+          "tenant_id": {
+            "type": "string"
+          },
+          "usage": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ApiKeyUsageBucket"
+            }
+          },
           "metering": {
             "type": "object",
             "additionalProperties": false,
-            "required": ["dropped", "buffered"],
+            "required": [
+              "dropped",
+              "buffered"
+            ],
             "properties": {
-              "dropped": { "type": "integer" },
-              "buffered": { "type": "integer" }
+              "dropped": {
+                "type": "integer"
+              },
+              "buffered": {
+                "type": "integer"
+              }
             }
           }
         }
@@ -1491,106 +3532,323 @@
       "ApiKeyAuditEntry": {
         "type": "object",
         "additionalProperties": false,
-        "required": ["id", "tenant_id", "key_id", "action", "actor", "detail", "created_at"],
+        "required": [
+          "id",
+          "tenant_id",
+          "key_id",
+          "action",
+          "actor",
+          "detail",
+          "created_at"
+        ],
         "properties": {
-          "id": { "type": "integer" },
-          "tenant_id": { "type": "string" },
-          "key_id": { "type": ["string", "null"] },
-          "action": { "type": "string" },
-          "actor": { "type": "string" },
-          "detail": { "type": "object" },
-          "created_at": { "type": "string", "format": "date-time" }
+          "id": {
+            "type": "integer"
+          },
+          "tenant_id": {
+            "type": "string"
+          },
+          "key_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "action": {
+            "type": "string"
+          },
+          "actor": {
+            "type": "string"
+          },
+          "detail": {
+            "type": "object"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          }
         }
       },
       "ApiKeyAudit": {
         "type": "object",
         "additionalProperties": false,
-        "required": ["tenant_id", "audit"],
+        "required": [
+          "tenant_id",
+          "audit"
+        ],
         "properties": {
-          "tenant_id": { "type": "string" },
-          "audit": { "type": "array", "items": { "$ref": "#/components/schemas/ApiKeyAuditEntry" } }
+          "tenant_id": {
+            "type": "string"
+          },
+          "audit": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ApiKeyAuditEntry"
+            }
+          }
         }
       },
       "AuditManifest": {
         "type": "object",
         "additionalProperties": false,
         "description": "Signed manifest of one audit export page (#803). The Ed25519 signature covers the domain-separated hash of every field except signerPublicKey/signature.",
-        "required": ["schema", "exportedAt", "networkPassphrase", "contractIds", "range", "ordering", "counts", "firstSeq", "prevChainHead", "chainHead", "complete", "finalPage", "nextCursor", "coverage", "signerPublicKey", "signature"],
+        "required": [
+          "schema",
+          "exportedAt",
+          "networkPassphrase",
+          "contractIds",
+          "range",
+          "ordering",
+          "counts",
+          "firstSeq",
+          "prevChainHead",
+          "chainHead",
+          "complete",
+          "finalPage",
+          "nextCursor",
+          "coverage",
+          "signerPublicKey",
+          "signature"
+        ],
         "properties": {
-          "schema": { "type": "string", "const": "streampay.audit-export/v1" },
-          "exportedAt": { "type": "string" },
-          "networkPassphrase": { "type": ["string", "null"] },
-          "contractIds": { "type": "array", "items": { "type": "string" } },
+          "schema": {
+            "type": "string",
+            "const": "streampay.audit-export/v1"
+          },
+          "exportedAt": {
+            "type": "string"
+          },
+          "networkPassphrase": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "contractIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
           "range": {
             "type": "object",
             "additionalProperties": false,
-            "required": ["fromLedger", "toLedger"],
+            "required": [
+              "fromLedger",
+              "toLedger"
+            ],
             "properties": {
-              "fromLedger": { "type": "integer" },
-              "toLedger": { "type": "integer" }
+              "fromLedger": {
+                "type": "integer"
+              },
+              "toLedger": {
+                "type": "integer"
+              }
             }
           },
-          "ordering": { "type": "string" },
+          "ordering": {
+            "type": "string"
+          },
           "counts": {
             "type": "object",
             "additionalProperties": false,
-            "required": ["totalInRange", "returned", "duplicatesDropped", "byCategory", "byName"],
+            "required": [
+              "totalInRange",
+              "returned",
+              "duplicatesDropped",
+              "byCategory",
+              "byName"
+            ],
             "properties": {
-              "totalInRange": { "type": "integer" },
-              "returned": { "type": "integer" },
-              "duplicatesDropped": { "type": "integer", "description": "Duplicate source rows dropped before chaining, cumulative across pages; unique records = totalInRange - duplicatesDropped." },
-              "byCategory": { "type": "object", "additionalProperties": { "type": "integer" } },
-              "byName": { "type": "object", "additionalProperties": { "type": "integer" } }
+              "totalInRange": {
+                "type": "integer"
+              },
+              "returned": {
+                "type": "integer"
+              },
+              "duplicatesDropped": {
+                "type": "integer",
+                "description": "Duplicate source rows dropped before chaining, cumulative across pages; unique records = totalInRange - duplicatesDropped."
+              },
+              "byCategory": {
+                "type": "object",
+                "additionalProperties": {
+                  "type": "integer"
+                }
+              },
+              "byName": {
+                "type": "object",
+                "additionalProperties": {
+                  "type": "integer"
+                }
+              }
             }
           },
-          "firstSeq": { "type": "integer" },
-          "prevChainHead": { "type": "string" },
-          "chainHead": { "type": "string" },
-          "complete": { "type": "boolean", "description": "True only when this bundle alone is the whole range (starts at seq 0 and reaches the end)." },
-          "finalPage": { "type": "boolean", "description": "True when this page reaches the end of the range." },
-          "nextCursor": { "type": ["string", "null"] },
+          "firstSeq": {
+            "type": "integer"
+          },
+          "prevChainHead": {
+            "type": "string"
+          },
+          "chainHead": {
+            "type": "string"
+          },
+          "complete": {
+            "type": "boolean",
+            "description": "True only when this bundle alone is the whole range (starts at seq 0 and reaches the end)."
+          },
+          "finalPage": {
+            "type": "boolean",
+            "description": "True when this page reaches the end of the range."
+          },
+          "nextCursor": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "coverage": {
             "type": "object",
             "additionalProperties": false,
-            "required": ["journalFloorLedger", "completeHistoryStartLedger", "indexedThroughLedger", "governanceIngestionStartLedger", "warnings"],
+            "required": [
+              "journalFloorLedger",
+              "completeHistoryStartLedger",
+              "indexedThroughLedger",
+              "governanceIngestionStartLedger",
+              "warnings"
+            ],
             "properties": {
-              "journalFloorLedger": { "type": ["integer", "null"] },
-              "completeHistoryStartLedger": { "type": ["integer", "null"] },
-              "indexedThroughLedger": { "type": ["integer", "null"] },
-              "governanceIngestionStartLedger": { "type": ["integer", "null"], "description": "First ledger from which governance events were journalled; earlier ranges warn governance may be missing." },
-              "warnings": { "type": "array", "items": { "type": "string" } }
+              "journalFloorLedger": {
+                "type": [
+                  "integer",
+                  "null"
+                ]
+              },
+              "completeHistoryStartLedger": {
+                "type": [
+                  "integer",
+                  "null"
+                ]
+              },
+              "indexedThroughLedger": {
+                "type": [
+                  "integer",
+                  "null"
+                ]
+              },
+              "governanceIngestionStartLedger": {
+                "type": [
+                  "integer",
+                  "null"
+                ],
+                "description": "First ledger from which governance events were journalled; earlier ranges warn governance may be missing."
+              },
+              "warnings": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
             }
           },
-          "signerPublicKey": { "type": "string" },
-          "signature": { "type": "string" }
+          "signerPublicKey": {
+            "type": "string"
+          },
+          "signature": {
+            "type": "string"
+          }
         }
       },
       "AuditRecord": {
         "type": "object",
         "additionalProperties": false,
-        "required": ["seq", "id", "name", "category", "ledger", "ledgerClosedAt", "txHash", "contractId", "streamId", "data", "prevHash", "hash"],
+        "required": [
+          "seq",
+          "id",
+          "name",
+          "category",
+          "ledger",
+          "ledgerClosedAt",
+          "txHash",
+          "contractId",
+          "streamId",
+          "data",
+          "prevHash",
+          "hash"
+        ],
         "properties": {
-          "seq": { "type": "integer" },
-          "id": { "type": "string" },
-          "name": { "type": "string" },
-          "category": { "type": "string", "enum": ["governance", "policy", "template", "oracle", "stream", "other"] },
-          "ledger": { "type": "integer" },
-          "ledgerClosedAt": { "type": "string" },
-          "txHash": { "type": ["string", "null"] },
-          "contractId": { "type": ["string", "null"] },
-          "streamId": { "type": ["string", "null"] },
-          "data": { "type": "object" },
-          "prevHash": { "type": "string" },
-          "hash": { "type": "string" }
+          "seq": {
+            "type": "integer"
+          },
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "category": {
+            "type": "string",
+            "enum": [
+              "governance",
+              "policy",
+              "template",
+              "oracle",
+              "stream",
+              "other"
+            ]
+          },
+          "ledger": {
+            "type": "integer"
+          },
+          "ledgerClosedAt": {
+            "type": "string"
+          },
+          "txHash": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "contractId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "streamId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "data": {
+            "type": "object"
+          },
+          "prevHash": {
+            "type": "string"
+          },
+          "hash": {
+            "type": "string"
+          }
         }
       },
       "AuditBundle": {
         "type": "object",
         "additionalProperties": false,
-        "required": ["manifest", "records"],
+        "required": [
+          "manifest",
+          "records"
+        ],
         "properties": {
-          "manifest": { "$ref": "#/components/schemas/AuditManifest" },
-          "records": { "type": "array", "items": { "$ref": "#/components/schemas/AuditRecord" } }
+          "manifest": {
+            "$ref": "#/components/schemas/AuditManifest"
+          },
+          "records": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AuditRecord"
+            }
+          }
         }
       }
     }

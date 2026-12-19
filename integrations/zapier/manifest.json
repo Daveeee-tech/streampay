@@ -1,0 +1,75 @@
+{
+  "platform": "zapier",
+  "schema_version": "1.0.0",
+  "app_name": "StreamPay",
+  "authentication": {
+    "type": "custom",
+    "header": "x-api-key",
+    "scoped": true,
+    "revocable": true,
+    "custodial_keys_allowed": false
+  },
+  "triggers": [
+    {
+      "key": "stream_created",
+      "noun": "Stream",
+      "event_type": "stream_created",
+      "dedupe_field": "dedupe_key",
+      "polling_endpoint": "/api/integrations/events/poll?event_types=stream_created",
+      "fields": ["event_id", "event_type", "stream_id", "timestamp", "dedupe_key", "payload"]
+    },
+    {
+      "key": "stream_withdrawn",
+      "noun": "Withdrawal",
+      "event_type": "stream_withdrawn",
+      "dedupe_field": "dedupe_key",
+      "polling_endpoint": "/api/integrations/events/poll?event_types=stream_withdrawn",
+      "fields": ["event_id", "event_type", "stream_id", "timestamp", "dedupe_key", "payload"]
+    },
+    {
+      "key": "stream_cancelled",
+      "noun": "Cancellation",
+      "event_type": "stream_cancelled",
+      "dedupe_field": "dedupe_key",
+      "polling_endpoint": "/api/integrations/events/poll?event_types=stream_cancelled",
+      "fields": ["event_id", "event_type", "stream_id", "timestamp", "dedupe_key", "payload"]
+    },
+    {
+      "key": "stream_paused",
+      "noun": "Pause",
+      "event_type": "stream_paused",
+      "dedupe_field": "dedupe_key",
+      "polling_endpoint": "/api/integrations/events/poll?event_types=stream_paused",
+      "fields": ["event_id", "event_type", "stream_id", "timestamp", "dedupe_key", "payload"]
+    },
+    {
+      "key": "stream_ending_soon",
+      "noun": "EndingStream",
+      "event_type": "stream_ending_soon",
+      "dedupe_field": "dedupe_key",
+      "polling_endpoint": "/api/integrations/events/poll?event_types=stream_ending_soon",
+      "fields": ["event_id", "event_type", "stream_id", "timestamp", "dedupe_key", "payload"]
+    }
+  ],
+  "actions": [
+    {
+      "key": "get_stream",
+      "method": "GET",
+      "endpoint": "/api/integrations/streams/{id}",
+      "idempotent": true
+    },
+    {
+      "key": "list_streams_for_address",
+      "method": "GET",
+      "endpoint": "/api/integrations/streams",
+      "idempotent": true
+    },
+    {
+      "key": "create_draft_stream_link",
+      "method": "POST",
+      "endpoint": "/api/integrations/draft-stream",
+      "custodial": false
+    }
+  ]
+}
+

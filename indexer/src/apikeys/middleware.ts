@@ -90,6 +90,14 @@ export function requiredScope(method: string, rawPath: string): ApiKeyScope | nu
   if (path === "/api/analytics/rebuild" || path === "/api/analytics/refresh") return "analytics:admin";
   if (path.startsWith("/api/analytics/")) return "analytics:read";
   if (path.startsWith("/api/webhooks/")) return "webhooks:admin";
+  // Automation integrations (#813): polling + stream reads + non-custodial
+  // draft links are read-surface; a streams:read key may use them, and no
+  // unauthenticated caller may (previously fell through to operator:admin
+  // under enforcement and to no auth at all without it).
+  if (path === "/api/integrations" || path.startsWith("/api/integrations/")) return "streams:read";
+  // Payslips (#783): the wallet signature is the identity gate; when key
+  // enforcement is on, a streams:read key is the transport gate on top.
+  if (path === "/api/payslips") return "streams:read";
   if (path.startsWith("/api/outbox/")) return "outbox:replay";
   if (path === "/graphql") return "streams:read";
   if (path === "/streams" || path.startsWith("/streams/")) return "streams:read";
@@ -98,6 +106,18 @@ export function requiredScope(method: string, rawPath: string): ApiKeyScope | nu
   // Signed audit export (#803): operator surface, explicit so it can never
   // drift into a read scope by accident.
   if (path === "/api/audit/export") return "operator:admin";
+  // Off-ramp operator surface (#778): payout evidence, ingestion writes,
+  // and audit export. Explicit operator scope, never a read scope.
+  if (path === "/api/offramp" || path.startsWith("/api/offramp/")) return "operator:admin";
+  // Data-retention & privacy controls (#807): the PUT rewrites retention
+  // config and POST .../run deletes/redacts expired records, so the whole
+  // surface is operator-only, explicit for the same reason. (When API-key
+  // enforcement is off entirely, index.ts additionally fail-closes the
+  // destructive routes instead of serving them unauthenticated.)
+  if (path === "/api/privacy/retention" || path.startsWith("/api/privacy/retention/")) return "operator:admin";
+  // Governance asset-impact preview (#800): aggregate counts only, but an
+  // operator/governance surface, not a tenant read.
+  if (path === "/api/policy/asset-impact") return "operator:admin";
   // Operator surfaces (/metrics, /api/ingest/stats, /api/traces/*,
   // /api/anomaly/*, /api/wasm/*) and anything unrecognised.
   return "operator:admin";
@@ -122,7 +142,10 @@ const KNOWN_SEGMENTS: ReadonlySet<string> = new Set([
   "anomaly", "detections", "feedback", "incidents", "promotion", "rules",
   "override", "promote",
   "webhooks", "deliveries", "dlq", "retry", "endpoints", "rotate-secret",
+  "offramp", "breaks", "records", "reconcile", "ingest",
   "rotations", "test", "quota", "expire", "sla",
+  "privacy", "retention", "run", "report", "policy", "asset-impact",
+  "integrations", "poll", "draft-stream", "payslips",
 ]);
 
 /**

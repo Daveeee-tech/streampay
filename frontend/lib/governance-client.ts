@@ -252,3 +252,36 @@ export function validateGovernanceAddress(address: string, label = "address"): v
 export function actionForPolicy(token: string | null, policy: StreamPolicy): GovernanceAction {
   return { variant: "SetStreamPolicy", payload: [token, policy] };
 }
+
+/**
+ * Fetches aggregate impacted stream counts per asset from the indexer for
+ * allowlist delisting impact preview (#800). The endpoint is an
+ * operator:admin surface, so a browser without that key gets 401/403:
+ * that is "unknown" (`null`), never zero — rendering a fake 0 would tell
+ * governance a delisting affects nobody. An asset absent from a
+ * successful response genuinely has 0 impacted streams.
+ */
+export async function readAssetImpactPreview(): Promise<Record<string, number> | null> {
+  const baseUrl = (process.env.NEXT_PUBLIC_INDEXER_URL || "http://localhost:8787").replace(/\/$/, "");
+  try {
+    const response = await fetch(`${baseUrl}/api/policy/asset-impact`, {
+      cache: "no-store",
+      signal: AbortSignal.timeout(3_000),
+    });
+    if (!response.ok) return null;
+    const body = (await response.json()) as {
+      assets?: Array<{ token?: string; activeStreams?: number; impactedStreams?: number }>;
+    };
+    if (!Array.isArray(body.assets)) return null;
+    const out: Record<string, number> = {};
+    for (const row of body.assets) {
+      const count = row.impactedStreams ?? row.activeStreams;
+      if (typeof row.token === "string" && typeof count === "number") {
+        out[row.token] = count;
+      }
+    }
+    return out;
+  } catch {
+    return null;
+  }
+}

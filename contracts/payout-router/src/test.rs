@@ -109,7 +109,7 @@ impl F {
     }
 
     fn hook(&self, id: u64, policy: HookFailurePolicy) {
-        self.streaming.register_hook(
+        self.admin.register_hook(
             &self.recipient,
             &id,
             &HookEventClass::Withdraw,

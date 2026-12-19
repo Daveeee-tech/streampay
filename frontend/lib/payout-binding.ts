@@ -225,20 +225,21 @@ export function buildBindingReadOperation(
 
 /**
  * The one-time wiring step. The app has no hook-registration builder, so the
- * panel shows this as instructions: the recipient registers the router on the
- * streaming contract with the Revert policy, so a failed forward reverts the
- * claim instead of leaving it half-routed. HookEventClass and
- * HookFailurePolicy are integer-valued enums on the contract: Withdraw = 1 and
- * Revert = 1.
+ * panel shows this as instructions: the recipient registers the router via
+ * the stream-admin contract's `register_hook` (hook registration moved
+ * there for the core Wasm-size budget) with the Revert policy, so a failed
+ * forward reverts the claim instead of leaving it half-routed.
+ * HookEventClass and HookFailurePolicy are integer-valued enums on the
+ * contract: Withdraw = 1 and Revert = 1.
  */
 export function registerHookInstructions(args: {
-  streamingId: string;
+  adminId: string;
   routerId: string;
   streamId: string;
   recipient: string;
 }): string {
   return [
-    `stellar contract invoke --id ${args.streamingId} --source <recipient-key> --network <network> -- register_hook`,
+    `stellar contract invoke --id ${args.adminId} --source <recipient-key> --network <network> -- register_hook`,
     `  --caller ${args.recipient}`,
     `  --stream_id ${args.streamId}`,
     `  --event_class 1`,

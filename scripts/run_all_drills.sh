@@ -34,7 +34,7 @@ echo "Start time: $(date '+%Y-%m-%d %H:%M:%S')"
 echo ""
 
 # Track overall results
-TOTAL_DRILLS=3
+TOTAL_DRILLS=4
 PASSED_DRILLS=0
 FAILED_DRILLS=0
 DRILL_RESULTS=()
@@ -94,6 +94,20 @@ fi
 
 # Cleanup temporary indexer database
 rm -f "$INDEXER_DB"
+
+echo ""
+echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
+echo "Scenario 4: Split-Aware Dual-Contract Incident Drill (#838)"
+echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
+echo ""
+
+if "$SCRIPT_DIR/drill_split_incident.sh"; then
+  PASSED_DRILLS=$((PASSED_DRILLS + 1))
+  DRILL_RESULTS+=("Scenario 4 (Split-Aware Dual-Contract Drill): PASS")
+else
+  FAILED_DRILLS=$((FAILED_DRILLS + 1))
+  DRILL_RESULTS+=("Scenario 4 (Split-Aware Dual-Contract Drill): FAIL")
+fi
 
 echo ""
 echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"

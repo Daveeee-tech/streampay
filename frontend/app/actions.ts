@@ -115,3 +115,9 @@ export async function createPaymentLinkAction(
     recipient,
   });
 }
+
+/** Read-only approved-template gallery snapshot (#792); degrades labelled. */
+export async function readTemplateGalleryAction() {
+  const { readTemplateGallery } = await import("@/lib/stellar-read");
+  return readTemplateGallery();
+}

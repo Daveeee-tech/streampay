@@ -67,3 +67,82 @@ export function saveStreamId(address: string, id: string): void {
     window.localStorage.setItem(keyFor(address), JSON.stringify(ids));
   }
 }
+
+/**
+ * Clears locally cached stream IDs for a specific address or all addresses on
+ * this network. Does not affect onchain state (which is immutable).
+ */
+export function clearLocalStreamCache(address?: string): number {
+  if (typeof window === "undefined") return 0;
+  try {
+    if (address) {
+      const key = keyFor(address);
+      const existed = window.localStorage.getItem(key) !== null;
+      window.localStorage.removeItem(key);
+      return existed ? 1 : 0;
+    }
+    const prefix = `streampay:${NETWORK_LABEL}:`;
+    const toRemove: string[] = [];
+    for (let i = 0; i < window.localStorage.length; i++) {
+      const k = window.localStorage.key(i);
+      if (k && k.startsWith(prefix) && k.endsWith(":streamIds")) {
+        toRemove.push(k);
+      }
+    }
+    for (const k of toRemove) {
+      window.localStorage.removeItem(k);
+    }
+    return toRemove.length;
+  } catch {
+    return 0;
+  }
+}
+
+/**
+ * Employer onboarding state (issue #903), scoped per wallet+network like
+ * the stream-id cache above: dismissing on testnet must not hide the
+ * onboarding on publicnet, and one wallet's dismissal must not hide it
+ * for another wallet on the same browser.
+ */
+export interface EmployerOnboardingState {
+  dismissed: boolean;
+  /** First stream created — onboarding never returns for this wallet. */
+  retired: boolean;
+}
+
+const employerOnboardingKeyFor = (address: string) =>
+  `streampay:${NETWORK_LABEL}:${address}:employerOnboarding`;
+
+export function loadEmployerOnboardingState(
+  address: string | null
+): EmployerOnboardingState {
+  const empty = { dismissed: false, retired: false };
+  if (!address || typeof window === "undefined") return empty;
+  try {
+    const raw = window.localStorage.getItem(employerOnboardingKeyFor(address));
+    if (!raw) return empty;
+    const parsed = JSON.parse(raw) as Partial<EmployerOnboardingState>;
+    return {
+      dismissed: parsed.dismissed === true,
+      retired: parsed.retired === true,
+    };
+  } catch {
+    return empty;
+  }
+}
+
+export function saveEmployerOnboardingState(
+  address: string,
+  state: EmployerOnboardingState
+): void {
+  if (typeof window === "undefined") return;
+  try {
+    window.localStorage.setItem(
+      employerOnboardingKeyFor(address),
+      JSON.stringify(state)
+    );
+  } catch {
+    // Storage unavailable (private mode): onboarding simply reappears
+    // next visit rather than breaking the dashboard.
+  }
+}

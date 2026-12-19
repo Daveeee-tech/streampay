@@ -51,6 +51,8 @@ export interface MessageParams {
   "home.claimAllSuccess": { amounts: string; count: number };
   "home.claimAllSkipped": { count: number };
   "home.claimAllMore": { offset: number };
+  "home.lastLiveEvent": { time: string };
+  "home.batchClaimSummary": { count: number; total: string; skipped: number };
   "home.withdrew": { amount: string; id: StreamId };
   "home.claimed": { amount: string; id: StreamId };
   "home.toppedUp": { amount: string; id: StreamId };
@@ -98,6 +100,39 @@ export interface MessageParams {
   "timeline.segment": { amount: string; seconds: number };
   "timeline.page": { page: number; pages: number };
   "timeline.kind": { kind: string };
+  "onboarding.progress": { done: number; total: number };
+  "fx.introStream": { streamId: string; sendAsset: string };
+  "fx.derived": { minReceived: string; tolerance: string; status: string };
+  "fx.signingAllowed": { deviation: string; minReceived: string };
+  "fx.signingBlocked": { reason: string };
+  "fx.repreview": { amount: string };
+  "offramp.intro": { streamId: string };
+  "offramp.introWithAmount": { streamId: string; amount: string; asset: string };
+  "offramp.refundAmount": { asset: string };
+  "offramp.moneyIs": { headline: string; location: string };
+  "offramp.refundedTotal": { total: string; asset: string; count: number; offrampId: string };
+  "anchor.liveConfigured": { domain: string };
+  "anchor.liveQuoteResult": { buyAmount: string; price: string; expiresAt: string };
+  "anchor.liveSource": { time: string };
+  "travel.status": { status: string };
+  "templateAnalytics.freshness": { ledger: number; lagSeconds: number; events: number; status: string };
+  "templateAnalytics.version": { id: number; version: number };
+  "templateAnalytics.suppressed": { minCohort: number };
+  "payrollReport.currencyAria": { token: string };
+  "payrollReport.unitPriceAria": { token: string };
+  "payrollReport.sourceAria": { token: string };
+  "payrollReport.asOfAria": { token: string };
+  "payrollReport.combined": { currency: string; source: string; date: string; funded: string; claimed: string; refunded: string };
+  "payrollReport.missing": { missing: string };
+  "analytics.payrollUnavailable": { error: string };
+  "payrollBudgets.intro": { period: string };
+  "payrollBudgets.alert": { department: string; pct: number; threshold: number };
+  "governance.timelockSeconds": { seconds: string };
+  "governance.activeCount": { count: number };
+  "payrollPlanning.runwayEnds": { date: string };
+  "governance.timelockExpiresIn": { time: string };
+  "governance.remaining": { time: string };
+  "payslip.done": { filename: string };
 }
 
 export type ParamsOf<K extends MessageKey> = K extends keyof MessageParams
@@ -136,6 +171,8 @@ export const MESSAGE_SAMPLES: { [K in keyof MessageParams]: MessageParams[K] } =
   "home.claimAllSuccess": { amounts: "1,5 XLM", count: 2 },
   "home.claimAllSkipped": { count: 1 },
   "home.claimAllMore": { offset: 20 },
+  "home.lastLiveEvent": { time: "12:00:00" },
+  "home.batchClaimSummary": { count: 2, total: "1000", skipped: 1 },
   "home.withdrew": { amount: "1,5", id: 42 },
   "home.claimed": { amount: "1,5", id: 42 },
   "home.toppedUp": { amount: "1,5", id: 42 },
@@ -183,6 +220,39 @@ export const MESSAGE_SAMPLES: { [K in keyof MessageParams]: MessageParams[K] } =
   "timeline.segment": { amount: "0,5", seconds: 3600 },
   "timeline.page": { page: 1, pages: 3 },
   "timeline.kind": { kind: "withdrawn" },
+  "onboarding.progress": { done: 3, total: 6 },
+  "fx.introStream": { streamId: "42", sendAsset: "USDC" },
+  "fx.derived": { minReceived: "900", tolerance: "50", status: "Confirmed" },
+  "fx.signingAllowed": { deviation: "12", minReceived: "900" },
+  "fx.signingBlocked": { reason: "deviation" },
+  "fx.repreview": { amount: "1000" },
+  "offramp.intro": { streamId: "42" },
+  "offramp.introWithAmount": { streamId: "42", amount: "12.5", asset: "USDC" },
+  "offramp.refundAmount": { asset: "USDC" },
+  "offramp.moneyIs": { headline: "Refunded", location: "wallet" },
+  "offramp.refundedTotal": { total: "12.5", asset: "USDC", count: 1, offrampId: "anchor-1" },
+  "anchor.liveConfigured": { domain: "anchor.example.com" },
+  "anchor.liveQuoteResult": { buyAmount: "15005", price: "1500", expiresAt: "2026-12-18T12:05:00Z" },
+  "anchor.liveSource": { time: "2026-12-18T12:00:00Z" },
+  "travel.status": { status: "Below operator threshold" },
+  "templateAnalytics.freshness": { ledger: 123456, lagSeconds: 5, events: 2, status: "In SLO" },
+  "templateAnalytics.version": { id: 3, version: 2 },
+  "templateAnalytics.suppressed": { minCohort: 5 },
+  "payrollReport.currencyAria": { token: "USDC" },
+  "payrollReport.unitPriceAria": { token: "USDC" },
+  "payrollReport.sourceAria": { token: "USDC" },
+  "payrollReport.asOfAria": { token: "USDC" },
+  "payrollReport.combined": { currency: "USD", source: "Manual", date: "2026-01-01", funded: "100", claimed: "40", refunded: "5" },
+  "payrollReport.missing": { missing: "EURC" },
+  "analytics.payrollUnavailable": { error: "indexer down" },
+  "payrollBudgets.intro": { period: "2026-06" },
+  "payrollBudgets.alert": { department: "eng", pct: 85, threshold: 80 },
+  "governance.timelockSeconds": { seconds: "86400" },
+  "governance.activeCount": { count: 3 },
+  "payrollPlanning.runwayEnds": { date: "2026-01-01T00:00:00Z" },
+  "governance.timelockExpiresIn": { time: "1h 2m" },
+  "governance.remaining": { time: "1h 2m" },
+  "payslip.done": { filename: "payslip_emp-1_2026-11-01_2026-12-01_ab12cd34.html" },
 };
 
 /** Every key, in catalog order. Used by the snapshot suite and the CI check. */

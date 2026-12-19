@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useId, useMemo, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 import {
   NATIVE_XLM,
   tokenContractId,
@@ -8,12 +8,25 @@ import {
   type AssetMeta,
   type StreamArgs,
 } from "@/lib/stellar";
-import { readMultisigConfigAction, readStreamPolicyAction } from "@/app/actions";
+import {
+  readApprovedTemplateAction,
+  readMultisigConfigAction,
+  readStreamPolicyAction,
+} from "@/app/actions";
+import {
+  durationSecondsToDaysString,
+  formatDuration,
+  GALLERY_COPY as galleryCopy,
+  verifyInstantiateHandoff,
+  type FreshApprovedTemplate,
+  type TemplateInstantiateHandoff,
+} from "@/lib/template-gallery";
 import { isContractAddress, type MultisigView } from "@/lib/multisig";
 import type { StreamPolicyView } from "@/lib/stream-types";
 import { useLocale } from "@/lib/i18n/provider";
 import { parseTokenAmount } from "@/lib/i18n/amounts";
 import { durationSecondsFromDays } from "@/lib/duration";
+import RecipientBookPicker from "@/components/RecipientBookPicker";
 import {
   durationSeconds,
   mapCreationErrorToField,
@@ -54,12 +67,34 @@ function useMultisig(address: string | undefined): MultisigView | null | undefin
   return view?.address === trimmed ? view.view : null;
 }
 
+export type TemplateHandoff = Omit<TemplateInstantiateHandoff, "url">;
+
 export default function StreamForm({
   onCreate,
+  onCreateFromTemplate,
+  templateHandoff = null,
+  verifyTemplate,
   submitting = false,
   sender,
+  presetRequest = null,
 }: {
   onCreate: (args: StreamArgs) => Promise<void>;
+  /**
+   * Gallery checkout (#792): a parsed template handoff. Token, duration,
+   * cancelable, and oracle use are prefilled and locked; the deposit is
+   * left for the sender within the template bounds. Before signing, the
+   * template is re-read and any drift blocks the submit.
+   */
+  templateHandoff?: TemplateHandoff | null;
+  /** Signing path for a verified handoff; absent = checkout blocked. */
+  onCreateFromTemplate?: (
+    args: StreamArgs & { templateId: number; templateVersion: number }
+  ) => Promise<void>;
+  /** Fresh template re-read before signing; injectable for tests. */
+  verifyTemplate?: (
+    templateId: number,
+    templateVersion: number
+  ) => Promise<FreshApprovedTemplate | null>;
   /**
    * The connected sender address. When it is a multisig contract (`C…`), the
    * form shows how many signer approvals creating the stream will need.
@@ -72,17 +107,43 @@ export default function StreamForm({
    * and unit tests depend on. Normal callers omit it and drive `busy` via submit.
    */
   submitting?: boolean;
+  /**
+   * Employer onboarding preset (issue #903): prefills duration/cancelable
+   * with editable values and moves focus to the recipient field. A preset
+   * never submits and never touches recipient, token, or amount. The
+   * nonce lets the same preset be applied again.
+   */
+  presetRequest?: { nonce: number; days: string; cancelable: boolean } | null;
 }) {
-  const [asset, setAsset] = useState<AssetChoice>("native");
+  const locked = templateHandoff !== null;
+  const lockedDays = templateHandoff
+    ? durationSecondsToDaysString(templateHandoff.prefill.durationSeconds)
+    : null;
+  const [asset, setAsset] = useState<AssetChoice>(locked ? "contract" : "native");
   const [contractMeta, setContractMeta] = useState<AssetMeta | null>(null);
   const [args, setArgs] = useState<StreamArgs>({
-    token: "",
+    token: templateHandoff?.prefill.token ?? "",
     recipient: "",
-    deposit: "1000000000",
-    days: "30",
-    cancelable: true,
+    // The template carries no default deposit: the sender chooses within
+    // [minDeposit, maxDeposit], so checkout starts empty, not prefilled.
+    deposit: locked ? "" : "1000000000",
+    days: locked ? (lockedDays ?? "") : "30",
+    cancelable: templateHandoff?.prefill.cancelable ?? true,
   });
   const [busy, setBusy] = useState(submitting);
+  const recipientRef = useRef<HTMLInputElement>(null);
+  const appliedPresetNonce = useRef<number | null>(null);
+
+  useEffect(() => {
+    if (!presetRequest || appliedPresetNonce.current === presetRequest.nonce) return;
+    appliedPresetNonce.current = presetRequest.nonce;
+    setArgs((prev) => ({
+      ...prev,
+      days: presetRequest.days,
+      cancelable: presetRequest.cancelable,
+    }));
+    recipientRef.current?.focus();
+  }, [presetRequest]);
   const [policy, setPolicy] = useState<StreamPolicyView | null>(null);
   // Per-field messages, shown at the field (and announced via role="alert").
   // Empty until a field is blurred or submit is attempted, so the resting
@@ -241,6 +302,17 @@ export default function StreamForm({
       }
     };
 
+  // Picking an address-book entry only fills the field: the same validation,
+  // multisig hints and submit confirmation apply as when it is typed.
+  const selectRecipient = (recipient: string) => {
+    const next: StreamArgs = { ...args, recipient };
+    setArgs(next);
+    setFormError(null);
+    if (fieldErrors.recipient) {
+      setFieldError("recipient", issueForField("recipient", next, asset, policy));
+    }
+  };
+
   async function submit(e: React.FormEvent) {
     e.preventDefault();
     setFormError(null);
@@ -260,8 +332,61 @@ export default function StreamForm({
     // narrows the type for the submit below.
     if (!depositParse.ok) return;
 
+    if (templateHandoff) {
+      const { minDeposit, maxDeposit } = templateHandoff.prefill;
+      if (
+        depositParse.value < BigInt(minDeposit) ||
+        depositParse.value > BigInt(maxDeposit)
+      ) {
+        setFieldErrors((prev) => ({
+          ...prev,
+          deposit: galleryCopy.checkoutDepositOutOfBounds(minDeposit, maxDeposit),
+        }));
+        return;
+      }
+      if (lockedDays === null) {
+        setFormError(galleryCopy.checkoutDurationTooLong);
+        return;
+      }
+      if (!onCreateFromTemplate) {
+        setFormError(galleryCopy.checkoutUnavailable);
+        return;
+      }
+    }
+
     setBusy(true);
     try {
+      if (templateHandoff && onCreateFromTemplate) {
+        // Params are untrusted: re-read the pinned template immediately
+        // before signing and block on any drift, a missing/deprecated
+        // template, or a deposit outside the fresh bounds. A failed read
+        // fails closed (null), never falls back to the link's copy.
+        const readTemplate = verifyTemplate ?? readApprovedTemplateAction;
+        const fresh = await readTemplate(
+          templateHandoff.lineage.templateId,
+          templateHandoff.lineage.templateVersion
+        ).catch(() => null);
+        const blockers = verifyInstantiateHandoff(
+          templateHandoff,
+          fresh,
+          depositParse.value
+        );
+        if (blockers.length > 0) {
+          setFormError(blockers.join(" "));
+          return;
+        }
+        await onCreateFromTemplate({
+          ...args,
+          deposit: depositParse.value.toString(),
+          // Locked values come from the verified handoff, not form state.
+          token: templateHandoff.prefill.token,
+          days: lockedDays ?? args.days,
+          cancelable: templateHandoff.prefill.cancelable,
+          templateId: templateHandoff.lineage.templateId,
+          templateVersion: templateHandoff.lineage.templateVersion,
+        });
+        return;
+      }
       // Native XLM streams through its Stellar Asset Contract; the contract
       // only ever sees a token contract id either way. The deposit is sent as
       // the parsed integer, so what is signed is what was meant.
@@ -312,6 +437,34 @@ export default function StreamForm({
         {t("form.srDescription")}
       </p>
 
+      {templateHandoff && (
+        <section
+          aria-label={galleryCopy.checkoutHeading(
+            templateHandoff.lineage.templateId,
+            templateHandoff.lineage.templateVersion
+          )}
+          style={{ marginBottom: "1rem" }}
+        >
+          <p style={{ fontWeight: 600, margin: "0 0 0.25rem" }}>
+            {galleryCopy.checkoutHeading(
+              templateHandoff.lineage.templateId,
+              templateHandoff.lineage.templateVersion
+            )}
+          </p>
+          <p className="muted" style={{ margin: "0 0 0.25rem" }}>
+            {galleryCopy.checkoutLockedNote}
+          </p>
+          <p className="muted" style={{ margin: 0 }}>
+            {`${galleryCopy.fieldDuration}: ${formatDuration(templateHandoff.prefill.durationSeconds)} · ${galleryCopy.fieldOracle}: ${templateHandoff.prefill.useOracle ? galleryCopy.yes : galleryCopy.no} · ${galleryCopy.checkoutDepositBounds(templateHandoff.prefill.minDeposit, templateHandoff.prefill.maxDeposit)}`}
+          </p>
+          {lockedDays === null && (
+            <p role="alert" className="err">
+              {galleryCopy.checkoutDurationTooLong}
+            </p>
+          )}
+        </section>
+      )}
+
       <div className="row">
         <div>
           <label htmlFor={assetId}>
@@ -322,7 +475,7 @@ export default function StreamForm({
             id={assetId}
             value={asset}
             onChange={(e) => setAsset(e.target.value as AssetChoice)}
-            disabled={busy}
+            disabled={busy || locked}
             required
           >
             <option value="native">{t("form.assetNative")}</option>
@@ -347,7 +500,7 @@ export default function StreamForm({
               aria-describedby={`${tokenHintId} ${tokenErrorId}`}
               aria-invalid={fieldErrors.token ? true : undefined}
               autoComplete="off"
-              disabled={busy}
+              disabled={busy || locked}
             />
             <span id={tokenHintId} className="sr-only">
               {t("form.tokenHint")}
@@ -367,6 +520,8 @@ export default function StreamForm({
             <span className="sr-only">({t("form.required")})</span>
           </label>
           <input
+            ref={recipientRef}
+            data-stream-recipient
             id={recipientId}
             type="text"
             required
@@ -406,6 +561,12 @@ export default function StreamForm({
           )}
         </div>
       </div>
+
+      <RecipientBookPicker
+        sender={sender}
+        currentAddress={args.recipient}
+        onSelect={selectRecipient}
+      />
 
       {senderMultisig && (
         <p className="muted" role="status" data-testid="multisig-sender">
@@ -478,7 +639,7 @@ export default function StreamForm({
             }
             aria-describedby={daysErrorId}
             aria-invalid={fieldErrors.duration ? true : undefined}
-            disabled={busy}
+            disabled={busy || locked}
           />
           {/* Always present so `aria-describedby` never points at a missing id.
               The alert role is only set while a message is shown: an empty
@@ -498,7 +659,7 @@ export default function StreamForm({
             id={cancelableId}
             value={args.cancelable ? "yes" : "no"}
             onChange={set("cancelable")}
-            disabled={busy}
+            disabled={busy || locked}
           >
             <option value="yes">{t("form.yes")}</option>
             <option value="no">{t("form.no")}</option>

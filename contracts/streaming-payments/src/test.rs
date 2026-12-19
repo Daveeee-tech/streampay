@@ -126,44 +126,13 @@ pub(crate) const UPGRADE_WASM: &[u8] = &[
     0x64, 0x69, 0x72, 0x74, 0x79, 0x00, 0x00, 0x00,
 ];
 
-/// Minimal stand-in for the stream-admin contract: `set_admin_contract`
-/// verifies the admin's `core_contract()` / `governor()` pairing views
-/// before the one-shot wiring, so the fixture admin must be a real
-/// contract answering those views (the fixture still plays the admin
-/// role for `admin_apply` calls via mocked auth).
-#[contract]
-pub(crate) struct StubAdmin;
-
-#[contractimpl]
-impl StubAdmin {
-    pub fn __constructor(env: Env, core: Address, governor: Address) {
-        env.storage()
-            .instance()
-            .set(&soroban_sdk::Symbol::new(&env, "core"), &core);
-        env.storage()
-            .instance()
-            .set(&soroban_sdk::Symbol::new(&env, "governor"), &governor);
-    }
-
-    pub fn core_contract(env: Env) -> Address {
-        env.storage()
-            .instance()
-            .get(&soroban_sdk::Symbol::new(&env, "core"))
-            .unwrap()
-    }
-
-    pub fn governor(env: Env) -> Address {
-        env.storage()
-            .instance()
-            .get(&soroban_sdk::Symbol::new(&env, "governor"))
-            .unwrap()
-    }
-}
-
 pub(crate) struct Fixture {
     pub(crate) env: Env,
     pub(crate) token: Address,
     pub(crate) client: Client<'static>,
+    /// The real stream-admin contract, wired as this contract's admin:
+    /// batch creation, templates, and hook registration live there.
+    pub(crate) admin_client: stream_admin::test_client::StreamAdminClient<'static>,
     pub(crate) sender: Address,
     pub(crate) recipient: Address,
     pub(crate) governor: Address,
@@ -199,7 +168,11 @@ impl Fixture {
         // The constructor binds the treasury governor at "deploy" time.
         let contract_id = env.register(StreamingPayments, (governor.clone(),));
         let client = Client::new(&env, &contract_id);
-        let admin = env.register(StubAdmin, (contract_id.clone(), governor.clone()));
+        let admin = env.register(
+            stream_admin::StreamAdmin,
+            (contract_id.clone(), governor.clone()),
+        );
+        let admin_client = stream_admin::test_client::StreamAdminClient::new(&env, &admin);
 
         // Wire the admin contract address (issue #441 split) so admin_apply
         // paths can be exercised: the test fixture plays the admin role.
@@ -221,6 +194,7 @@ impl Fixture {
             env,
             token,
             client,
+            admin_client,
             sender,
             recipient,
             governor,
@@ -415,7 +389,7 @@ fn create_stream_pulls_deposit_and_stores_state() {
 }
 
 #[test]
-fn create_streams_creates_multiple_streams_and_pulls_funds_once() {
+fn create_streams_creates_multiple_streams_and_pulls_funds() {
     let f = Fixture::setup();
     let now = f.env.ledger().timestamp();
     let inputs = soroban_sdk::Vec::from_array(
@@ -440,9 +414,12 @@ fn create_streams_creates_multiple_streams_and_pulls_funds_once() {
         ],
     );
 
-    let ids = f.client.mock_all_auths().create_streams(&f.sender, &inputs);
+    let ids = f
+        .admin_client
+        .mock_all_auths()
+        .create_streams(&f.sender, &inputs);
     assert_eq!(ids.len(), 2);
-    let batch_event = crate::StreamsCreated {
+    let batch_event = stream_admin::StreamsCreated {
         sender: f.sender.clone(),
         stream_ids: ids.clone(),
     };
@@ -459,13 +436,22 @@ fn create_streams_creates_multiple_streams_and_pulls_funds_once() {
             cancelable: input.cancelable,
         }
     };
+    // `StreamCreated` fires from the core contract (one per stream, as the
+    // admin contract loops `create_stream_with_oracle`); the
+    // `StreamsCreated` summary fires from the admin contract.
     assert_eq!(
         f.env.events().all().filter_by_contract(&f.client.address),
         [
             created_event(0).to_xdr(&f.env, &f.client.address),
             created_event(1).to_xdr(&f.env, &f.client.address),
-            batch_event.to_xdr(&f.env, &f.client.address),
         ]
+    );
+    assert_eq!(
+        f.env
+            .events()
+            .all()
+            .filter_by_contract(&f.admin_client.address),
+        [batch_event.to_xdr(&f.env, &f.admin_client.address)]
     );
     assert_eq!(ids.get(0), Some(1));
     assert_eq!(ids.get(1), Some(2));
@@ -491,7 +477,7 @@ fn create_streams_creates_multiple_streams_and_pulls_funds_once() {
 }
 
 #[test]
-fn create_streams_groups_token_pulls_by_asset() {
+fn create_streams_creates_streams_across_assets() {
     let f = Fixture::setup();
     let other_token = f
         .env
@@ -527,7 +513,10 @@ fn create_streams_groups_token_pulls_by_asset() {
         ],
     );
 
-    let ids = f.client.mock_all_auths().create_streams(&f.sender, &inputs);
+    let ids = f
+        .admin_client
+        .mock_all_auths()
+        .create_streams(&f.sender, &inputs);
     assert_eq!(ids.len(), 2);
     assert_eq!(
         TokenClient::new(&f.env, &f.token).balance(&f.client.address),
@@ -566,7 +555,7 @@ fn create_streams_rejects_mixed_valid_invalid_batch_atomically() {
     );
 
     let err = f
-        .client
+        .admin_client
         .mock_all_auths()
         .try_create_streams(&f.sender, &inputs)
         .unwrap_err()
@@ -592,7 +581,7 @@ fn create_streams_rejects_mixed_valid_invalid_batch_atomically() {
 fn create_streams_accepts_empty_batch_without_creating_streams() {
     let f = Fixture::setup();
     let ids = f
-        .client
+        .admin_client
         .mock_all_auths()
         .create_streams(&f.sender, &soroban_sdk::Vec::new(&f.env));
     assert!(ids.is_empty());
@@ -616,7 +605,7 @@ fn create_streams_rejects_rate_math_overflow_atomically() {
     );
 
     let err = f
-        .client
+        .admin_client
         .mock_all_auths()
         .try_create_streams(&f.sender, &inputs)
         .unwrap_err()
@@ -3599,7 +3588,10 @@ fn create_streams_batch_success() {
         cancelable: false,
     });
 
-    let results = f.client.mock_all_auths().create_streams_batch(&entries);
+    let results = f
+        .admin_client
+        .mock_all_auths()
+        .create_streams_batch(&entries);
 
     assert_eq!(results.len(), 2);
     let id1 = results.get(0).unwrap().unwrap();
@@ -3657,7 +3649,10 @@ fn create_streams_batch_per_entry_isolation() {
         cancelable: true,
     });
 
-    let results = f.client.mock_all_auths().create_streams_batch(&entries);
+    let results = f
+        .admin_client
+        .mock_all_auths()
+        .create_streams_batch(&entries);
 
     assert_eq!(results.len(), 3);
     assert!(results.get(0).unwrap().is_ok());
@@ -3712,7 +3707,10 @@ fn create_streams_batch_multi_token() {
         cancelable: true,
     });
 
-    let results = f.client.mock_all_auths().create_streams_batch(&entries);
+    let results = f
+        .admin_client
+        .mock_all_auths()
+        .create_streams_batch(&entries);
 
     assert_eq!(results.len(), 2);
     let id1 = results.get(0).unwrap().unwrap();
@@ -3735,7 +3733,7 @@ fn create_streams_batch_empty_and_too_large_revert() {
     // Empty batch rejects
     let empty_entries = soroban_sdk::Vec::new(&f.env);
     let err = f
-        .client
+        .admin_client
         .mock_all_auths()
         .try_create_streams_batch(&empty_entries)
         .unwrap_err()
@@ -3756,7 +3754,7 @@ fn create_streams_batch_empty_and_too_large_revert() {
         });
     }
     let err = f
-        .client
+        .admin_client
         .mock_all_auths()
         .try_create_streams_batch(&big_entries)
         .unwrap_err()
@@ -3802,7 +3800,10 @@ fn create_streams_batch_transfer_failure_isolation() {
         cancelable: true,
     });
 
-    let results = f.client.mock_all_auths().create_streams_batch(&entries);
+    let results = f
+        .admin_client
+        .mock_all_auths()
+        .create_streams_batch(&entries);
 
     assert_eq!(results.len(), 3);
     assert!(results.get(0).unwrap().is_ok());
@@ -3843,7 +3844,9 @@ fn measure_batch_instruction_costs() {
                 cancelable: true,
             });
         }
-        f.client.mock_all_auths().create_streams_batch(&entries);
+        f.admin_client
+            .mock_all_auths()
+            .create_streams_batch(&entries);
         let cpu = f.env.cost_estimate().budget().cpu_instruction_cost();
         let mem = f.env.cost_estimate().budget().memory_bytes_cost();
         std::println!("BATCH_MEASUREMENT: size={} cpu={} mem={}", size, cpu, mem);

@@ -224,6 +224,31 @@ pub enum Branch {
     StreamNotFound,
     WithdrawManyNotStreamRecipient,
     WithdrawMaxNothingToWithdraw,
+    // ---------------------------------------- template registry (#788)
+    TemplateRegistryInvalid,
+    // ---------------------------------------- batch creation (moved from core)
+    /// `create_streams_batch`: entries is empty.
+    CreateBatchEmpty,
+    /// `create_streams_batch`: entries length exceeds MAX_BATCH.
+    CreateBatchTooLarge,
+    // ---------------------------------------- stream templates (moved from core)
+    TemplateNotFound,
+    TemplateAlreadyApproved,
+    TemplateVersionMismatch,
+    TemplateValidationFailed,
+    TemplateRateInvalid,
+    /// `instantiate_template`: start + template duration overflows / is too long.
+    CreateDurationTooLong,
+    // ---------------------------------------- integrator hooks (fired in the core setter)
+    HookAlreadyRegistered,
+    HookNotFound,
+    InvalidHookSelector,
+    // ---------------------------------------- policy floors (template approval)
+    PolicyDepositBelowFloor,
+    PolicyDurationBelowFloor,
+    PolicyDurationAboveCeiling,
+    PolicyRateBelowFloor,
+    PolicyRateAboveCeiling,
 }
 
 impl Branch {
@@ -363,6 +388,23 @@ impl Branch {
             Branch::StreamNotFound => StreamError::StreamNotFound,
             Branch::WithdrawManyNotStreamRecipient => StreamError::NotAuthorized,
             Branch::WithdrawMaxNothingToWithdraw => StreamError::NothingToWithdraw,
+            Branch::TemplateRegistryInvalid => StreamError::TemplateValidationFailed,
+            Branch::CreateBatchEmpty => StreamError::BatchEmpty,
+            Branch::CreateBatchTooLarge => StreamError::BatchTooLarge,
+            Branch::TemplateNotFound => StreamError::TemplateNotFound,
+            Branch::TemplateAlreadyApproved => StreamError::TemplateAlreadyApproved,
+            Branch::TemplateVersionMismatch => StreamError::TemplateVersionMismatch,
+            Branch::TemplateValidationFailed => StreamError::TemplateValidationFailed,
+            Branch::TemplateRateInvalid => StreamError::TemplateRateInvalid,
+            Branch::CreateDurationTooLong => StreamError::DurationTooLong,
+            Branch::HookAlreadyRegistered => StreamError::HookAlreadyRegistered,
+            Branch::HookNotFound => StreamError::HookNotFound,
+            Branch::InvalidHookSelector => StreamError::InvalidHookSelector,
+            Branch::PolicyDepositBelowFloor => StreamError::PolicyDepositBelowFloor,
+            Branch::PolicyDurationBelowFloor => StreamError::PolicyDurationBelowFloor,
+            Branch::PolicyDurationAboveCeiling => StreamError::PolicyDurationAboveCeiling,
+            Branch::PolicyRateBelowFloor => StreamError::PolicyRateBelowFloor,
+            Branch::PolicyRateAboveCeiling => StreamError::PolicyRateAboveCeiling,
         }
     }
 }
@@ -378,7 +420,7 @@ pub enum Reachability {
 
 impl Branch {
     /// Every branch in the admin registry, in declaration order.
-    pub const ALL: [Branch; 119] = [
+    pub const ALL: [Branch; 136] = [
         Branch::GovernanceNotInitialized,
         Branch::GovernanceAlreadyInitialized,
         Branch::NotGovernanceSigner,
@@ -498,6 +540,23 @@ impl Branch {
         Branch::StreamNotFound,
         Branch::WithdrawManyNotStreamRecipient,
         Branch::WithdrawMaxNothingToWithdraw,
+        Branch::TemplateRegistryInvalid,
+        Branch::CreateBatchEmpty,
+        Branch::CreateBatchTooLarge,
+        Branch::TemplateNotFound,
+        Branch::TemplateAlreadyApproved,
+        Branch::TemplateVersionMismatch,
+        Branch::TemplateValidationFailed,
+        Branch::TemplateRateInvalid,
+        Branch::CreateDurationTooLong,
+        Branch::HookAlreadyRegistered,
+        Branch::HookNotFound,
+        Branch::InvalidHookSelector,
+        Branch::PolicyDepositBelowFloor,
+        Branch::PolicyDurationBelowFloor,
+        Branch::PolicyDurationAboveCeiling,
+        Branch::PolicyRateBelowFloor,
+        Branch::PolicyRateAboveCeiling,
     ];
 
     /// The admin entrypoints that can return this branch's error.
@@ -701,6 +760,7 @@ impl Branch {
                 "governance_bootstrap",
                 "policy_init",
                 "import_legacy_intent",
+                "approve_template",
             ],
             Branch::PayoutOverflow => &["withdraw_many", "sponsored_withdraw"],
             Branch::RecipientPayoutFailed => &["withdraw_many"],
@@ -720,6 +780,8 @@ impl Branch {
                 "accept_sender_transfer",
                 "split_stream",
                 "merge_streams",
+                "register_hook",
+                "unregister_hook",
             ],
             Branch::WithdrawManyNotStreamRecipient => &["withdraw_many"],
             Branch::WithdrawMaxNothingToWithdraw => &["withdraw_many"],
@@ -734,11 +796,35 @@ impl Branch {
                 "propose_sender_transfer",
                 "accept_sender_transfer",
                 "expire_sender_transfer",
+                "create_streams",
+                "approve_template",
+                "instantiate_template",
+                "register_hook",
+                "unregister_hook",
             ],
             Branch::WithdrawManyEmpty => &["withdraw_many"],
             Branch::WithdrawManyTooLarge => &["withdraw_many"],
             Branch::WithdrawManyDuplicateIds => &["withdraw_many"],
             Branch::WithdrawManyTotalOverflow => &["withdraw_many"],
+            Branch::TemplateRegistryInvalid => &[
+                "register_template",
+                "deprecate_template",
+                "supersede_template",
+            ],
+            Branch::CreateBatchEmpty | Branch::CreateBatchTooLarge => &["create_streams_batch"],
+            Branch::TemplateNotFound => &["instantiate_template"],
+            Branch::TemplateAlreadyApproved
+            | Branch::TemplateVersionMismatch
+            | Branch::TemplateRateInvalid => &["approve_template"],
+            Branch::TemplateValidationFailed => &["approve_template", "instantiate_template"],
+            Branch::CreateDurationTooLong => &["instantiate_template"],
+            Branch::HookAlreadyRegistered | Branch::InvalidHookSelector => &["register_hook"],
+            Branch::HookNotFound => &["unregister_hook"],
+            Branch::PolicyDepositBelowFloor
+            | Branch::PolicyDurationBelowFloor
+            | Branch::PolicyDurationAboveCeiling
+            | Branch::PolicyRateBelowFloor
+            | Branch::PolicyRateAboveCeiling => &["approve_template"],
         }
     }
 
@@ -1005,6 +1091,41 @@ impl Branch {
             },
             Branch::WithdrawManyTotalOverflow => {
                 "summing the batch's per-stream payouts into the summary total would overflow"
+            }
+            Branch::TemplateRegistryInvalid => {
+                "template registry state transition or version reference is invalid"
+            }
+            Branch::CreateBatchEmpty => "entries is empty",
+            Branch::CreateBatchTooLarge => "entries length exceeds MAX_BATCH",
+            Branch::TemplateNotFound => "template id and version not found",
+            Branch::TemplateAlreadyApproved => "template version has already been approved",
+            Branch::TemplateVersionMismatch => {
+                "template version must be exactly next in sequence"
+            }
+            Branch::TemplateValidationFailed => {
+                "template parameters fail validation against policy"
+            }
+            Branch::TemplateRateInvalid => {
+                "template stream rate evaluates to zero or overflow"
+            }
+            Branch::CreateDurationTooLong => "duration exceeds MAX_DURATION_SECONDS (100 years)",
+            Branch::HookAlreadyRegistered => {
+                "a callback hook is already registered for this event class"
+            }
+            Branch::HookNotFound => "no callback hook found to unregister",
+            Branch::InvalidHookSelector => "callback selector is invalid",
+            Branch::PolicyDepositBelowFloor => {
+                "stream deposit is below the governance policy floor"
+            }
+            Branch::PolicyDurationBelowFloor => {
+                "stream duration is below the governance policy floor"
+            }
+            Branch::PolicyDurationAboveCeiling => {
+                "stream duration exceeds the governance policy ceiling"
+            }
+            Branch::PolicyRateBelowFloor => "stream rate is below the governance policy floor",
+            Branch::PolicyRateAboveCeiling => {
+                "stream rate exceeds the governance policy ceiling"
             }
             // ----------------------------------------------------------- receivables,
         }

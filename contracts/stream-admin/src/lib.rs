@@ -17,8 +17,13 @@
 //! - Asset policy (`policy_*`, governor-gated `policy_init`), treasury
 //!   admin, ownership/sender transfer, rate renegotiation, sponsor,
 //!   scheduled intents (`schedule_stream` / `import_legacy_intent`),
-//!   disputes, oracle-admin, lineage, and batch withdrawals
-//!   (`withdraw_many`).
+//!   disputes, oracle-admin, lineage, batch withdrawals (`withdraw_many`),
+//!   batch creation (`create_streams` / `create_streams_batch`, looping the
+//!   core's `create_stream_with_oracle`), stream templates
+//!   (`approve_template` / `instantiate_template` / `get_template` /
+//!   `get_stream_lineage` / `is_template_deprecated`), and hook
+//!   registration (`register_hook` / `unregister_hook` / `get_hook`,
+//!   forwarded to the core's admin-gated hook setters).
 //!
 //! # Wiring
 //!
@@ -34,14 +39,16 @@ extern crate std;
 
 use soroban_sdk::{
     contract, contractclient, contractimpl, contracttype, token::TokenClient, Address, BytesN, Env,
-    Vec,
+    Symbol, Vec,
 };
 use streampay_types::{
-    AdminAction, ConditionAttestation, ConditionPredicate, ConditionStatus, Dispute, IntentStatus,
-    LineageChild, LineageInput, OracleConfig, OwnershipRole, PendingOwnership, PendingRateChange,
-    PendingSenderTransfer, PeriodSpend, QueuedAssetChange, RateChangeResult, ScheduledIntent,
-    SenderHistory, SponsorConfig, Stream, StreamCondition, StreamError, StreamPolicy, StreamStatus,
-    WithdrawEntry, WithdrawOutcome, MAX_WITHDRAW_BATCH,
+    AdminAction, BatchEntry, ConditionAttestation, ConditionPredicate, ConditionStatus, Dispute,
+    HookEventClass, HookFailurePolicy, IntentStatus, LineageChild, LineageInput, OracleConfig,
+    OwnershipRole, PendingOwnership, PendingRateChange, PendingSenderTransfer, PeriodSpend,
+    QueuedAssetChange, RateChangeResult, RateSegment, ScheduledIntent, SenderHistory,
+    SponsorConfig, Stream, StreamCondition, StreamError, StreamHook, StreamInput, StreamPolicy,
+    StreamStatus, StreamTemplate, TemplateLineage, VestingTemplate, WithdrawEntry, WithdrawOutcome,
+    MAX_BATCH, MAX_WITHDRAW_BATCH, MIN_BATCH,
 };
 
 use crate::surface::Branch;
@@ -55,6 +62,9 @@ mod rate;
 mod schedule;
 mod sponsor;
 pub mod surface;
+pub mod template_registry;
+mod templates;
+mod vesting;
 
 #[cfg(any(test, feature = "testutils"))]
 pub mod test_client;
@@ -76,6 +86,9 @@ mod dispute_test;
 
 #[cfg(test)]
 mod governance_test;
+
+#[cfg(test)]
+mod incident_drill_test;
 
 #[cfg(test)]
 mod lineage_test;
@@ -101,9 +114,14 @@ mod schedule_test;
 #[cfg(test)]
 mod sponsor_test;
 
+mod template_registry_test;
+#[cfg(test)]
+mod vesting_test;
+
 #[cfg(test)]
 mod withdraw_many_test;
 
+pub use events::{StreamsCreated, TemplateApproved, TemplateInstantiated};
 pub use governance::{GovernanceAction, Proposal};
 
 /// Storage keys for the admin contract's own instance storage.
@@ -190,6 +208,45 @@ pub trait CoreApi {
         asset: Address,
         allowed: bool,
     ) -> Result<(), StreamError>;
+
+    /// Registers a callback hook in the core contract (hook records and
+    /// dispatch stay in core; registration lives here). Only the wired
+    /// admin contract may call it; the core checks the caller is a party
+    /// to the stream.
+    #[allow(clippy::too_many_arguments)]
+    fn admin_set_hook(
+        env: Env,
+        admin: Address,
+        caller: Address,
+        stream_id: u64,
+        event_class: HookEventClass,
+        callback_contract: Address,
+        selector: Symbol,
+        failure_policy: HookFailurePolicy,
+    ) -> Result<(), StreamError>;
+
+    /// Removes a callback hook from the core contract. Only the wired
+    /// admin contract may call it.
+    fn admin_unset_hook(
+        env: Env,
+        admin: Address,
+        caller: Address,
+        stream_id: u64,
+        event_class: HookEventClass,
+    ) -> Result<(), StreamError>;
+
+    /// Reads a registered callback hook from the core contract. Only the
+    /// wired admin contract may call it.
+    fn admin_get_hook(
+        env: Env,
+        admin: Address,
+        stream_id: u64,
+        event_class: HookEventClass,
+    ) -> Result<Option<StreamHook>, StreamError>;
+
+    /// The effective stream policy for `token` (view on core state; used
+    /// to validate template approvals against policy floors/ceilings).
+    fn get_stream_policy(env: Env, token: Option<Address>) -> Option<StreamPolicy>;
 
     /// Reads a stream record (view on core state, used by the admin
     /// contract to authorize and validate before calling a setter).
@@ -287,6 +344,40 @@ pub trait CoreApi {
         stream_id: u64,
         pending: PendingRateChange,
     ) -> Result<RateChangeResult, StreamError>;
+
+    #[allow(clippy::too_many_arguments)]
+    fn create_stream(
+        env: Env,
+        sender: Address,
+        recipient: Address,
+        token: Address,
+        deposit: i128,
+        start_time: u64,
+        end_time: u64,
+        cancelable: bool,
+    ) -> Result<u64, StreamError>;
+
+    /// Creates one stream in the core contract (the batch and template
+    /// entrypoints here loop / call this per stream).
+    #[allow(clippy::too_many_arguments)]
+    fn create_stream_with_oracle(
+        env: Env,
+        sender: Address,
+        recipient: Address,
+        token: Address,
+        deposit_amount: i128,
+        start_time: u64,
+        end_time: u64,
+        cancelable: bool,
+        use_oracle: bool,
+    ) -> Result<u64, StreamError>;
+
+    fn admin_set_rate_segments(
+        env: Env,
+        admin: Address,
+        stream_id: u64,
+        segments: Vec<RateSegment>,
+    ) -> Result<(), StreamError>;
 
     /// Records an authorized external time feed report. Only the wired
     /// admin contract may call it. The oracle state itself stays in core.
@@ -2300,5 +2391,483 @@ impl StreamAdmin {
         .publish(&env);
 
         Ok(entries)
+    }
+
+    // ------------------------------------------------- vesting schedule templates
+    #[cfg_attr(
+        not(target_family = "wasm"),
+        doc = " Approves a versioned vesting schedule template (governor-only)."
+    )]
+    pub fn approve_vesting_template(
+        env: Env,
+        caller: Address,
+        template_id: u32,
+        version: u32,
+        template: VestingTemplate,
+    ) -> Result<(), StreamError> {
+        caller.require_auth();
+        let governor: Address = env
+            .storage()
+            .instance()
+            .get(&AdminDataKey::Governor)
+            .ok_or(StreamError::NotGovernor)?;
+        if caller != governor {
+            return Err(StreamError::NotGovernor);
+        }
+        vesting::approve_vesting_template(&env, template_id, version, template)
+    }
+
+    #[cfg_attr(
+        not(target_family = "wasm"),
+        doc = " Instantiates an approved vesting template into a core stream with rate segments."
+    )]
+    pub fn instantiate_vesting_template(
+        env: Env,
+        template_id: u32,
+        version: u32,
+        sender: Address,
+        recipient: Address,
+        deposit: i128,
+        start_time: u64,
+    ) -> Result<u64, StreamError> {
+        sender.require_auth();
+        let effective_start = if start_time == 0 {
+            env.ledger().timestamp()
+        } else {
+            start_time
+        };
+        let (template, segments) =
+            vesting::validate_instantiation(&env, template_id, version, deposit, effective_start)?;
+        let end_time = effective_start
+            .checked_add(template.duration)
+            .ok_or(StreamError::MathOverflow)?;
+
+        let core = Self::core_client(&env);
+        let stream_id = core
+            .try_create_stream(
+                &sender,
+                &recipient,
+                &template.token,
+                &deposit,
+                &effective_start,
+                &end_time,
+                &template.cancelable,
+            )
+            .map_err(|_| StreamError::TemplateValidationFailed)?
+            .map_err(|_| StreamError::TemplateValidationFailed)?;
+
+        core.try_admin_set_rate_segments(&env.current_contract_address(), &stream_id, &segments)
+            .map_err(|_| StreamError::TemplateValidationFailed)?
+            .map_err(|_| StreamError::TemplateValidationFailed)?;
+
+        Ok(stream_id)
+    }
+
+    #[cfg_attr(
+        not(target_family = "wasm"),
+        doc = " Reads a vesting template by id and version."
+    )]
+    pub fn get_vesting_template(
+        env: Env,
+        template_id: u32,
+        version: u32,
+    ) -> Option<VestingTemplate> {
+        vesting::get_vesting_template(&env, template_id, version)
+    }
+
+    #[cfg_attr(
+        not(target_family = "wasm"),
+        doc = " Returns the latest approved version for a vesting template id."
+    )]
+    pub fn get_latest_vesting_tpl_ver(env: Env, template_id: u32) -> u32 {
+        vesting::get_latest_vesting_template_version(&env, template_id)
+    }
+
+    // ------------------------------------------------------ template registry (#788)
+
+    pub fn register_template(
+        env: Env,
+        caller: Address,
+        template_id: u32,
+        version: u32,
+    ) -> Result<template_registry::TemplateRegistryEntry, StreamError> {
+        Self::require_governor(&env, &caller)?;
+        Self::require_direct_call(&env)?;
+        template_registry::register_template(&env, template_id, version)
+    }
+
+    pub fn deprecate_template(
+        env: Env,
+        caller: Address,
+        template_id: u32,
+        version: u32,
+        reason_hash: Option<soroban_sdk::BytesN<32>>,
+    ) -> Result<template_registry::TemplateRegistryEntry, StreamError> {
+        Self::require_governor(&env, &caller)?;
+        Self::require_direct_call(&env)?;
+        template_registry::deprecate_template(&env, template_id, version, reason_hash)
+    }
+
+    pub fn supersede_template(
+        env: Env,
+        caller: Address,
+        template_id: u32,
+        version: u32,
+        superseded_by: u32,
+        reason_hash: Option<soroban_sdk::BytesN<32>>,
+    ) -> Result<template_registry::TemplateRegistryEntry, StreamError> {
+        Self::require_governor(&env, &caller)?;
+        Self::require_direct_call(&env)?;
+        template_registry::supersede_template(
+            &env,
+            template_id,
+            version,
+            superseded_by,
+            reason_hash,
+        )
+    }
+
+    pub fn get_template_status(
+        env: Env,
+        template_id: u32,
+        version: u32,
+    ) -> Option<template_registry::TemplateRegistryEntry> {
+        template_registry::get_template_status(&env, template_id, version)
+    }
+
+    pub fn list_templates(env: Env, cursor: u32, limit: u32) -> template_registry::TemplatePage {
+        template_registry::list_templates(&env, cursor, limit)
+    }
+
+    // ------------------------------------------------------ batch creation
+    // Moved from the core contract (core Wasm-size budget). Each stream is
+    // created by looping the core's `create_stream_with_oracle`, so
+    // validation, policy, fee and deposit-pull semantics are exactly the
+    // single-stream ones; deposits are pulled per stream rather than
+    // grouped into one pull per token.
+
+    /// Creates one stream in the core contract, propagating its
+    /// `StreamError` (not a trap). A host-level failure or a conversion
+    /// failure means the pair is mis-deployed — an invariant violation, so
+    /// it traps.
+    #[allow(clippy::too_many_arguments)]
+    fn call_create_stream(
+        env: &Env,
+        sender: &Address,
+        recipient: &Address,
+        token: &Address,
+        deposit: i128,
+        start_time: u64,
+        end_time: u64,
+        cancelable: bool,
+        use_oracle: bool,
+    ) -> Result<u64, StreamError> {
+        match Self::core_client(env).try_create_stream_with_oracle(
+            sender,
+            recipient,
+            token,
+            &deposit,
+            &start_time,
+            &end_time,
+            &cancelable,
+            &use_oracle,
+        ) {
+            Ok(Ok(id)) => Ok(id),
+            Ok(Err(_)) => panic!("core create_stream_with_oracle return conversion failed"),
+            Err(Ok(e)) => Err(e),
+            Err(Err(_)) => panic!("core create_stream_with_oracle invocation failed"),
+        }
+    }
+
+    #[cfg_attr(
+        not(target_family = "wasm"),
+        doc = " Creates multiple streams atomically, authorizing the sender once."
+    )]
+    #[cfg_attr(
+        not(target_family = "wasm"),
+        doc = " Every item uses the same validation and fee rules as the core"
+    )]
+    #[cfg_attr(
+        not(target_family = "wasm"),
+        doc = " `create_stream`; if any item is invalid, the whole call (including"
+    )]
+    #[cfg_attr(
+        not(target_family = "wasm"),
+        doc = " transfers and state writes) is rolled back. An empty input returns"
+    )]
+    #[cfg_attr(
+        not(target_family = "wasm"),
+        doc = " an empty vector without auth. Emits one `StreamCreated` event per"
+    )]
+    #[cfg_attr(
+        not(target_family = "wasm"),
+        doc = " stream (from the core contract) followed by a `StreamsCreated`"
+    )]
+    #[cfg_attr(
+        not(target_family = "wasm"),
+        doc = " summary (from this contract); individual `FeeCharged` events are"
+    )]
+    #[cfg_attr(not(target_family = "wasm"), doc = " still emitted when fees apply.")]
+    pub fn create_streams(
+        env: Env,
+        sender: Address,
+        inputs: Vec<StreamInput>,
+    ) -> Result<Vec<u64>, StreamError> {
+        Self::require_not_frozen(&env)?;
+        let mut ids = Vec::new(&env);
+        if inputs.is_empty() {
+            return Ok(ids);
+        }
+        sender.require_auth();
+        for input in inputs.iter() {
+            // All-or-nothing: returning the first error aborts the whole
+            // invocation, rolling back every stream created so far.
+            let id = Self::call_create_stream(
+                &env,
+                &sender,
+                &input.recipient,
+                &input.token,
+                input.deposit_amount,
+                input.start_time,
+                input.end_time,
+                input.cancelable,
+                false,
+            )?;
+            ids.push_back(id);
+        }
+        events::StreamsCreated {
+            sender,
+            stream_ids: ids.clone(),
+        }
+        .publish(&env);
+        Ok(ids)
+    }
+
+    #[cfg_attr(
+        not(target_family = "wasm"),
+        doc = " Creates a batch of payment streams in a single transaction."
+    )]
+    #[cfg_attr(not(target_family = "wasm"), doc = "")]
+    #[cfg_attr(
+        not(target_family = "wasm"),
+        doc = " Semantics are all-or-nothing per entry but best-effort across the batch:"
+    )]
+    #[cfg_attr(
+        not(target_family = "wasm"),
+        doc = " each entry validates its parameters and attempts its own deposit pull."
+    )]
+    #[cfg_attr(
+        not(target_family = "wasm"),
+        doc = " Failures are reported per-entry in the returned vector without aborting"
+    )]
+    #[cfg_attr(
+        not(target_family = "wasm"),
+        doc = " or rolling back successfully created sibling streams."
+    )]
+    #[cfg_attr(not(target_family = "wasm"), doc = "")]
+    #[cfg_attr(
+        not(target_family = "wasm"),
+        doc = " The entire batch call reverts if `entries` is empty ([`StreamError::BatchEmpty`])"
+    )]
+    #[cfg_attr(
+        not(target_family = "wasm"),
+        doc = " or exceeds [`MAX_BATCH`] ([`StreamError::BatchTooLarge`])."
+    )]
+    pub fn create_streams_batch(
+        env: Env,
+        entries: Vec<BatchEntry>,
+    ) -> Result<Vec<Result<u64, StreamError>>, StreamError> {
+        let count = entries.len();
+        if count < MIN_BATCH {
+            return Err(surface::reject(Branch::CreateBatchEmpty));
+        }
+        if count > MAX_BATCH {
+            return Err(surface::reject(Branch::CreateBatchTooLarge));
+        }
+
+        let mut results = Vec::new(&env);
+        let mut authorized_senders = Vec::new(&env);
+        for entry in entries.iter() {
+            if !authorized_senders.contains(&entry.sender) {
+                entry.sender.require_auth();
+                authorized_senders.push_back(entry.sender.clone());
+            }
+            let res = Self::call_create_stream(
+                &env,
+                &entry.sender,
+                &entry.recipient,
+                &entry.token,
+                entry.deposit,
+                entry.start_time,
+                entry.end_time,
+                entry.cancelable,
+                false,
+            )
+            .map_err(|e| {
+                // Preserve the pre-move batch mapping: a refused deposit
+                // pull was reported per-entry as `AmountExceedsAvailable`,
+                // not the single-stream `DepositTransferFailed`.
+                if e == StreamError::DepositTransferFailed {
+                    StreamError::AmountExceedsAvailable
+                } else {
+                    e
+                }
+            });
+            results.push_back(res);
+        }
+
+        Ok(results)
+    }
+
+    // ------------------------------------------------------ stream templates
+    // Moved from the core contract (core Wasm-size budget): template
+    // storage, deprecation flags and instantiation lineage live here (see
+    // `templates.rs`); instantiation creates the stream in the core.
+
+    pub fn approve_template(
+        env: Env,
+        caller: Address,
+        template_id: u32,
+        version: u32,
+        template: StreamTemplate,
+    ) -> Result<(), StreamError> {
+        Self::require_not_frozen(&env)?;
+        Self::require_governor(&env, &caller)?;
+        let policy = Self::core_client(&env).get_stream_policy(&Some(template.token.clone()));
+        templates::approve_template(&env, template_id, version, template, policy)
+    }
+
+    pub fn instantiate_template(
+        env: Env,
+        template_id: u32,
+        version: u32,
+        sender: Address,
+        recipient: Address,
+        deposit: i128,
+        start_time: u64,
+    ) -> Result<u64, StreamError> {
+        Self::require_not_frozen(&env)?;
+        let template = templates::get_template(&env, template_id, version)
+            .ok_or_else(|| surface::reject(Branch::TemplateNotFound))?;
+        if templates::is_template_deprecated(&env, template_id, version) {
+            return Err(surface::reject(Branch::TemplateValidationFailed));
+        }
+
+        if deposit < template.min_deposit || deposit > template.max_deposit {
+            return Err(surface::reject(Branch::TemplateValidationFailed));
+        }
+
+        let now = env.ledger().timestamp();
+        let effective_start = if start_time == 0 { now } else { start_time };
+        let end_time = effective_start
+            .checked_add(template.duration)
+            .ok_or_else(|| surface::reject(Branch::CreateDurationTooLong))?;
+
+        // Top-level sender auth (the core create re-checks it in the
+        // sub-invocation); required for the auth tree to be root-tied.
+        sender.require_auth();
+        let stream_id = Self::call_create_stream(
+            &env,
+            &sender,
+            &recipient,
+            &template.token,
+            deposit,
+            effective_start,
+            end_time,
+            template.cancelable,
+            template.use_oracle,
+        )?;
+
+        templates::record_lineage(&env, stream_id, template_id, version);
+
+        events::TemplateInstantiated {
+            template_id,
+            version,
+            stream_id,
+            sender,
+            recipient,
+            deposit,
+        }
+        .publish(&env);
+
+        Ok(stream_id)
+    }
+
+    pub fn get_template(env: Env, template_id: u32, version: u32) -> Option<StreamTemplate> {
+        templates::get_template(&env, template_id, version)
+    }
+
+    pub fn get_stream_lineage(env: Env, stream_id: u64) -> Option<TemplateLineage> {
+        templates::get_stream_lineage(&env, stream_id)
+    }
+
+    pub fn is_template_deprecated(env: Env, template_id: u32, version: u32) -> bool {
+        templates::is_template_deprecated(&env, template_id, version)
+    }
+
+    // ------------------------------------------------------ integrator hooks
+    // Moved from the core contract (core Wasm-size budget): registration
+    // forwards to the core's admin-gated hook setters, where the hook
+    // records and dispatch logic stay.
+
+    #[allow(clippy::too_many_arguments)]
+    pub fn register_hook(
+        env: Env,
+        caller: Address,
+        stream_id: u64,
+        event_class: HookEventClass,
+        callback_contract: Address,
+        selector: Symbol,
+        failure_policy: HookFailurePolicy,
+    ) -> Result<(), StreamError> {
+        Self::require_not_frozen(&env)?;
+        caller.require_auth();
+        let admin_address = env.current_contract_address();
+        match Self::core_client(&env).try_admin_set_hook(
+            &admin_address,
+            &caller,
+            &stream_id,
+            &event_class,
+            &callback_contract,
+            &selector,
+            &failure_policy,
+        ) {
+            Ok(Ok(())) => Ok(()),
+            Ok(Err(_)) => panic!("core admin_set_hook return conversion failed"),
+            Err(Ok(e)) => Err(e),
+            Err(Err(_)) => panic!("core admin_set_hook invocation failed"),
+        }
+    }
+
+    pub fn unregister_hook(
+        env: Env,
+        caller: Address,
+        stream_id: u64,
+        event_class: HookEventClass,
+    ) -> Result<(), StreamError> {
+        Self::require_not_frozen(&env)?;
+        caller.require_auth();
+        let admin_address = env.current_contract_address();
+        match Self::core_client(&env).try_admin_unset_hook(
+            &admin_address,
+            &caller,
+            &stream_id,
+            &event_class,
+        ) {
+            Ok(Ok(())) => Ok(()),
+            Ok(Err(_)) => panic!("core admin_unset_hook return conversion failed"),
+            Err(Ok(e)) => Err(e),
+            Err(Err(_)) => panic!("core admin_unset_hook invocation failed"),
+        }
+    }
+
+    pub fn get_hook(env: Env, stream_id: u64, event_class: HookEventClass) -> Option<StreamHook> {
+        let admin_address = env.current_contract_address();
+        match Self::core_client(&env).try_admin_get_hook(&admin_address, &stream_id, &event_class) {
+            Ok(Ok(hook)) => hook,
+            Ok(Err(_)) => panic!("core admin_get_hook return conversion failed"),
+            Err(Ok(_)) => panic!("core admin_get_hook failed"),
+            Err(Err(_)) => panic!("core admin_get_hook invocation failed"),
+        }
     }
 }

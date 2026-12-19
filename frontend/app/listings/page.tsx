@@ -12,20 +12,26 @@ import { fetchDiscoveryListings } from "@/lib/discovery/client";
 import { useT } from "@/lib/i18n/provider";
 import EmptyState from "@/components/EmptyState";
 
-const RATE_BUCKET_LABELS: Record<RateBucket, string> = {
-  RATE_MICRO: "< 10 / day (Micro)",
-  RATE_LOW: "10 - 100 / day (Low)",
-  RATE_MEDIUM: "100 - 1,000 / day (Medium)",
-  RATE_HIGH: "1,000 - 10,000 / day (High)",
-  RATE_WHALE: "≥ 10,000 / day (Whale)",
+type RateBucketKey =
+  | "listings.rateMicro" | "listings.rateLow" | "listings.rateMedium"
+  | "listings.rateHigh" | "listings.rateWhale";
+const RATE_BUCKET_LABELS: Record<RateBucket, RateBucketKey> = {
+  RATE_MICRO: "listings.rateMicro",
+  RATE_LOW: "listings.rateLow",
+  RATE_MEDIUM: "listings.rateMedium",
+  RATE_HIGH: "listings.rateHigh",
+  RATE_WHALE: "listings.rateWhale",
 };
 
-const DURATION_BUCKET_LABELS: Record<DurationBucket, string> = {
-  DUR_FLASH: "< 1 Day (Flash)",
-  DUR_WEEK: "1 - 7 Days",
-  DUR_MONTH: "7 - 30 Days",
-  DUR_QUARTER: "30 - 90 Days",
-  DUR_LONG: "> 90 Days",
+type DurationBucketKey =
+  | "listings.durFlash" | "listings.durWeek" | "listings.durMonth"
+  | "listings.durQuarter" | "listings.durLong";
+const DURATION_BUCKET_LABELS: Record<DurationBucket, DurationBucketKey> = {
+  DUR_FLASH: "listings.durFlash",
+  DUR_WEEK: "listings.durWeek",
+  DUR_MONTH: "listings.durMonth",
+  DUR_QUARTER: "listings.durQuarter",
+  DUR_LONG: "listings.durLong",
 };
 
 export default function DiscoveryBrowsePage() {
@@ -91,33 +97,27 @@ export default function DiscoveryBrowsePage() {
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", flexWrap: "wrap" }}>
         <div>
           <p className="kicker mono" style={{ margin: "0 0 4px", color: "var(--accent)" }}>
-            STREAM DISCOVERY DIRECTORY
-          </p>
-          <h1>Anonymized Stream Listings</h1>
+            {t("listings.kicker")}</p>
+          <h1>{t("listings.title")}</h1>
         </div>
         <Link href="/" style={{ color: "var(--accent2)", fontSize: "14px" }}>
-          ← Back to App
-        </Link>
+          {t("listings.backToApp")}</Link>
       </div>
 
       <p className="muted" style={{ margin: "4px 0 20px" }}>
-        Explore verifiable payment streams published voluntarily by both parties.
-        Amounts and durations are coarsened into privacy bands, addresses remain hidden
-        unless both parties explicitly opted in, and listings are protected by $k$-anonymity ({kThreshold}+ streams).
-      </p>
+        {t("listings.introBefore")}{kThreshold}{t("listings.introAfter")}</p>
 
       {/* Filter Bar */}
       <section className="card" style={{ marginBottom: "20px" }}>
         <div style={{ fontSize: "12px", textTransform: "uppercase", color: "var(--muted)", marginBottom: "10px" }}>
-          Filter Listings
-        </div>
+          {t("listings.filterTitle")}</div>
         <div className="row">
           <div>
-            <label htmlFor="filter-asset">Asset</label>
+            <label htmlFor="filter-asset">{t("listings.asset")}</label>
             <input
               id="filter-asset"
               type="text"
-              placeholder="Filter by token address..."
+              placeholder={t("listings.assetPlaceholder")}
               value={assetFilter}
               onChange={(e) => {
                 setAssetFilter(e.target.value);
@@ -127,7 +127,7 @@ export default function DiscoveryBrowsePage() {
           </div>
 
           <div>
-            <label htmlFor="filter-rate">Flow Rate Band</label>
+            <label htmlFor="filter-rate">{t("listings.rateBand")}</label>
             <select
               id="filter-rate"
               value={rateFilter}
@@ -136,17 +136,17 @@ export default function DiscoveryBrowsePage() {
                 setPage(1);
               }}
             >
-              <option value="">All Rates</option>
+              <option value="">{t("listings.allRates")}</option>
               {Object.entries(RATE_BUCKET_LABELS).map(([key, label]) => (
                 <option key={key} value={key}>
-                  {label}
+                  {t(label)}
                 </option>
               ))}
             </select>
           </div>
 
           <div>
-            <label htmlFor="filter-duration">Duration Band</label>
+            <label htmlFor="filter-duration">{t("listings.durationBand")}</label>
             <select
               id="filter-duration"
               value={durationFilter}
@@ -155,17 +155,17 @@ export default function DiscoveryBrowsePage() {
                 setPage(1);
               }}
             >
-              <option value="">All Durations</option>
+              <option value="">{t("listings.allDurations")}</option>
               {Object.entries(DURATION_BUCKET_LABELS).map(([key, label]) => (
                 <option key={key} value={key}>
-                  {label}
+                  {t(label)}
                 </option>
               ))}
             </select>
           </div>
 
           <div>
-            <label htmlFor="filter-status">Status</label>
+            <label htmlFor="filter-status">{t("listings.status")}</label>
             <select
               id="filter-status"
               value={statusFilter}
@@ -174,9 +174,9 @@ export default function DiscoveryBrowsePage() {
                 setPage(1);
               }}
             >
-              <option value="">All Statuses</option>
-              <option value="Active">Active</option>
-              <option value="Completed">Completed</option>
+              <option value="">{t("listings.allStatuses")}</option>
+              <option value="Active">{t("listings.active")}</option>
+              <option value="Completed">{t("listings.completed")}</option>
             </select>
           </div>
         </div>
@@ -192,26 +192,25 @@ export default function DiscoveryBrowsePage() {
             }}
           />
           <label htmlFor="toggle-low-anonymity" style={{ margin: 0, textTransform: "none", cursor: "pointer" }}>
-            Show low-anonymity streams (categories with fewer than {kThreshold} active streams)
-          </label>
+            {t("listings.lowAnonymityToggleBefore")}{" "}{kThreshold} {t("listings.lowAnonymityToggleAfter")}</label>
         </div>
       </section>
 
       {/* Results View */}
       {loading ? (
         <div className="card" style={{ textAlign: "center", padding: "40px" }}>
-          <div className="mono" style={{ color: "var(--accent)" }}>Loading verified discovery listings...</div>
+          <div className="mono" style={{ color: "var(--accent)" }}>{t("listings.loading")}</div>
         </div>
       ) : error ? (
         <div className="card" style={{ borderColor: "var(--red)" }}>
           <p className="err">{error}</p>
           <button type="button" onClick={() => { setLoading(true); setRefreshKey((k) => k + 1); }}>
-            Retry
-          </button>
+            {t("listings.retry")}</button>
         </div>
       ) : listings.length === 0 ? (
         <div className="card" style={{ textAlign: "center", padding: "40px" }}>
           <EmptyState
+            headingLevel={2}
             title={t("empty.listings.title")}
             body={t("empty.listings.body")}
             action={{ href: "/", label: t("empty.listings.action") }}
@@ -221,10 +220,9 @@ export default function DiscoveryBrowsePage() {
         <>
           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "8px" }}>
             <span className="muted" style={{ fontSize: "13px" }}>
-              Showing {listings.length} of {total} verified listing(s)
-            </span>
+              {t("listings.showing")}{" "}{listings.length} {t("listings.of")}{" "}{total} {t("listings.verifiedListings")}</span>
             <span className="muted" style={{ fontSize: "13px" }}>
-              k-Anonymity threshold: <strong>k ≥ {kThreshold}</strong>
+              {t("listings.kThreshold")}{" "}<strong>{t("listings.kAtLeast")}{" "}{kThreshold}</strong>
             </span>
           </div>
 
@@ -245,30 +243,29 @@ export default function DiscoveryBrowsePage() {
                   <div>
                     <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
                       <span className="mono" style={{ fontSize: "12px", color: "var(--muted)" }}>
-                        ID: {l.listingId.slice(0, 8)}…
+                        {t("listings.idLabel")}{" "}{l.listingId.slice(0, 8)}…
                       </span>
                       <span
                         className={`status-badge ${
                           l.status === "Active" ? "status-active" : "status-completed"
                         }`}
                       >
-                        {l.status}
+                        {l.status === "Active" ? t("listings.active") : t("listings.completed")}
                       </span>
                       {l.anonymityFlag === "low" ? (
                         <span
                           className="status-badge"
                           style={{ background: "var(--status-warning-subtle)", color: "var(--status-warning)", border: "1px solid var(--status-warning-border)" }}
-                          title="Less than k streams share this exact asset, rate, and duration band"
+                          title={t("listings.lowAnonymityTitle")}
                         >
-                          ⚠️ Low Anonymity ({l.anonymitySetSize})
+                          {t("listings.lowAnonymity")}{l.anonymitySetSize})
                         </span>
                       ) : (
                         <span
                           className="status-badge"
                           style={{ background: "var(--status-success-subtle)", color: "var(--status-success)", border: "1px solid var(--status-success-border)" }}
                         >
-                          ✓ {l.anonymitySetSize}-Anonymous
-                        </span>
+                          ✓ {l.anonymitySetSize}{t("listings.anonymousSuffix")}</span>
                       )}
                     </div>
                   </div>
@@ -285,31 +282,30 @@ export default function DiscoveryBrowsePage() {
                       color: "var(--accent)",
                     }}
                   >
-                    Verify On-Chain ↗
-                  </button>
+                    {t("listings.verifyOnChain")}</button>
                 </div>
 
                 <div className="row" style={{ marginTop: "4px" }}>
                   <div>
-                    <div style={{ fontSize: "11px", textTransform: "uppercase", color: "var(--muted)" }}>Token Asset</div>
+                    <div style={{ fontSize: "11px", textTransform: "uppercase", color: "var(--muted)" }}>{t("listings.tokenAsset")}</div>
                     <div className="mono" style={{ fontSize: "13px", wordBreak: "break-all" }}>
                       {l.asset}
                     </div>
                   </div>
                   <div>
-                    <div style={{ fontSize: "11px", textTransform: "uppercase", color: "var(--muted)" }}>Flow Rate Band</div>
+                    <div style={{ fontSize: "11px", textTransform: "uppercase", color: "var(--muted)" }}>{t("listings.rateBand")}</div>
                     <div style={{ fontSize: "13px", fontWeight: 600, color: "var(--accent2)" }}>
-                      {RATE_BUCKET_LABELS[l.rateBucket] || l.rateBucket}
+                      {t(RATE_BUCKET_LABELS[l.rateBucket])}
                     </div>
                   </div>
                   <div>
-                    <div style={{ fontSize: "11px", textTransform: "uppercase", color: "var(--muted)" }}>Duration Band</div>
+                    <div style={{ fontSize: "11px", textTransform: "uppercase", color: "var(--muted)" }}>{t("listings.durationBand")}</div>
                     <div style={{ fontSize: "13px", fontWeight: 600 }}>
-                      {DURATION_BUCKET_LABELS[l.durationBucket] || l.durationBucket}
+                      {t(DURATION_BUCKET_LABELS[l.durationBucket])}
                     </div>
                   </div>
                   <div>
-                    <div style={{ fontSize: "11px", textTransform: "uppercase", color: "var(--muted)" }}>Listed Date</div>
+                    <div style={{ fontSize: "11px", textTransform: "uppercase", color: "var(--muted)" }}>{t("listings.listedDate")}</div>
                     <div className="mono" style={{ fontSize: "13px" }}>
                       {l.listedDay}
                     </div>
@@ -320,15 +316,14 @@ export default function DiscoveryBrowsePage() {
                 <div style={{ fontSize: "12px", borderTop: "1px solid var(--line)", paddingTop: "8px", display: "flex", justifyContent: "space-between" }}>
                   {l.sender && l.recipient ? (
                     <span style={{ color: "var(--accent)" }}>
-                      Mutual Address Disclosure: Sender <code className="mono">{l.sender.slice(0, 6)}…{l.sender.slice(-4)}</code> → Recipient <code className="mono">{l.recipient.slice(0, 6)}…{l.recipient.slice(-4)}</code>
+                      {t("listings.mutualDisclosure")}{" "}<code className="mono">{l.sender.slice(0, 6)}…{l.sender.slice(-4)}</code> {t("listings.toRecipient")}{" "}<code className="mono">{l.recipient.slice(0, 6)}…{l.recipient.slice(-4)}</code>
                     </span>
                   ) : (
                     <span style={{ color: "var(--muted)" }}>
-                      🔒 Addresses Private (No identity disclosed by stream parties)
-                    </span>
+                      {t("listings.addressesPrivate")}</span>
                   )}
                   <span className="mono" style={{ color: "var(--muted)" }}>
-                    HMAC: {l.verificationHash.slice(0, 10)}…
+                    {t("listings.hmac")}{" "}{l.verificationHash.slice(0, 10)}…
                   </span>
                 </div>
               </div>
@@ -344,10 +339,9 @@ export default function DiscoveryBrowsePage() {
                 onClick={() => setPage((p) => Math.max(1, p - 1))}
                 style={{ background: "var(--panel)", border: "1px solid var(--line)", color: "var(--text)" }}
               >
-                ← Previous
-              </button>
+                {t("listings.previous")}</button>
               <span style={{ alignSelf: "center", fontSize: "13px" }}>
-                Page {page} of {maxPages}
+                {t("listings.page")}{" "}{page} {t("listings.of")}{" "}{maxPages}
               </span>
               <button
                 type="button"
@@ -355,8 +349,7 @@ export default function DiscoveryBrowsePage() {
                 onClick={() => setPage((p) => Math.min(maxPages, p + 1))}
                 style={{ background: "var(--panel)", border: "1px solid var(--line)", color: "var(--text)" }}
               >
-                Next →
-              </button>
+                {t("listings.next")}</button>
             </div>
           )}
         </>
@@ -382,7 +375,7 @@ export default function DiscoveryBrowsePage() {
         >
           <div className="card" style={{ maxWidth: "600px", width: "100%" }}>
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-              <h2 style={{ margin: 0, fontSize: "20px" }}>On-Chain Verification Attestation</h2>
+              <h2 style={{ margin: 0, fontSize: "20px" }}>{t("listings.attestationTitle")}</h2>
               <button
                 onClick={() => setSelectedListing(null)}
                 style={{ background: "transparent", color: "var(--muted)", fontSize: "18px", padding: "4px 8px", margin: 0 }}
@@ -392,45 +385,41 @@ export default function DiscoveryBrowsePage() {
             </div>
 
             <p className="muted" style={{ margin: "12px 0 16px" }}>
-              This listing has been verified against on-chain contract state by the StreamPay directory indexer.
-              The indexer verified that a real contract stream exists on Stellar with matching rate and duration parameters.
-            </p>
+              {t("listings.attestationBody")}</p>
 
             <table style={{ marginBottom: "16px" }}>
               <tbody>
                 <tr>
-                  <th style={{ width: "160px" }}>Listing UUID</th>
+                  <th style={{ width: "160px" }}>{t("listings.listingUuid")}</th>
                   <td className="mono">{selectedListing.listingId}</td>
                 </tr>
                 <tr>
-                  <th>Token Asset</th>
+                  <th>{t("listings.tokenAsset")}</th>
                   <td className="mono">{selectedListing.asset}</td>
                 </tr>
                 <tr>
-                  <th>Rate Band</th>
-                  <td>{RATE_BUCKET_LABELS[selectedListing.rateBucket]}</td>
+                  <th>{t("listings.rateBandShort")}</th>
+                  <td>{t(RATE_BUCKET_LABELS[selectedListing.rateBucket])}</td>
                 </tr>
                 <tr>
-                  <th>Duration Band</th>
-                  <td>{DURATION_BUCKET_LABELS[selectedListing.durationBucket]}</td>
+                  <th>{t("listings.durationBand")}</th>
+                  <td>{t(DURATION_BUCKET_LABELS[selectedListing.durationBucket])}</td>
                 </tr>
                 <tr>
-                  <th>Blind Attestation Hash</th>
+                  <th>{t("listings.blindHash")}</th>
                   <td className="mono" style={{ wordBreak: "break-all", color: "var(--accent2)" }}>
                     {selectedListing.verificationHash}
                   </td>
                 </tr>
                 <tr>
-                  <th>Privacy Status</th>
+                  <th>{t("listings.privacyStatus")}</th>
                   <td>
                     {selectedListing.sender && selectedListing.recipient ? (
                       <span style={{ color: "var(--accent)" }}>
-                        Both parties mutually disclosed public keys
-                      </span>
+                        {t("listings.bothDisclosed")}</span>
                     ) : (
                       <span style={{ color: "var(--green)" }}>
-                        Zero Address Disclosure (Stream ID & Addresses Protected)
-                      </span>
+                        {t("listings.zeroDisclosure")}</span>
                     )}
                   </td>
                 </tr>
@@ -440,8 +429,7 @@ export default function DiscoveryBrowsePage() {
             {selectedListing.sender && selectedListing.recipient ? (
               <div style={{ marginBottom: "16px", padding: "12px", background: "var(--surface-inset)", borderRadius: "8px" }}>
                 <div style={{ fontSize: "12px", color: "var(--muted)", marginBottom: "4px" }}>
-                  Block Explorer Links (Disclosed by mutual opt-in)
-                </div>
+                  {t("listings.explorerLinks")}</div>
                 <div style={{ display: "flex", flexDirection: "column", gap: "6px" }}>
                   <a
                     href={`https://stellar.expert/explorer/testnet/account/${selectedListing.sender}`}
@@ -449,16 +437,14 @@ export default function DiscoveryBrowsePage() {
                     rel="noreferrer"
                     style={{ color: "var(--accent2)", fontSize: "13px" }}
                   >
-                    View Sender on Stellar.Expert ↗
-                  </a>
+                    {t("listings.viewSender")}</a>
                   <a
                     href={`https://stellar.expert/explorer/testnet/account/${selectedListing.recipient}`}
                     target="_blank"
                     rel="noreferrer"
                     style={{ color: "var(--accent2)", fontSize: "13px" }}
                   >
-                    View Recipient on Stellar.Expert ↗
-                  </a>
+                    {t("listings.viewRecipient")}</a>
                 </div>
               </div>
             ) : (
@@ -473,10 +459,7 @@ export default function DiscoveryBrowsePage() {
                   color: "var(--text)",
                 }}
               >
-                🔒 <strong>Privacy Protection Active</strong>: Direct block explorer links are suppressed
-                because the stream parties chose not to disclose their Stellar addresses.
-                The blind attestation hash proves cryptographic verification without doxxing the stream.
-              </div>
+                🔒 <strong>{t("listings.privacyActive")}</strong>{t("listings.privacyActiveBody")}</div>
             )}
 
             <div style={{ display: "flex", justifyContent: "flex-end" }}>
@@ -485,8 +468,7 @@ export default function DiscoveryBrowsePage() {
                 onClick={() => setSelectedListing(null)}
                 style={{ background: "var(--panel)", border: "1px solid var(--line)", color: "var(--text)" }}
               >
-                Close
-              </button>
+                {t("listings.close")}</button>
             </div>
           </div>
         </div>

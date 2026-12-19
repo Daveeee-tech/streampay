@@ -833,3 +833,77 @@ pub struct BatchWithdrawSummary {
     )]
     pub skipped: u32,
 }
+
+#[contractevent]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct TemplateRegistered {
+    #[topic]
+    pub template_id: u32,
+    #[topic]
+    pub version: u32,
+}
+
+#[contractevent]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct TemplateDeprecated {
+    #[topic]
+    pub template_id: u32,
+    #[topic]
+    pub version: u32,
+    pub deprecated_at: u64,
+    pub reason_hash: Option<soroban_sdk::BytesN<32>>,
+}
+
+#[contractevent]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct TemplateSuperseded {
+    #[topic]
+    pub template_id: u32,
+    #[topic]
+    pub version: u32,
+    pub superseded_by: u32,
+    pub deprecated_at: u64,
+    pub reason_hash: Option<soroban_sdk::BytesN<32>>,
+}
+
+#[cfg_attr(
+    not(target_family = "wasm"),
+    doc = " Emitted once after an atomic batch creates its streams."
+)]
+#[contractevent]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct StreamsCreated {
+    #[topic]
+    pub sender: Address,
+    pub stream_ids: Vec<u64>,
+}
+
+#[cfg_attr(
+    not(target_family = "wasm"),
+    doc = " Emitted when governance approves a new stream template or version."
+)]
+#[contractevent]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct TemplateApproved {
+    #[topic]
+    pub template_id: u32,
+    pub version: u32,
+    pub token: Address,
+    pub duration: u64,
+}
+
+#[cfg_attr(
+    not(target_family = "wasm"),
+    doc = " Emitted when a stream is instantiated from an approved template."
+)]
+#[contractevent]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct TemplateInstantiated {
+    #[topic]
+    pub template_id: u32,
+    pub version: u32,
+    pub stream_id: u64,
+    pub sender: Address,
+    pub recipient: Address,
+    pub deposit: i128,
+}

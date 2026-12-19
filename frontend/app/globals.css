@@ -1776,4 +1776,42 @@ progress::-moz-progress-bar {
   }
 }
 
+/* --------------------------------------------------------------------------
+ * WCAG 2.2 AA Global Remediations (#842)
+ * - 2.4.11 Focus Not Obscured (Minimum): ensure focused controls scroll clear
+ *   of sticky headers and batch bars.
+ * - 2.5.8 Target Size (Minimum): ensure interactive controls meet >=24x24px.
+ * - 2.3.3 Reduced Motion: respect prefers-reduced-motion.
+ * -------------------------------------------------------------------------- */
+:focus-visible {
+  scroll-margin-top: 72px;
+  scroll-margin-bottom: 72px;
+}
+
+button,
+[role="button"],
+.filter-btn,
+select {
+  min-height: 24px;
+  min-width: 24px;
+}
+
+input[type="checkbox"],
+input[type="radio"] {
+  min-width: 24px;
+  min-height: 24px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+
 

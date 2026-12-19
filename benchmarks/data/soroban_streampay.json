@@ -2,8 +2,7 @@
   "protocol": "StreamPay",
   "network": "Stellar / Soroban",
   "version": "v0.4.0",
-  "measured_at": "2026-10-27",
-  "cpu_recut": "withdraw/withdraw_max/cancel_stream/top_up cpu_instructions re-measured 2026-11-20 by the CI harness (deterministic host metering) after #620's withdraw-intercept, condition-gate and hook legs; memory/event/fee fields carry the 2026-10-27 capture.",
+  "measured_at": "2026-12-18",
   "storage": {
     "stream_struct_bytes": 444,
     "stream_key_bytes": 40,
@@ -25,51 +24,51 @@
   },
   "operations": {
     "create_stream": {
-      "cpu_instructions": 546281,
-      "memory_bytes": 214280,
+      "cpu_instructions": 567500,
+      "memory_bytes": 221053,
       "event_bytes": 396,
       "estimated_fee_stroops": 3500,
       "estimated_fee_xlm": 0.00035
     },
     "withdraw": {
-      "cpu_instructions": 455405,
-      "memory_bytes": 153255,
+      "cpu_instructions": 458545,
+      "memory_bytes": 179574,
       "event_bytes": 236,
       "estimated_fee_stroops": 2450,
       "estimated_fee_xlm": 0.000245
     },
     "withdraw_max": {
-      "cpu_instructions": 537367,
-      "memory_bytes": 154039,
+      "cpu_instructions": 549527,
+      "memory_bytes": 201372,
       "event_bytes": 236,
       "estimated_fee_stroops": 2410,
       "estimated_fee_xlm": 0.000241
     },
     "cancel_stream": {
-      "cpu_instructions": 660721,
-      "memory_bytes": 197100,
+      "cpu_instructions": 715212,
+      "memory_bytes": 230178,
       "event_bytes": 248,
       "estimated_fee_stroops": 3200,
       "estimated_fee_xlm": 0.00032
     },
     "top_up": {
-      "cpu_instructions": 499793,
-      "memory_bytes": 183484,
+      "cpu_instructions": 523251,
+      "memory_bytes": 193594,
       "event_bytes": 76
     },
     "get_stream": {
-      "cpu_instructions": 70846,
-      "memory_bytes": 43689,
+      "cpu_instructions": 70712,
+      "memory_bytes": 43757,
       "event_bytes": 0
     },
     "available": {
-      "cpu_instructions": 92752,
-      "memory_bytes": 53702,
+      "cpu_instructions": 109093,
+      "memory_bytes": 59611,
       "event_bytes": 0
     },
     "sender_streams_page_5": {
-      "cpu_instructions": 50763,
-      "memory_bytes": 25414,
+      "cpu_instructions": 49349,
+      "memory_bytes": 29489,
       "event_bytes": 0
     }
   }

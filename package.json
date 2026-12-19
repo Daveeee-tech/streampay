@@ -20,6 +20,9 @@
 
     "build":       "npm run build:contract && npm run build:frontend",
     "build:contract": "cd contracts/streaming-payments && stellar contract build",
+    "build:admin": "cd contracts/stream-admin && stellar contract build",
+    "wasm:size": "bash scripts/check_wasm_size.sh",
+    "wasm:size:self-test": "bash scripts/check_wasm_size.sh --self-test",
     "build:frontend": "cd frontend && npm run build",
 
     "deploy":      "bash scripts/deploy_testnet.sh",

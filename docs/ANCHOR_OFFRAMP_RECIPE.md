@@ -6,6 +6,10 @@
 
 ---
 
+## Operator checklist
+
+Before evaluating a provider, follow the [Anchor integration runbook](./ANCHOR_RUNBOOK.md). This runbook is the source of truth for verification, smoke tests, go/no-go, monitoring, and rollback. The examples below are illustrative, not production approval.
+
 ## 1. Overview & Objective
 
 This recipe documents and prototypes how StreamPay functions as the **crypto-leg of real-world payroll payouts**.
@@ -220,3 +224,30 @@ node scripts/anchor_offramp_demo.js
    - Trustline bootstrap missing (`op_no_trust`)
    - HTTP 429 rate limit backoff and retry handling
    - Geo-fencing & KYC refusal failure scenarios
+
+---
+
+## 7. Runbook: Failure Taxonomy, Recovery States & Operator Guidance (#776)
+
+StreamPay is **anchor-agnostic** by design: there is no named anchor partner, no availability commitment, and no anchor-specific code path outside a generic SEP-1/24/38 client (`frontend/lib/anchor-live.ts`, recovery taxonomy in `frontend/lib/offramp.ts`). StreamPay never holds fiat, never collects or stores KYC/bank details, and never custodies funds in this flow.
+
+### Failure Class Reference
+
+| Failure Class | Where the Money Is | Retryable? | Operator / User Guidance |
+|---|---|---|---|
+| `hosted_flow_expired` | `in_stream` or `in_wallet` | Yes | Hosted KYC/bank session timed out before on-chain payment. Start a fresh SEP-24 session when ready. |
+| `kyc_rejected` | `in_stream` or `in_wallet` | No (same anchor) | Anchor declined verification/jurisdiction. StreamPay cannot override anchor compliance; use another anchor or on-chain transfer. |
+| `payment_sent_anchor_error` | `with_anchor` | **Do NOT re-pay** | Stellar payment was delivered to anchor, but fiat payout errored. Save off-ramp ID + Stellar tx hash; await anchor refund or contact anchor support. |
+| `refunded` | `refunded` (in wallet) | Yes | Anchor returned funds on-chain (`refunds.payments`). `OfframpSessionManager.reconcileRefunds` deduplicates by `txHash` so repeated polls cannot double-credit. |
+| `amount_asset_mismatch_refund` | `refunded` (in wallet) | Yes | Sent amount or asset did not match SEP-24 quote; anchor refunded on-chain. Confirm wallet balance and initiate a fresh quote. |
+| `anchor_downtime` | `with_anchor` if paid, else `in_stream`/`in_wallet` | Yes (status poll only if paid) | Anchor returned 429/5xx, timed out, or returned malformed JSON. Use the same `idempotencyKey` (`OfframpSessionManager`) so retries cannot double-pay. |
+
+### What StreamPay Cannot Do
+
+- **Cannot force anchor or fiat outcomes:** StreamPay cannot compel an anchor to approve KYC, accelerate ACH/SEPA/Wire clearing, or override bank rejections.
+- **Cannot reverse settled Stellar payments:** Once tokens leave the recipient's Stellar wallet to the anchor's custody address, only the anchor can execute the fiat payout or issue an on-chain refund.
+- **Hardened Mock Anchor Test Double:** [`scripts/lib/mock_anchor.mjs`](../scripts/lib/mock_anchor.mjs) provides deterministic, scriptable scenarios (`happy_path`, `rate_limit_429`, `expiry`, `kyc_rejected`, `error_after_payment`, `refund`, `amount_asset_mismatch`, `malformed_response`, `slow_response`, `downtime_503`) for automated testing without live anchor dependencies.
+
+### UI Wiring
+
+`frontend/components/OfframpRecoveryPanel.tsx` is mounted on the stream detail page (`/stream/[id]`) with the real stream id, asset code, available amount, and withdrawn state. It registers the session in `OfframpSessionManager` (idempotent per stream + anchor transaction), records the Stellar payment submission once so retries cannot double-pay, reconciles refunds with tx-hash deduplication, and renders `classifyOfframpFailure` recovery states. Live anchor connection: set `NEXT_PUBLIC_ANCHOR_HOME_DOMAIN` to an anchor home domain and `frontend/lib/anchor-live.ts` discovers `TRANSFER_SERVER_SEP0024` / `ANCHOR_QUOTE_SERVER` from `https://<domain>/.well-known/stellar.toml` (top-level HTTPS endpoints only), polls `GET /transaction?id=` for SEP-24 status (terminal-status stop, stale data fails closed with `AnchorStaleError` instead of being presented as live), and fetches SEP-38 firm quotes via `POST /quote` (expired quotes rejected). SEP-38 `/quote` and SEP-24 `/transaction` normally require a SEP-10 JWT: the user pastes the token from their own anchor session into the panel (memory only, never stored or put in env); a 401 surfaces as an error, never simulated data. With no anchor configured, both panels show labelled user-entered fallback only. A wallet-signed SEP-10 challenge flow and a named live anchor partner remain operator choices, not code defaults.

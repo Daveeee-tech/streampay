@@ -71,8 +71,8 @@ class RustEmitterTest(unittest.TestCase):
     def test_admin_read_operations_live_in_the_admin_client(self) -> None:
         admin_reads = [f for f in self.read_only if f.get("contract", "core") == "admin"]
         core_reads = [f for f in self.read_only if f.get("contract", "core") == "core"]
-        self.assertEqual(len(admin_reads), 25)
-        self.assertEqual(len(core_reads), 30)
+        self.assertEqual(len(admin_reads), 27)
+        self.assertEqual(len(core_reads), 32)
         self.assertIn("pub struct AdminReadClient<T> {", self.generated)
         admin_impl = self.generated.split(
             "impl<T: crate::ReadTransport> AdminReadClient<T> {", 1

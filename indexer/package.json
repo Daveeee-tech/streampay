@@ -12,10 +12,12 @@
     "test": "npm run build && node --test dist",
     "outbox:replay": "npm run build --silent && node dist/outbox/replay-cli.js",
     "audit:verify": "npm run build --silent && node dist/audit/verify-cli.js",
+    "warehouse:export": "npm run build --silent && node dist/warehouse/export-cli.js",
     "test:ingest": "npm run build && node --test dist/ingest/pipeline.test.js dist/shutdown.test.js",
     "bench:ingest": "npm run build && node ../perf/harness/indexer_parallel_bench.mjs",
     "typecheck": "tsc --noEmit",
-    "spec:check": "npm run build && node --test dist/contract/openapi.test.js"
+    "spec:check": "npm run build && node --test dist/contract/openapi.test.js",
+    "attestation:commit": "tsx tools/payroll-attestation-cli.ts"
   },
   "dependencies": {
     "@stellar/stellar-sdk": "^17.2.1",

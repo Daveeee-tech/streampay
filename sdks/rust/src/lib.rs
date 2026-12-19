@@ -522,6 +522,28 @@ pub(crate) fn decode_vec<T>(
     }
 }
 
+/// Elements of a Rust tuple, which Soroban encodes as a fixed-arity vec.
+///
+/// Generated decoders call this for tuple-typed read results; no current
+/// read operation returns a tuple (`settle_swap` is mutating), so it is
+/// presently unused.
+#[allow(dead_code)]
+pub(crate) fn decode_tuple<'a>(
+    value: &'a ScVal,
+    context: &str,
+    arity: usize,
+) -> Result<Vec<&'a ScVal>, DecodeError> {
+    match value {
+        ScVal::Vec(Some(items)) if items.len() == arity => Ok(items.iter().collect()),
+        ScVal::Vec(Some(items)) => Err(DecodeError::InvalidLength {
+            context: context.to_string(),
+            expected: arity,
+            found: items.len(),
+        }),
+        other => Err(DecodeError::unexpected(context, "tuple vec", other)),
+    }
+}
+
 /// Returns a contract struct's `(field name, value)` map entries.
 pub(crate) fn struct_fields<'a>(
     value: &'a ScVal,

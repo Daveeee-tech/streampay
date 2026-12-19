@@ -119,6 +119,8 @@ def py_type(t: TypeRef) -> str:
     if t.kind == "result":
         assert t.ok is not None
         return f"{py_type(t.ok)} | StreamError"
+    if t.kind == "tuple":
+        return "tuple[" + ", ".join(py_type(item) for item in t.items) + "]"
     if t.kind in ("primitive", "named"):
         return PYTHON_TYPES.get(t.name, str(t.name))
     raise ValueError(f"unknown IR type {t!r}")
@@ -350,7 +352,30 @@ def _scval_u32(value: Any, label: str) -> int:
     return int(_expect(value, "u32", label))
 
 
+def _tuple_labels(type_label: str) -> list[str]:
+    """Element labels of a ``tuple:<a,b>`` label, nesting-aware."""
+    inner = type_label[len("tuple:<"):-1]
+    labels: list[str] = []
+    depth = 0
+    start = 0
+    for index, char in enumerate(inner):
+        if char == "<":
+            depth += 1
+        elif char == ">":
+            depth -= 1
+        elif char == "," and depth == 0:
+            labels.append(inner[start:index])
+            start = index + 1
+    labels.append(inner[start:])
+    return labels
+
+
 def _encode_value(type_label: str, value: Any) -> ScVal:
+    if type_label.startswith("tuple:<"):
+        labels = _tuple_labels(type_label)
+        if not isinstance(value, (list, tuple)) or len(value) != len(labels):
+            raise XdrError(f"{type_label} must be a sequence of {len(labels)} values")
+        return ScVal("vec", [_encode_value(label, item) for label, item in zip(labels, value)])
     if type_label.startswith("vec:"):
         if not isinstance(value, (list, tuple)):
             raise XdrError(f"{type_label} must be a sequence")
@@ -391,6 +416,14 @@ def _encode_value(type_label: str, value: Any) -> ScVal:
 
 
 def _decode_value(type_label: str, value: Any) -> Any:
+    if type_label.startswith("tuple:<"):
+        labels = _tuple_labels(type_label)
+        items = list(_expect(value, "vec", type_label) or [])
+        if len(items) != len(labels):
+            raise XdrError(
+                f"{type_label}: expected {len(labels)} values, got {len(items)}"
+            )
+        return tuple(_decode_value(label, item) for label, item in zip(labels, items))
     if type_label.startswith("vec:"):
         items = list(_expect(value, "vec", type_label) or [])
         return [_decode_value(type_label[4:], item) for item in items]

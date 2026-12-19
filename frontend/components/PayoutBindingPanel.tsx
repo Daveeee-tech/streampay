@@ -8,6 +8,7 @@ import {
   PAYOUT_ROUTER_ID,
   proposePayoutBinding,
   readPayoutBinding,
+  STREAM_ADMIN_CONTRACT_ID,
   STREAMING_CONTRACT_ID,
   type TxSigner,
 } from "@/lib/stellar";
@@ -29,6 +30,8 @@ export interface PayoutBindingPanelProps {
   /** Overrides for tests and stories; default to the app's env config. */
   routerId?: string;
   streamingId?: string;
+  /** Stream-admin contract id: `register_hook` lives there. */
+  adminId?: string;
 }
 
 /**
@@ -42,6 +45,7 @@ export default function PayoutBindingPanel({
   signTransaction,
   routerId = PAYOUT_ROUTER_ID,
   streamingId = STREAMING_CONTRACT_ID,
+  adminId = STREAM_ADMIN_CONTRACT_ID,
 }: PayoutBindingPanelProps) {
   const inputId = useId();
   const errorId = useId();
@@ -272,7 +276,7 @@ export default function PayoutBindingPanel({
         </p>
         <pre className="mono" style={{ whiteSpace: "pre-wrap" }}>
           {registerHookInstructions({
-            streamingId,
+            adminId,
             routerId,
             streamId,
             recipient,

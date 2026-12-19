@@ -1,0 +1,43 @@
+{
+  "$defs": {},
+  "$id": "https://streampay.dev/schemas/events/v1/events/template_registered.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "",
+  "properties": {},
+  "required": [],
+  "title": "TemplateRegistered",
+  "type": "object",
+  "x-streampay": {
+    "event_key": "template_registered",
+    "fingerprint": "sha256:c73f079bd6250e0c2c6b109879f4a260a402c99ed2a7d11e3a4a7b8c34a3194a",
+    "registry_version": 1,
+    "topicSchema": {
+      "items": [
+        {
+          "maximum": 4294967295,
+          "minimum": 0,
+          "type": "integer",
+          "x-soroban-type": "u32"
+        },
+        {
+          "maximum": 4294967295,
+          "minimum": 0,
+          "type": "integer",
+          "x-soroban-type": "u32"
+        }
+      ],
+      "type": "array"
+    },
+    "topics": [
+      {
+        "name": "template_id",
+        "type": "u32"
+      },
+      {
+        "name": "version",
+        "type": "u32"
+      }
+    ]
+  }
+}

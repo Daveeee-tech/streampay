@@ -1,6 +1,9 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
+  clearLocalStreamCache,
+  loadStreamIds,
   loadTelemetryConsent,
+  saveStreamId,
   saveTelemetryConsent,
   TELEMETRY_CONSENT_STORAGE_KEY,
 } from "./storage";
@@ -57,5 +60,28 @@ describe("telemetry consent", () => {
 
     expect(fetchMock).not.toHaveBeenCalled();
     expect(traceCorrelationRegistry.get("consent-disabled-tx")).toBeNull();
+  });
+
+  it("clears offchain local stream cache without affecting other storage", () => {
+    vi.stubGlobal("window", {
+      localStorage: {
+        get length() {
+          return values.size;
+        },
+        key: (index: number) => Array.from(values.keys())[index] ?? null,
+        getItem: (key: string) => values.get(key) ?? null,
+        setItem: (key: string, value: string) => values.set(key, value),
+        removeItem: (key: string) => values.delete(key),
+      },
+    });
+
+    saveTelemetryConsent(false);
+    saveStreamId("GADDR1", "42");
+    expect(loadStreamIds("GADDR1")).toEqual(["42"]);
+
+    const cleared = clearLocalStreamCache("GADDR1");
+    expect(cleared).toBe(1);
+    expect(loadStreamIds("GADDR1")).toEqual([]);
+    expect(loadTelemetryConsent()).toBe(false);
   });
 });

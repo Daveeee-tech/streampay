@@ -6,7 +6,15 @@ import type {
   NotificationChannelType,
 } from "./types.ts";
 import { SubscriptionStore, defaultSubscriptionStore } from "./store.ts";
-import { WebhookNotifier, EmailNotifier, TelegramNotifier } from "./notifiers.ts";
+import {
+  WebhookNotifier,
+  EmailNotifier,
+  TelegramNotifier,
+  SmsNotifier,
+  WebPushNotifier,
+} from "./notifiers.ts";
+import { isDestinationVerified } from "./destination-verify.ts";
+import { isInQuietHours } from "./quiet-hours.ts";
 import {
   globalFrontendTracer,
   W3CTraceContextPropagator,
@@ -64,6 +72,8 @@ export class NotificationDispatcher {
     this.registerNotifier(new WebhookNotifier());
     this.registerNotifier(new EmailNotifier());
     this.registerNotifier(new TelegramNotifier());
+    this.registerNotifier(new SmsNotifier());
+    this.registerNotifier(new WebPushNotifier());
   }
 
   registerNotifier(notifier: Notifier): void {
@@ -76,11 +86,12 @@ export class NotificationDispatcher {
    */
   async dispatchStreamEvent(
     event: StreamEvent,
-    options: { parentSpan?: Span | null } = {}
+    options: { parentSpan?: Span | null; isTest?: boolean } = {}
   ): Promise<{
     dispatchedCount: number;
     successCount: number;
     failureCount: number;
+    deferredCount?: number;
   }> {
     return globalFrontendTracer.withSpan(
       "push.dispatch",
@@ -93,13 +104,37 @@ export class NotificationDispatcher {
         });
 
         const matchingSubscriptions = await this.store.findSubscriptionsForEvent(event);
+        let dispatchedCount = 0;
         let successCount = 0;
         let failureCount = 0;
+        let deferredCount = 0;
 
         for (const sub of matchingSubscriptions) {
+          if (this.store.isDestinationDisabled(sub.channel, sub.config)) {
+            continue;
+          }
+          if (!options.isTest && !isDestinationVerified(sub)) {
+            continue;
+          }
+
+          const idempotencyKey = `${event.id}:${sub.id}`;
+          if (this.store.hasDeliveredIdempotencyKey(idempotencyKey)) {
+            continue;
+          }
+
+          if (
+            !options.isTest &&
+            (sub.digest !== "instant" || isInQuietHours(sub.quietHours, event.timestamp))
+          ) {
+            this.store.enqueueDigestItem(sub.id, event);
+            deferredCount++;
+            continue;
+          }
+
+          dispatchedCount++;
           const notification: OutgoingNotification = {
             id: `notif_${randomBytes(12).toString("hex")}`,
-            idempotencyKey: `${event.id}:${sub.id}`,
+            idempotencyKey,
             subscriptionId: sub.id,
             address: sub.address,
             channel: sub.channel,
@@ -112,30 +147,89 @@ export class NotificationDispatcher {
           const delivered = await this.deliverWithRetry(notification, span);
           if (delivered) {
             successCount++;
+            this.store.markIdempotencyKeyDelivered(idempotencyKey);
             await this.store.recordDeliverySuccess(sub.id);
           } else {
             failureCount++;
           }
         }
 
-        span.setAttribute("push.dispatched_count", matchingSubscriptions.length);
+        span.setAttribute("push.dispatched_count", dispatchedCount);
         span.setAttribute("push.success_count", successCount);
         span.setAttribute("push.failure_count", failureCount);
 
-        if (failureCount > 0 && successCount === 0 && matchingSubscriptions.length > 0) {
+        if (failureCount > 0 && successCount === 0 && dispatchedCount > 0) {
           span.setStatus("ERROR", "All notification deliveries failed");
         } else {
           span.setStatus("OK");
         }
 
         return {
-          dispatchedCount: matchingSubscriptions.length,
+          dispatchedCount,
           successCount,
           failureCount,
+          deferredCount,
         };
       },
       { parent: options.parentSpan, kind: "PRODUCER" }
     );
+  }
+
+  /**
+   * Flushes queued digest events for a subscription, coalescing them into a single
+   * notification with a deterministic digest idempotency key.
+   */
+  async flushDigestForSubscription(
+    subscriptionId: string,
+    address: string,
+    nowSec = Math.floor(Date.now() / 1000)
+  ): Promise<boolean> {
+    const subs = await this.store.getSubscriptionsForAddress(address);
+    const sub = subs.find((s) => s.id === subscriptionId);
+    if (!sub || sub.status !== "active") return false;
+    if (isInQuietHours(sub.quietHours, nowSec)) return false;
+    if (!isDestinationVerified(sub)) return false;
+
+    const events = this.store.drainDigestQueue(subscriptionId);
+    if (events.length === 0) return false;
+
+    const first = events[0];
+    const windowKey =
+      sub.digest === "hourly_digest"
+        ? Math.floor(nowSec / 3600)
+        : Math.floor(nowSec / 86400);
+    const idempotencyKey = `digest:${sub.id}:${windowKey}:${events.map((e) => e.id).join(",")}`;
+    if (this.store.hasDeliveredIdempotencyKey(idempotencyKey)) {
+      return false;
+    }
+
+    const summaryEvent: StreamEvent = {
+      id: `digest_${windowKey}_${events.length}`,
+      type: first.type,
+      address: sub.address,
+      timestamp: nowSec,
+      payload: {
+        ...first.payload,
+        reason: `Digest of ${events.length} stream events (${events.map((e) => e.type).join(", ")})`,
+      },
+    };
+
+    const delivered = await this.deliverWithRetry({
+      id: `notif_${randomBytes(12).toString("hex")}`,
+      idempotencyKey,
+      subscriptionId: sub.id,
+      address: sub.address,
+      channel: sub.channel,
+      event: summaryEvent,
+      config: { ...sub.config },
+      attempt: 0,
+      createdAt: nowSec,
+    });
+    if (delivered) {
+      this.store.markIdempotencyKeyDelivered(idempotencyKey);
+      await this.store.recordDeliverySuccess(sub.id);
+    }
+    return delivered;
   }
 
   /**
@@ -195,6 +289,15 @@ export class NotificationDispatcher {
           if (result.success) {
             channelSpan.setStatus("OK");
             return true;
+          }
+
+          if (result.isBounce && result.fatal) {
+            channelSpan.setStatus("ERROR", `Unsubscribed: ${sanitizeError(result.statusMessage)}`);
+            await this.store.permanentlyDisableDestination(
+              notification.subscriptionId,
+              result.statusMessage
+            );
+            return false;
           }
 
           if (result.isBounce) {

@@ -989,6 +989,62 @@
       "retired": false
     },
     {
+      "code": 157,
+      "enum": "StreamError",
+      "name": "SwapAlreadyActive",
+      "owner": "shared",
+      "retired": false
+    },
+    {
+      "code": 162,
+      "enum": "StreamError",
+      "name": "SwapAlreadyUnwound",
+      "owner": "shared",
+      "retired": false
+    },
+    {
+      "code": 158,
+      "enum": "StreamError",
+      "name": "SwapIncompatibleStreams",
+      "owner": "shared",
+      "retired": false
+    },
+    {
+      "code": 163,
+      "enum": "StreamError",
+      "name": "SwapInvariantViolation",
+      "owner": "shared",
+      "retired": false
+    },
+    {
+      "code": 161,
+      "enum": "StreamError",
+      "name": "SwapNotCounterparty",
+      "owner": "shared",
+      "retired": false
+    },
+    {
+      "code": 156,
+      "enum": "StreamError",
+      "name": "SwapNotFound",
+      "owner": "shared",
+      "retired": false
+    },
+    {
+      "code": 159,
+      "enum": "StreamError",
+      "name": "SwapNotProposed",
+      "owner": "shared",
+      "retired": false
+    },
+    {
+      "code": 160,
+      "enum": "StreamError",
+      "name": "SwapProposalExpired",
+      "owner": "shared",
+      "retired": false
+    },
+    {
       "code": 117,
       "enum": "StreamError",
       "name": "TemplateAlreadyApproved",
@@ -1980,6 +2036,145 @@
     {
       "data": [
         {
+          "name": "stream_ids",
+          "type": "Vec<u64>"
+        }
+      ],
+      "name": "StreamsCreated",
+      "owner": "admin",
+      "topics": [
+        {
+          "name": "sender",
+          "type": "Address"
+        }
+      ]
+    },
+    {
+      "data": [
+        {
+          "name": "duration",
+          "type": "u64"
+        },
+        {
+          "name": "token",
+          "type": "Address"
+        },
+        {
+          "name": "version",
+          "type": "u32"
+        }
+      ],
+      "name": "TemplateApproved",
+      "owner": "admin",
+      "topics": [
+        {
+          "name": "template_id",
+          "type": "u32"
+        }
+      ]
+    },
+    {
+      "data": [
+        {
+          "name": "deprecated_at",
+          "type": "u64"
+        },
+        {
+          "name": "reason_hash",
+          "type": "Option<BytesN<32>>"
+        }
+      ],
+      "name": "TemplateDeprecated",
+      "owner": "admin",
+      "topics": [
+        {
+          "name": "template_id",
+          "type": "u32"
+        },
+        {
+          "name": "version",
+          "type": "u32"
+        }
+      ]
+    },
+    {
+      "data": [
+        {
+          "name": "deposit",
+          "type": "i128"
+        },
+        {
+          "name": "recipient",
+          "type": "Address"
+        },
+        {
+          "name": "sender",
+          "type": "Address"
+        },
+        {
+          "name": "stream_id",
+          "type": "u64"
+        },
+        {
+          "name": "version",
+          "type": "u32"
+        }
+      ],
+      "name": "TemplateInstantiated",
+      "owner": "admin",
+      "topics": [
+        {
+          "name": "template_id",
+          "type": "u32"
+        }
+      ]
+    },
+    {
+      "data": [],
+      "name": "TemplateRegistered",
+      "owner": "admin",
+      "topics": [
+        {
+          "name": "template_id",
+          "type": "u32"
+        },
+        {
+          "name": "version",
+          "type": "u32"
+        }
+      ]
+    },
+    {
+      "data": [
+        {
+          "name": "deprecated_at",
+          "type": "u64"
+        },
+        {
+          "name": "reason_hash",
+          "type": "Option<BytesN<32>>"
+        },
+        {
+          "name": "superseded_by",
+          "type": "u32"
+        }
+      ],
+      "name": "TemplateSuperseded",
+      "owner": "admin",
+      "topics": [
+        {
+          "name": "template_id",
+          "type": "u32"
+        },
+        {
+          "name": "version",
+          "type": "u32"
+        }
+      ]
+    },
+    {
+      "data": [
+        {
           "name": "amount",
           "type": "i128"
         },
@@ -2662,72 +2857,92 @@
     {
       "data": [
         {
-          "name": "stream_ids",
-          "type": "Vec<u64>"
-        }
-      ],
-      "name": "StreamsCreated",
-      "owner": "core",
-      "topics": [
-        {
-          "name": "sender",
-          "type": "Address"
-        }
-      ]
-    },
-    {
-      "data": [
-        {
-          "name": "duration",
+          "name": "executed_at",
           "type": "u64"
         },
         {
-          "name": "token",
+          "name": "executed_by",
           "type": "Address"
         },
         {
-          "name": "version",
-          "type": "u32"
+          "name": "leg_a_id",
+          "type": "u64"
+        },
+        {
+          "name": "leg_b_id",
+          "type": "u64"
         }
       ],
-      "name": "TemplateApproved",
+      "name": "SwapExecuted",
       "owner": "core",
       "topics": [
         {
-          "name": "template_id",
-          "type": "u32"
+          "name": "swap_id",
+          "type": "u64"
         }
       ]
     },
     {
       "data": [
         {
-          "name": "deposit",
+          "name": "counterparty",
+          "type": "Address"
+        },
+        {
+          "name": "expires_at",
+          "type": "u64"
+        },
+        {
+          "name": "leg_a_id",
+          "type": "u64"
+        },
+        {
+          "name": "leg_b_id",
+          "type": "u64"
+        },
+        {
+          "name": "proposed_by",
+          "type": "Address"
+        }
+      ],
+      "name": "SwapProposed",
+      "owner": "core",
+      "topics": [
+        {
+          "name": "swap_id",
+          "type": "u64"
+        }
+      ]
+    },
+    {
+      "data": [
+        {
+          "name": "leg_a_id",
+          "type": "u64"
+        },
+        {
+          "name": "leg_b_id",
+          "type": "u64"
+        },
+        {
+          "name": "reason",
+          "type": "Symbol"
+        },
+        {
+          "name": "total_net_to_a",
           "type": "i128"
         },
         {
-          "name": "recipient",
-          "type": "Address"
-        },
-        {
-          "name": "sender",
-          "type": "Address"
-        },
-        {
-          "name": "stream_id",
-          "type": "u64"
-        },
-        {
-          "name": "version",
-          "type": "u32"
+          "name": "total_net_to_b",
+          "type": "i128"
         }
       ],
-      "name": "TemplateInstantiated",
+      "name": "SwapUnwound",
       "owner": "core",
       "topics": [
         {
-          "name": "template_id",
-          "type": "u32"
+          "name": "swap_id",
+          "type": "u64"
         }
       ]
     },
@@ -2792,7 +3007,7 @@
       ]
     }
   ],
-  "fingerprint": "1cc06ed780fc953ed0c07ca85551e91d40559535b37de131bec505d4acb2a0cd",
+  "fingerprint": "3c2ccbb2a8cc425aa428ef611e9ffbe910c97962a8c4a05c518da5305b598a1f",
   "storage_keys": [
     {
       "kind": "enum",
@@ -2969,6 +3184,91 @@
             "Address",
             "Address",
             "u64"
+          ]
+        }
+      ]
+    },
+    {
+      "kind": "enum",
+      "name": "TemplateDataKey",
+      "owner": "admin",
+      "variants": [
+        {
+          "index": 0,
+          "name": "Template",
+          "payload": [
+            "u32",
+            "u32"
+          ]
+        },
+        {
+          "index": 1,
+          "name": "LatestTemplateVersion",
+          "payload": [
+            "u32"
+          ]
+        },
+        {
+          "index": 2,
+          "name": "StreamTemplateLineage",
+          "payload": [
+            "u64"
+          ]
+        },
+        {
+          "index": 3,
+          "name": "TemplateDeprecated",
+          "payload": [
+            "u32",
+            "u32"
+          ]
+        }
+      ]
+    },
+    {
+      "kind": "enum",
+      "name": "TemplateRegistryKey",
+      "owner": "admin",
+      "variants": [
+        {
+          "index": 0,
+          "name": "Entry",
+          "payload": [
+            "u32",
+            "u32"
+          ]
+        },
+        {
+          "index": 1,
+          "name": "Count"
+        },
+        {
+          "index": 2,
+          "name": "At",
+          "payload": [
+            "u32"
+          ]
+        }
+      ]
+    },
+    {
+      "kind": "enum",
+      "name": "VestingDataKey",
+      "owner": "admin",
+      "variants": [
+        {
+          "index": 0,
+          "name": "LatestVestingTemplateVersion",
+          "payload": [
+            "u32"
+          ]
+        },
+        {
+          "index": 1,
+          "name": "VestingTemplate",
+          "payload": [
+            "u32",
+            "u32"
           ]
         }
       ]
@@ -3197,6 +3497,32 @@
         {
           "index": 36,
           "name": "AtomicMintLock"
+        },
+        {
+          "index": 37,
+          "name": "NextSwapId"
+        },
+        {
+          "index": 38,
+          "name": "Swap",
+          "payload": [
+            "u64"
+          ]
+        },
+        {
+          "index": 39,
+          "name": "StreamSwap",
+          "payload": [
+            "u64"
+          ]
+        },
+        {
+          "index": 40,
+          "name": "TemplateDeprecated",
+          "payload": [
+            "u32",
+            "u32"
+          ]
         }
       ]
     },
@@ -3450,6 +3776,74 @@
     {
       "fields": [
         {
+          "name": "entries",
+          "type": "Vec<TemplateRegistryEntry>"
+        },
+        {
+          "name": "next_cursor",
+          "type": "Option<u32>"
+        }
+      ],
+      "kind": "struct",
+      "name": "TemplatePage",
+      "owner": "admin"
+    },
+    {
+      "fields": [
+        {
+          "name": "deprecated_at",
+          "type": "Option<u64>"
+        },
+        {
+          "name": "reason_hash",
+          "type": "Option<BytesN<32>>"
+        },
+        {
+          "name": "status",
+          "type": "TemplateStatus"
+        },
+        {
+          "name": "superseded_by",
+          "type": "Option<u32>"
+        },
+        {
+          "name": "template_id",
+          "type": "u32"
+        },
+        {
+          "name": "version",
+          "type": "u32"
+        }
+      ],
+      "kind": "struct",
+      "name": "TemplateRegistryEntry",
+      "owner": "admin"
+    },
+    {
+      "kind": "enum",
+      "name": "TemplateStatus",
+      "owner": "admin",
+      "variants": [
+        {
+          "discriminant": 0,
+          "index": 0,
+          "name": "Active"
+        },
+        {
+          "discriminant": 1,
+          "index": 1,
+          "name": "Deprecated"
+        },
+        {
+          "discriminant": 2,
+          "index": 2,
+          "name": "Superseded"
+        }
+      ]
+    },
+    {
+      "fields": [
+        {
           "name": "fee",
           "type": "i128"
         },
@@ -3499,41 +3893,6 @@
       ],
       "kind": "struct",
       "name": "AssetTransfer",
-      "owner": "core"
-    },
-    {
-      "fields": [
-        {
-          "name": "cancelable",
-          "type": "bool"
-        },
-        {
-          "name": "deposit",
-          "type": "i128"
-        },
-        {
-          "name": "end_time",
-          "type": "u64"
-        },
-        {
-          "name": "recipient",
-          "type": "Address"
-        },
-        {
-          "name": "sender",
-          "type": "Address"
-        },
-        {
-          "name": "start_time",
-          "type": "u64"
-        },
-        {
-          "name": "token",
-          "type": "Address"
-        }
-      ],
-      "kind": "struct",
-      "name": "BatchEntry",
       "owner": "core"
     },
     {
@@ -3604,45 +3963,6 @@
       "kind": "struct",
       "name": "ExportSession",
       "owner": "core"
-    },
-    {
-      "kind": "enum",
-      "name": "HookEventClass",
-      "owner": "core",
-      "variants": [
-        {
-          "discriminant": 1,
-          "index": 0,
-          "name": "Withdraw"
-        },
-        {
-          "discriminant": 2,
-          "index": 1,
-          "name": "Cancel"
-        },
-        {
-          "discriminant": 3,
-          "index": 2,
-          "name": "Complete"
-        }
-      ]
-    },
-    {
-      "kind": "enum",
-      "name": "HookFailurePolicy",
-      "owner": "core",
-      "variants": [
-        {
-          "discriminant": 0,
-          "index": 0,
-          "name": "EmitAndContinue"
-        },
-        {
-          "discriminant": 1,
-          "index": 1,
-          "name": "Revert"
-        }
-      ]
     },
     {
       "kind": "enum",
@@ -3905,60 +4225,6 @@
     {
       "fields": [
         {
-          "name": "callback_contract",
-          "type": "Address"
-        },
-        {
-          "name": "failure_policy",
-          "type": "HookFailurePolicy"
-        },
-        {
-          "name": "registered_by",
-          "type": "Address"
-        },
-        {
-          "name": "selector",
-          "type": "Symbol"
-        }
-      ],
-      "kind": "struct",
-      "name": "StreamHook",
-      "owner": "core"
-    },
-    {
-      "fields": [
-        {
-          "name": "cancelable",
-          "type": "bool"
-        },
-        {
-          "name": "deposit_amount",
-          "type": "i128"
-        },
-        {
-          "name": "end_time",
-          "type": "u64"
-        },
-        {
-          "name": "recipient",
-          "type": "Address"
-        },
-        {
-          "name": "start_time",
-          "type": "u64"
-        },
-        {
-          "name": "token",
-          "type": "Address"
-        }
-      ],
-      "kind": "struct",
-      "name": "StreamInput",
-      "owner": "core"
-    },
-    {
-      "fields": [
-        {
           "name": "children",
           "type": "Vec<u64>"
         },
@@ -3969,49 +4235,6 @@
       ],
       "kind": "struct",
       "name": "StreamLineage",
-      "owner": "core"
-    },
-    {
-      "fields": [
-        {
-          "name": "cancelable",
-          "type": "bool"
-        },
-        {
-          "name": "created_at",
-          "type": "u64"
-        },
-        {
-          "name": "duration",
-          "type": "u64"
-        },
-        {
-          "name": "id",
-          "type": "u32"
-        },
-        {
-          "name": "max_deposit",
-          "type": "i128"
-        },
-        {
-          "name": "min_deposit",
-          "type": "i128"
-        },
-        {
-          "name": "token",
-          "type": "Address"
-        },
-        {
-          "name": "use_oracle",
-          "type": "bool"
-        },
-        {
-          "name": "version",
-          "type": "u32"
-        }
-      ],
-      "kind": "struct",
-      "name": "StreamTemplate",
       "owner": "core"
     },
     {
@@ -4035,21 +4258,6 @@
       ],
       "kind": "struct",
       "name": "StreamVersionReport",
-      "owner": "core"
-    },
-    {
-      "fields": [
-        {
-          "name": "template_id",
-          "type": "u32"
-        },
-        {
-          "name": "version",
-          "type": "u32"
-        }
-      ],
-      "kind": "struct",
-      "name": "TemplateLineage",
       "owner": "core"
     },
     {
@@ -4225,6 +4433,41 @@
     {
       "fields": [
         {
+          "name": "cancelable",
+          "type": "bool"
+        },
+        {
+          "name": "deposit",
+          "type": "i128"
+        },
+        {
+          "name": "end_time",
+          "type": "u64"
+        },
+        {
+          "name": "recipient",
+          "type": "Address"
+        },
+        {
+          "name": "sender",
+          "type": "Address"
+        },
+        {
+          "name": "start_time",
+          "type": "u64"
+        },
+        {
+          "name": "token",
+          "type": "Address"
+        }
+      ],
+      "kind": "struct",
+      "name": "BatchEntry",
+      "owner": "shared"
+    },
+    {
+      "fields": [
+        {
           "name": "ledger_time",
           "type": "u64"
         },
@@ -4350,6 +4593,45 @@
       "kind": "struct",
       "name": "FeeScan",
       "owner": "shared"
+    },
+    {
+      "kind": "enum",
+      "name": "HookEventClass",
+      "owner": "shared",
+      "variants": [
+        {
+          "discriminant": 1,
+          "index": 0,
+          "name": "Withdraw"
+        },
+        {
+          "discriminant": 2,
+          "index": 1,
+          "name": "Cancel"
+        },
+        {
+          "discriminant": 3,
+          "index": 2,
+          "name": "Complete"
+        }
+      ]
+    },
+    {
+      "kind": "enum",
+      "name": "HookFailurePolicy",
+      "owner": "shared",
+      "variants": [
+        {
+          "discriminant": 0,
+          "index": 0,
+          "name": "EmitAndContinue"
+        },
+        {
+          "discriminant": 1,
+          "index": 1,
+          "name": "Revert"
+        }
+      ]
     },
     {
       "kind": "enum",
@@ -4928,6 +5210,60 @@
     {
       "fields": [
         {
+          "name": "callback_contract",
+          "type": "Address"
+        },
+        {
+          "name": "failure_policy",
+          "type": "HookFailurePolicy"
+        },
+        {
+          "name": "registered_by",
+          "type": "Address"
+        },
+        {
+          "name": "selector",
+          "type": "Symbol"
+        }
+      ],
+      "kind": "struct",
+      "name": "StreamHook",
+      "owner": "shared"
+    },
+    {
+      "fields": [
+        {
+          "name": "cancelable",
+          "type": "bool"
+        },
+        {
+          "name": "deposit_amount",
+          "type": "i128"
+        },
+        {
+          "name": "end_time",
+          "type": "u64"
+        },
+        {
+          "name": "recipient",
+          "type": "Address"
+        },
+        {
+          "name": "start_time",
+          "type": "u64"
+        },
+        {
+          "name": "token",
+          "type": "Address"
+        }
+      ],
+      "kind": "struct",
+      "name": "StreamInput",
+      "owner": "shared"
+    },
+    {
+      "fields": [
+        {
           "name": "max_duration",
           "type": "u64"
         },
@@ -4974,6 +5310,169 @@
     {
       "fields": [
         {
+          "name": "counterparty",
+          "type": "Address"
+        },
+        {
+          "name": "executed_at",
+          "type": "u64"
+        },
+        {
+          "name": "expires_at",
+          "type": "u64"
+        },
+        {
+          "name": "id",
+          "type": "u64"
+        },
+        {
+          "name": "last_settled_at",
+          "type": "u64"
+        },
+        {
+          "name": "last_streamed_a",
+          "type": "i128"
+        },
+        {
+          "name": "last_streamed_b",
+          "type": "i128"
+        },
+        {
+          "name": "last_withdrawn_a",
+          "type": "i128"
+        },
+        {
+          "name": "last_withdrawn_b",
+          "type": "i128"
+        },
+        {
+          "name": "leg_a_id",
+          "type": "u64"
+        },
+        {
+          "name": "leg_b_id",
+          "type": "u64"
+        },
+        {
+          "name": "netted_a",
+          "type": "i128"
+        },
+        {
+          "name": "netted_b",
+          "type": "i128"
+        },
+        {
+          "name": "proposed_at",
+          "type": "u64"
+        },
+        {
+          "name": "proposed_by",
+          "type": "Address"
+        },
+        {
+          "name": "status",
+          "type": "SwapStatus"
+        },
+        {
+          "name": "token",
+          "type": "Address"
+        },
+        {
+          "name": "total_net_to_a",
+          "type": "i128"
+        },
+        {
+          "name": "total_net_to_b",
+          "type": "i128"
+        }
+      ],
+      "kind": "struct",
+      "name": "StreamSwap",
+      "owner": "shared"
+    },
+    {
+      "fields": [
+        {
+          "name": "cancelable",
+          "type": "bool"
+        },
+        {
+          "name": "created_at",
+          "type": "u64"
+        },
+        {
+          "name": "duration",
+          "type": "u64"
+        },
+        {
+          "name": "id",
+          "type": "u32"
+        },
+        {
+          "name": "max_deposit",
+          "type": "i128"
+        },
+        {
+          "name": "min_deposit",
+          "type": "i128"
+        },
+        {
+          "name": "token",
+          "type": "Address"
+        },
+        {
+          "name": "use_oracle",
+          "type": "bool"
+        },
+        {
+          "name": "version",
+          "type": "u32"
+        }
+      ],
+      "kind": "struct",
+      "name": "StreamTemplate",
+      "owner": "shared"
+    },
+    {
+      "kind": "enum",
+      "name": "SwapStatus",
+      "owner": "shared",
+      "variants": [
+        {
+          "discriminant": 0,
+          "index": 0,
+          "name": "Proposed"
+        },
+        {
+          "discriminant": 1,
+          "index": 1,
+          "name": "Active"
+        },
+        {
+          "discriminant": 2,
+          "index": 2,
+          "name": "Unwound"
+        }
+      ]
+    },
+    {
+      "fields": [
+        {
+          "name": "template_id",
+          "type": "u32"
+        },
+        {
+          "name": "version",
+          "type": "u32"
+        }
+      ],
+      "kind": "struct",
+      "name": "TemplateLineage",
+      "owner": "shared"
+    },
+    {
+      "fields": [
+        {
           "name": "charged_total",
           "type": "i128"
         },
@@ -4984,6 +5483,102 @@
       ],
       "kind": "struct",
       "name": "Treasury",
+      "owner": "shared"
+    },
+    {
+      "kind": "enum",
+      "name": "VestingKind",
+      "owner": "shared",
+      "variants": [
+        {
+          "discriminant": 0,
+          "index": 0,
+          "name": "CliffLinear"
+        },
+        {
+          "discriminant": 1,
+          "index": 1,
+          "name": "Graded"
+        },
+        {
+          "discriminant": 2,
+          "index": 2,
+          "name": "SteppedTranche"
+        }
+      ]
+    },
+    {
+      "fields": [
+        {
+          "name": "cliff_seconds",
+          "type": "u64"
+        },
+        {
+          "name": "cliff_weight_bps",
+          "type": "u32"
+        },
+        {
+          "name": "interval_seconds",
+          "type": "u64"
+        },
+        {
+          "name": "kind",
+          "type": "VestingKind"
+        },
+        {
+          "name": "step_count",
+          "type": "u32"
+        },
+        {
+          "name": "tranche_weights",
+          "type": "Vec<u32>"
+        }
+      ],
+      "kind": "struct",
+      "name": "VestingScheduleDescriptor",
+      "owner": "shared"
+    },
+    {
+      "fields": [
+        {
+          "name": "cancelable",
+          "type": "bool"
+        },
+        {
+          "name": "created_at",
+          "type": "u64"
+        },
+        {
+          "name": "duration",
+          "type": "u64"
+        },
+        {
+          "name": "id",
+          "type": "u32"
+        },
+        {
+          "name": "max_deposit",
+          "type": "i128"
+        },
+        {
+          "name": "min_deposit",
+          "type": "i128"
+        },
+        {
+          "name": "schedule",
+          "type": "VestingScheduleDescriptor"
+        },
+        {
+          "name": "token",
+          "type": "Address"
+        },
+        {
+          "name": "version",
+          "type": "u32"
+        }
+      ],
+      "kind": "struct",
+      "name": "VestingTemplate",
       "owner": "shared"
     },
     {

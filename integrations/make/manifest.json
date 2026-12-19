@@ -1,0 +1,30 @@
+{
+  "platform": "make",
+  "schema_version": "1.0.0",
+  "app_name": "StreamPay",
+  "connection": {
+    "type": "api_key",
+    "header": "x-api-key",
+    "scoped": true,
+    "revocable": true,
+    "custodial_keys_allowed": false
+  },
+  "modules": {
+    "triggers": [
+      {
+        "name": "watchStreamEvents",
+        "type": "polling_or_webhook",
+        "events": ["stream_created", "stream_withdrawn", "stream_cancelled", "stream_paused", "stream_ending_soon"],
+        "polling_endpoint": "/api/integrations/events/poll",
+        "dedupe_key": "dedupe_key",
+        "cursor_param": "cursor"
+      }
+    ],
+    "actions": [
+      { "name": "getStreamSnapshot", "method": "GET", "endpoint": "/api/integrations/streams/{id}" },
+      { "name": "listStreamsByAddress", "method": "GET", "endpoint": "/api/integrations/streams" },
+      { "name": "createDraftStreamLink", "method": "POST", "endpoint": "/api/integrations/draft-stream", "custodial": false }
+    ]
+  }
+}
+

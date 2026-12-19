@@ -32,6 +32,7 @@ import { sanitizeAddress } from "./privacy.ts";
 import {
   buildCancelStreamOperation,
   buildCreateStreamOperationForDays,
+  buildInstantiateTemplateOperation,
   buildWithdrawManyOperation,
   buildWithdrawOperation,
   buildWithdrawMaxOperation,
@@ -62,7 +63,7 @@ const ADMIN_CONTRACT_ID =
 /** Deployed contract id — sponsors' signed intents are bound to it. */
 export const STREAMING_CONTRACT_ID = CONTRACT_ID;
 
-/** Deployed stream-admin contract id (#441): batch claims live there. */
+/** Deployed stream-admin contract id (#441): batch claims, batch creation, templates, and hook registration live there. */
 export const STREAM_ADMIN_CONTRACT_ID = ADMIN_CONTRACT_ID;
 
 function contract(): Contract {
@@ -398,6 +399,43 @@ export async function createStream(
   return send(sender, op, (v) => BigInt(scValToNative(v) as bigint), signer);
 }
 
+export interface TemplateStreamArgs {
+  templateId: number;
+  templateVersion: number;
+  /** Locked template token; used only for the allowance pre-step. */
+  token: string;
+  recipient: string;
+  /** Deposit in smallest token units, within the template bounds. */
+  deposit: string;
+}
+
+/**
+ * Instantiate an approved template from the gallery checkout (#792). The
+ * contract enforces the pinned template's locked fields, deposit bounds,
+ * and deprecation state and records lineage; callers must still re-read
+ * the template before signing so a changed template blocks in the UI
+ * instead of failing (or silently differing) at simulation.
+ */
+export async function createStreamFromTemplate(
+  sender: string,
+  args: TemplateStreamArgs,
+  signer: TxSigner
+): Promise<bigint> {
+  const token = tokenContractId(args.token);
+  const start = BigInt(Math.floor(Date.now() / 1000) + 1);
+  await ensureAllowance(sender, token, args.deposit, signer);
+  const op = buildInstantiateTemplateOperation(
+    configuredAdminContractId(),
+    args.templateId,
+    args.templateVersion,
+    sender,
+    args.recipient,
+    args.deposit,
+    start
+  );
+  return send(sender, op, (v) => BigInt(scValToNative(v) as bigint), signer);
+}
+
 /** Creates a payroll batch with a single contract invocation. */
 export async function createStreams(
   sender: string,
@@ -436,7 +474,9 @@ export async function createStreams(
       )
     );
   });
-  const op = contract().call(
+  // `create_streams` lives on the stream-admin contract (core Wasm-size
+  // budget); it loops the core's `create_stream_with_oracle` per entry.
+  const op = new Contract(configuredAdminContractId()).call(
     "create_streams",
     scAddr(sender),
     xdr.ScVal.scvVec(inputs)

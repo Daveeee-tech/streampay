@@ -6,6 +6,27 @@ be mentioned here — by event struct name and field name — before the PR can
 merge. Breaking changes are rejected outright; they need a governed
 v1 → v2 migration (see [README.md](README.md#versioning-v1--v2-coexistence)).
 
+## v1.0.13 — 2026-12-18 (stream rate swaps, #932)
+
+Three additive events; no existing event changed shape (entry count 74 → 77).
+All three carry the positional topic `swap_id:u64`. They landed in the contract
+with #932, but the registry regeneration was lost in the integration merges
+that followed, so this entry records them as the registry catches up.
+
+- `SwapProposed`: added event (topic `swap_id`, data `leg_a_id`, `leg_b_id`, `proposed_by`, `counterparty`, `expires_at`) — emitted when one party proposes a stream rate swap linking two sibling streams.
+- `SwapExecuted`: added event (topic `swap_id`, data `leg_a_id`, `leg_b_id`, `executed_by`, `executed_at`) — emitted when the counterparty accepts and activates a stream rate swap.
+- `SwapUnwound`: added event (topic `swap_id`, data `leg_a_id`, `leg_b_id`, `reason`, `total_net_to_b`, `total_net_to_a`) — emitted when a stream rate swap is unwound on cancel, expiry, or explicit unwind.
+
+## v1.0.12 — 2026-12-18 (versioned template registry, #788)
+
+Three additive events; no existing event changed shape (entry count 71 → 74).
+All three are emitted by the admin contract's template registry and carry
+topics `template_id:u32`, `version:u32`.
+
+- `TemplateRegistered`: added event (topics `template_id`, `version`, no data) — emitted by `register_template` when a template version enters the registry as active.
+- `TemplateDeprecated`: added event (topics `template_id`, `version`, data `deprecated_at`, `reason_hash`) — emitted by `deprecate_template`; new instantiations of the version are blocked, existing streams are untouched.
+- `TemplateSuperseded`: added event (topics `template_id`, `version`, data `deprecated_at`, `reason_hash`, `superseded_by`) — emitted by `supersede_template` naming the replacement version in `superseded_by`.
+
 ## v1.0.11 — 2026-11-28 (governed emergency state migration, #569)
 
 Three additive events; no existing event changed shape (entry count 68 → 71).

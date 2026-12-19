@@ -46,3 +46,16 @@ Transactions signed with timebounds (`minTime`, `maxTime`) or ledger bounds (`mi
 
 - **iOS Safari**: iOS does not support the automated `beforeinstallprompt` banner. Users must be guided to tap the Share button and select "Add to Home Screen". Note that browser extensions (including Freighter) do not run inside iOS Home Screen PWAs. For mobile PWA claims, StreamPay supports Passkey signers (SEP-42) or WalletConnect bridges.
 - **Android Chrome**: Android displays the native mini-infobar when PWA criteria are satisfied (`manifest.json` with valid icons and service worker registered). If Freighter mobile browser extension is installed in a Chromium-compatible mobile browser (e.g. Kiwi Browser), it integrates directly with the PWA.
+
+## 5. Offline Claim-All Queue (`withdraw_many`, Issue #844)
+
+Post-split claim-all operations batch up to **20 streams per `withdraw_many` chunk** (`CLAIM_ALL_MAX_CHUNK_SIZE = 20`).
+
+- **Persistence & Scope Isolation**: Claim jobs are stored per `${network}:${recipient}` scope in `localStorage` under `streampay:offline-claim-jobs:v1:<scope>` and survive page reloads and Service Worker updates. Switching accounts or networks never submits another account's queued chunks (a network mismatch marks pending chunks `rejected` with `network_mismatch`).
+- **Honest Signing Semantics**: Unsigned chunks (or chunks whose stream set changed after out-of-band settlement) carry `requiresSignature: true` and enter `needs_resign` / `partial` rather than claiming full offline automation.
+- **Idempotent Resume on Reconnect**:
+  1. Re-pages `recipient_streams` to drop streams already settled on-chain (preventing double-claims and false failures).
+  2. Applies `newStreamPolicy` (`"exclude"` by default so brand-new streams arriving while offline do not invalidate pre-signed chunks).
+  3. Runs `validatePreconditions` (`sequence_drift`, `expired_bounds`, `precondition_failed`, `network_mismatch`) per chunk before submitting in sequence order.
+  4. Reconciles per-asset totals (`assetTotals`) and per-stream skip reasons (`skippedStreams`); mid-queue connectivity drops persist `status: "partial"` for one-tap resume.
+- **Concurrent Job Safety**: Enqueueing a second claim-all job for the same recipient + network merges unsettled stream IDs sequentially into the active job so sequence numbers never race.

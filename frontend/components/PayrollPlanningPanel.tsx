@@ -13,6 +13,7 @@
  * against a freshly-read approved template before submit.
  */
 import { useEffect, useMemo, useState } from "react";
+import { useT } from "@/lib/i18n/provider";
 import {
   confirmDiffToDraftRun, deleteRoster, exportRosterJson, loadRoster,
   parseRosterCsv, parseRosterJson, previewRosterImport, saveRoster,
@@ -27,6 +28,7 @@ import {
 } from "@/lib/template-clone";
 import { readApprovedTemplateAction, readAssetPreflightAction } from "@/app/actions";
 import type { StreamView } from "@/lib/stream-types";
+import PayrollBudgetsPanel from "@/components/PayrollBudgetsPanel";
 
 const ROSTER_PLACEHOLDER =
   "id,displayName,payoutAddress,assetId,salaryPerPeriod,periodSeconds,department,startDate,endDate,status";
@@ -42,6 +44,7 @@ function download(name: string, text: string, type: string) {
 export default function PayrollPlanningPanel({
   address, streams,
 }: { address?: string | null; streams?: StreamView[] }) {
+  const t = useT();
   const [input, setInput] = useState("");
   const [format, setFormat] = useState<"csv" | "json">("csv");
   const [sensitiveConfirmed, setSensitiveConfirmed] = useState(false);
@@ -269,19 +272,13 @@ export default function PayrollPlanningPanel({
 
   return (
     <section className="card" aria-labelledby="payroll-planning-heading">
-      <h2 id="payroll-planning-heading">Payroll planning</h2>
+      <h2 id="payroll-planning-heading">{t("payrollPlanning.title")}</h2>
       <p className="muted">
-        Roster import is diff-reviewed and stored only in this browser; the saved
-        roster changes only after you approve the draft run. Forecasts use your
-        connected wallet&apos;s real outgoing streams
-        {address ? "" : " (connect a wallet to include them)"} plus planned roster
-        additions, and only claim a funding runway when a real balance was read.
-        Portfolio legs need verified per-asset preflight before signing.
-      </p>
+        {t("payrollPlanning.introBefore")}{address ? "" : ` ${t("payrollPlanning.connectHint")}`} {t("payrollPlanning.introAfter")}</p>
 
       <div className="row">
         <label>
-          Roster format{" "}
+          {t("payrollPlanning.rosterFormat")}{" "}
           <select value={format} onChange={(e) => { setFormat(e.target.value as "csv" | "json"); onInputChange(input); }}>
             <option value="csv">CSV</option>
             <option value="json">JSON</option>
@@ -289,29 +286,26 @@ export default function PayrollPlanningPanel({
         </label>
         <button type="button" disabled={stored.length === 0}
           onClick={() => download("payroll-roster.json", exportRosterJson(stored), "application/json")}>
-          Export saved roster JSON
-        </button>
+          {t("payrollPlanning.exportRoster")}</button>
         <button type="button" disabled={stored.length === 0}
           onClick={() => {
             deleteRoster(window.localStorage, address);
             setRosterVersion((v) => v + 1);
-            setMessage("Stored roster deleted from this browser.");
+            setMessage(t("payrollPlanning.rosterDeleted"));
           }}>
-          Delete stored roster
-        </button>
+          {t("payrollPlanning.deleteRoster")}</button>
       </div>
-      <label htmlFor="roster-input">Employee roster {format.toUpperCase()}</label>
+      <label htmlFor="roster-input">{t("payrollPlanning.employeeRoster")}{" "}{format.toUpperCase()}</label>
       <textarea id="roster-input" value={input} rows={5} style={{ width: "100%" }}
         onChange={(e) => onInputChange(e.target.value)}
         placeholder={format === "csv" ? ROSTER_PLACEHOLDER : '{"employees":[{...}]}'} />
       {preview && (
         <div>
           <p>
-            Diff: {preview.diff.added.length} added, {preview.diff.changed.length} changed,{" "}
-            {preview.diff.removed.length} removed, {preview.diff.unchanged.length} unchanged.
-          </p>
+            {t("payrollPlanning.diff")}{" "}{preview.diff.added.length} {t("payrollPlanning.added")}{" "}{preview.diff.changed.length} {t("payrollPlanning.changed")}{" "}
+            {preview.diff.removed.length} {t("payrollPlanning.removed")}{" "}{preview.diff.unchanged.length} {t("payrollPlanning.unchanged")}</p>
           {preview.warnings.map((w, i) => (
-            <p key={i} className="muted" role="alert">Warning: {w.message}</p>
+            <p key={i} className="muted" role="alert">{t("payrollPlanning.warning")}{" "}{w.message}</p>
           ))}
           {preview.diff.changed.map((c) => (
             <div key={c.id}>
@@ -319,36 +313,32 @@ export default function PayrollPlanningPanel({
               <ul>
                 {c.changes.map((ch) => (
                   <li key={ch.field}>
-                    {ch.field}: <code>{ch.from ?? "(none)"}</code> → <code>{ch.to ?? "(none)"}</code>
+                    {ch.field}: <code>{ch.from ?? t("payrollPlanning.none")}</code> → <code>{ch.to ?? t("payrollPlanning.none")}</code>
                     {ch.field === "payoutAddress" &&
-                      " — WARNING: future pay would go to the new address. Verify it with the employee out-of-band; existing streams are never redirected."}
+                      ` ${t("payrollPlanning.payoutWarning")}`}
                   </li>
                 ))}
               </ul>
             </div>
           ))}
           {preview.diff.errors.map((e, i) => (
-            <p key={i} className="err" role="alert">Line {e.line} ({e.field}): {e.message}</p>
+            <p key={i} className="err" role="alert">{t("payrollPlanning.line")}{" "}{e.line} ({e.field}): {e.message}</p>
           ))}
           {preview.diff.requiresSensitiveConfirmation && (
             <label>
               <input type="checkbox" checked={sensitiveConfirmed}
                 onChange={(e) => setSensitiveConfirmed(e.target.checked)} />{" "}
-              I checked each old → new payout address above and confirm the change(s).
-            </label>
+              {t("payrollPlanning.sensitiveConfirm")}</label>
           )}
           <div className="row">
             <button type="button" onClick={confirmImport} disabled={!preview.canConfirm}>
-              Confirm diff → draft payroll run
-            </button>
+              {t("payrollPlanning.confirmDiff")}</button>
             {draftRun && pendingRoster && (
               <>
                 <button type="button" onClick={approveDraft}>
-                  Approve draft {draftRun.id} &amp; save roster
-                </button>
-                <button type="button" onClick={() => { setDraftRun(null); setPendingRoster(null); setMessage("Draft discarded; saved roster unchanged."); }}>
-                  Discard draft
-                </button>
+                  {t("payrollPlanning.approveDraft")}{" "}{draftRun.id} {t("payrollPlanning.andSaveRoster")}</button>
+                <button type="button" onClick={() => { setDraftRun(null); setPendingRoster(null); setMessage(t("payrollPlanning.draftDiscarded")); }}>
+                  {t("payrollPlanning.discardDraft")}</button>
               </>
             )}
           </div>
@@ -358,44 +348,41 @@ export default function PayrollPlanningPanel({
 
       {forecast && (
         <div>
-          <h3>Employer cash-flow forecast (projection)</h3>
+          <h3>{t("payrollPlanning.forecastTitle")}</h3>
           <p className="muted">
-            As of {new Date(forecast.asOf * 1000).toISOString()} · {realStreams.length} real
-            outgoing stream(s) from the connected wallet plus planned roster additions.{" "}
+            {t("payrollPlanning.asOf")}{" "}{new Date(forecast.asOf * 1000).toISOString()} · {realStreams.length} {t("payrollPlanning.forecastBasis")}{" "}
             {forecast.assumptions.join(" ")}
           </p>
           <ul>
             {forecast.byAsset.map((a) => (
               <li key={a.assetId}>
-                {a.assetId}: obligation {a.totalObligation.toString()} smallest units over{" "}
-                {forecast.horizonDays} days
-                {a.balance === null
-                  ? ", balance not read — funding runway unknown (not assumed zero)"
+                {a.assetId}{t("payrollPlanning.obligation")}{" "}{a.totalObligation.toString()} {t("payrollPlanning.smallestUnitsOver")}{" "}
+                {forecast.horizonDays} {t("payrollPlanning.days")}{a.balance === null
+                  ? ` ${t("payrollPlanning.balanceNotRead")}`
                   : a.runwayAt
-                    ? `, funding runway ends ${new Date(a.runwayAt * 1000).toISOString()} at the read balance`
-                    : ", no shortfall in horizon at the read balance"}
+                    ? ` ${t("payrollPlanning.runwayEnds", { date: new Date(a.runwayAt * 1000).toISOString() })}`
+                    : ` ${t("payrollPlanning.noShortfall")}`}
               </li>
             ))}
           </ul>
           <button type="button"
             onClick={() => download("payroll-forecast.csv", exportForecastCsv(forecast), "text/csv")}>
-            Export forecast CSV
-          </button>
+            {t("payrollPlanning.exportForecast")}</button>
         </div>
       )}
 
       {portfolio && (
         <div>
-          <h3>Multi-asset portfolio preflight</h3>
+          <h3>{t("payrollPlanning.portfolioTitle")}</h3>
           <p>
             {portfolio.canProceed
-              ? "All legs verified ready against real allowlist/balance/trustline reads."
-              : "Blocked until every leg verifies. Run preflight with a connected wallet; each roster assetId must be the token contract (C…) address."}
+              ? t("payrollPlanning.portfolioReady")
+              : t("payrollPlanning.portfolioBlocked")}
           </p>
           <button type="button" onClick={runPreflight} disabled={!address || preflightBusy}>
-            {preflightBusy ? "Running preflight…" : "Run real preflight"}
+            {preflightBusy ? t("payrollPlanning.runningPreflight") : t("payrollPlanning.runPreflight")}
           </button>
-          {!address && <p className="muted">Connect a wallet to run preflight against its balance.</p>}
+          {!address && <p className="muted">{t("payrollPlanning.connectForPreflight")}</p>}
           <ul>
             {portfolio.legs.map((leg, i) => (
               <li key={i}>
@@ -408,27 +395,26 @@ export default function PayrollPlanningPanel({
       )}
 
       <div>
-        <h3>Template clone (approved templates only)</h3>
+        <h3>{t("payrollPlanning.templateCloneTitle")}</h3>
         <div className="row">
-          <label>Template id{" "}
+          <label>{t("payrollPlanning.templateId")}{" "}
             <input inputMode="numeric" value={templateId} onChange={(e) => setTemplateId(e.target.value)} />
           </label>
-          <label>Version{" "}
+          <label>{t("payrollPlanning.version")}{" "}
             <input inputMode="numeric" value={templateVersion} onChange={(e) => setTemplateVersion(e.target.value)} />
           </label>
-          <button type="button" onClick={fetchTemplate}>Load approved template from chain</button>
+          <button type="button" onClick={fetchTemplate}>{t("payrollPlanning.loadTemplate")}</button>
         </div>
         {approved && templateCheck && (
           <>
             <p className="muted">
-              Template {approved.id} v{approved.version}: token {approved.token}, duration{" "}
-              {approved.durationSeconds.toString()}s, deposit bounds{" "}
-              {approved.minDeposit.toString()}–{approved.maxDeposit.toString()} smallest units.
-            </p>
-            <label htmlFor="template-deposit">Deposit override (smallest units)</label>
+              {t("payrollPlanning.template")}{" "}{approved.id} {t("payrollPlanning.versionShort")}{approved.version}{t("payrollPlanning.tokenLabel")}{" "}{approved.token}{t("payrollPlanning.durationLabel")}{" "}
+              {approved.durationSeconds.toString()}{t("payrollPlanning.depositBounds")}{" "}
+              {approved.minDeposit.toString()}–{approved.maxDeposit.toString()} {t("payrollPlanning.smallestUnits")}</p>
+            <label htmlFor="template-deposit">{t("payrollPlanning.depositOverride")}</label>
             <input id="template-deposit" inputMode="numeric" value={templateDeposit}
               onChange={(e) => setTemplateDeposit(e.target.value)} />
-            <label htmlFor="template-recipient">Recipient override</label>
+            <label htmlFor="template-recipient">{t("payrollPlanning.recipientOverride")}</label>
             <input id="template-recipient" value={templateRecipient}
               onChange={(e) => setTemplateRecipient(e.target.value)} />
             {templateCheck.errors.map((e, i) => (
@@ -444,16 +430,14 @@ export default function PayrollPlanningPanel({
             </ul>
             <div className="row">
               <button type="button" onClick={verifyForSubmit}>
-                Verify draft against approved template (submit check)
-              </button>
+                {t("payrollPlanning.verifyDraft")}</button>
               <button type="button"
                 onClick={() => download("template-draft.json", exportDraftJson(templateCheck.draft), "application/json")}>
-                Export draft JSON
-              </button>
+                {t("payrollPlanning.exportDraft")}</button>
             </div>
           </>
         )}
-        <label htmlFor="draft-json">Import template draft JSON (verified against chain before submit)</label>
+        <label htmlFor="draft-json">{t("payrollPlanning.importDraftLabel")}</label>
         <textarea id="draft-json" value={draftJson} rows={3} style={{ width: "100%" }}
           onChange={(e) => setDraftJson(e.target.value)} />
         <button type="button" onClick={() => {
@@ -468,15 +452,14 @@ export default function PayrollPlanningPanel({
             setTemplateMessage(err instanceof Error ? err.message : String(err));
           }
         }}>
-          Import draft
-        </button>
+          {t("payrollPlanning.importDraft")}</button>
         {draft && !approved && (
           <button type="button" onClick={verifyForSubmit}>
-            Verify imported draft against approved template
-          </button>
+            {t("payrollPlanning.verifyImported")}</button>
         )}
         {templateMessage && <p role="status">{templateMessage}</p>}
       </div>
+      <PayrollBudgetsPanel roster={stored} address={address} />
     </section>
   );
 }

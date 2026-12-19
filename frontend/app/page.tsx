@@ -1,9 +1,12 @@
 "use client";
 
-import { useState } from "react";
+import { Suspense, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { useSearchParams } from "next/navigation";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import {
   createStream,
+  createStreamFromTemplate,
   createStreams,
   withdrawFromStream,
   withdrawMaxFromStream,
@@ -19,7 +22,27 @@ import {
 } from "@/lib/stellar";
 import { BATCH_CLAIM_ENABLED } from "@/lib/withdrawal";
 import { formatAmount } from "@/lib/format";
-import { loadStreamIds, saveStreamId } from "@/lib/storage";
+import {
+  loadEmployerOnboardingState,
+  loadStreamIds,
+  saveEmployerOnboardingState,
+  saveStreamId,
+  type EmployerOnboardingState,
+} from "@/lib/storage";
+import {
+  isMacPlatform,
+  isModalOpen,
+  isTypingTarget,
+  matchShortcut,
+  paletteShortcutLabel,
+  type PaletteAction,
+} from "@/lib/command-palette";
+import {
+  evaluateEmployerOnboarding,
+  type StreamPreset,
+} from "@/lib/employer-onboarding";
+import { defaultNetworkWarningStore } from "@/lib/network";
+import { rememberRecentRecipient } from "@/lib/address-book";
 import { useStreamEvents, toStreamView } from "@/lib/useStreamEvents";
 import {
   normalizeStreamStatus,
@@ -30,14 +53,36 @@ import { useLocale } from "@/lib/i18n/provider";
 import StreamForm from "@/components/StreamForm";
 import BatchStreamForm from "@/components/BatchStreamForm";
 import PayrollPlanningPanel from "@/components/PayrollPlanningPanel";
+import RecipientOnboardingChecklist from "@/components/RecipientOnboardingChecklist";
 import StreamList from "@/components/StreamList";
 import TaxLotExport from "@/components/TaxLotExport";
+import PayslipPanel from "@/components/PayslipPanel";
 import WalletButton from "@/components/WalletButton";
 import LandingPage from "@/components/landing/LandingPage";
 import { useToast } from "@/components/toast";
+import { CommandPalette, ShortcutHelp } from "@/components/CommandPalette";
+import EmployerOnboarding from "@/components/EmployerOnboarding";
+import { useTheme } from "@/components/ThemeProvider";
+import {
+  GALLERY_COPY as galleryCopy,
+  hasInstantiateHandoffParams,
+  parseInstantiateHandoffParams,
+} from "@/lib/template-gallery";
 
-export default function Home() {
+function Home() {
   const toast = useToast();
+  const router = useRouter();
+  const { resolvedTheme, setPreference } = useTheme();
+  // Gallery checkout (#792): an Active template links here with its locked
+  // fields as query params. Parse fail-closed — a partial/malformed link
+  // applies no template and is flagged, never silently prefilled.
+  const searchParams = useSearchParams();
+  const templateHandoff = parseInstantiateHandoffParams(
+    new URLSearchParams(searchParams.toString())
+  );
+  const invalidTemplateHandoff =
+    templateHandoff === null &&
+    hasInstantiateHandoffParams(new URLSearchParams(searchParams.toString()));
   const { address, signTransaction } = useWallet();
   const { t, formatToken } = useLocale();
   const [streams, setStreams] = useState<StreamView[]>([]);
@@ -45,36 +90,89 @@ export default function Home() {
   const [templateHistoryId, setTemplateHistoryId] = useState("");
   const [lookupLoading, setLookupLoading] = useState(false);
   const [claimAllLoading, setClaimAllLoading] = useState(false);
+  const [paletteOpen, setPaletteOpen] = useState(false);
+  const [helpOpen, setHelpOpen] = useState(false);
+  const [streamsLoading, setStreamsLoading] = useState(false);
+  const [streamsLoadError, setStreamsLoadError] = useState(false);
+  const [presetRequest, setPresetRequest] = useState<{
+    nonce: number;
+    days: string;
+    cancelable: boolean;
+  } | null>(null);
+  // Persisted onboarding state is per-account: keep the address it
+  // belongs to and derive the current account's state during render.
+  const [onboardingFor, setOnboardingFor] = useState<{
+    address: string | null;
+    state: EmployerOnboardingState;
+  }>({ address: null, state: { dismissed: false, retired: false } });
+  const createFormRef = useRef<HTMLDivElement>(null);
+  const lookupInputRef = useRef<HTMLInputElement>(null);
+  const streamListRef = useRef<HTMLElement>(null);
+  const claimAllButtonRef = useRef<HTMLButtonElement>(null);
+  const networkState = useSyncExternalStore(
+    defaultNetworkWarningStore.subscribe,
+    defaultNetworkWarningStore.getState,
+    () => ({ warning: null, dismissed: false }) as const
+  );
+  const isMac = useMemo(
+    () =>
+      typeof navigator !== "undefined" &&
+      isMacPlatform({ platform: navigator.platform, userAgent: navigator.userAgent }),
+    []
+  );
 
   useStreamStatusAnnouncements(streams);
 
-  async function onConnected(addr: string) {
-    // Rehydrate the cached list (ids only; state is always read fresh).
-    const cached = loadStreamIds(addr);
-    if (cached.length > 0) {
-      const views = await Promise.all(
-        cached.map((id) => readStream(id).catch(() => null))
+  function mergeStreams(found: StreamView[]) {
+    setStreams((prev) => {
+      const map = new Map<string, StreamView>();
+      for (const s of prev) map.set(s.id, s);
+      for (const s of found) map.set(s.id, s);
+      return Array.from(map.values()).sort(
+        (a, b) => Number(b.id) - Number(a.id)
       );
-      const validViews = views
-        .filter((s): s is StreamView => s !== null)
-        .reverse();
-      setStreams((prev) => {
-        const byId = new Map<string, StreamView>();
-        for (const s of prev) byId.set(s.id, s);
-        for (const s of validViews) byId.set(s.id, s);
-        return Array.from(byId.values()).sort(
-          (a, b) => Number(b.id) - Number(a.id)
-        );
-      });
+    });
+  }
+
+  /**
+   * Initial load on connect: cached ids plus on-chain discovery, so the
+   * employer onboarding state (#903) is based on reality — it must not
+   * flash while loading, and an RPC failure shows the error state
+   * instead of telling the user they have no streams.
+   */
+  async function onConnected(addr: string) {
+    setStreamsLoading(true);
+    setStreamsLoadError(false);
+    try {
+      const cached = loadStreamIds(addr);
+      const [cachedViews, asRecipient, asSender] = await Promise.all([
+        Promise.all(cached.map((id) => readStream(id).catch(() => null))),
+        fetchStreamsFor(addr, "recipient"),
+        fetchStreamsFor(addr, "sender"),
+      ]);
+      const validCached = cachedViews.filter(
+        (s): s is StreamView => s !== null
+      );
+      const byId = new Map<string, StreamView>();
+      for (const s of [...validCached, ...asRecipient, ...asSender]) {
+        byId.set(s.id, s);
+      }
+      mergeStreams([...byId.values()]);
+      for (const s of byId.values()) saveStreamId(addr, s.id);
+    } catch {
+      setStreamsLoadError(true);
+    } finally {
+      setStreamsLoading(false);
     }
   }
 
-  // Fire rehydration once address becomes known.
+  // Fire initial load once address becomes known.
   const [lastAddress, setLastAddress] = useState<string | null>(null);
   if (address && address !== lastAddress) {
     setLastAddress(address);
     void onConnected(address);
   }
+
 
   async function refresh(id: string) {
     try {
@@ -88,6 +186,7 @@ export default function Home() {
 
   async function discover() {
     if (!address) return;
+    setStreamsLoading(true);
     try {
       const [asRecipient, asSender] = await Promise.all([
         fetchStreamsFor(address, "recipient"),
@@ -106,8 +205,12 @@ export default function Home() {
       });
       toast.info(t("home.discovered", { count: found.length }));
       for (const s of found) saveStreamId(address, s.id);
+      setStreamsLoadError(false);
     } catch (e) {
+      setStreamsLoadError(true);
       toast.error(describeError(e));
+    } finally {
+      setStreamsLoading(false);
     }
   }
 
@@ -245,6 +348,167 @@ export default function Home() {
     }
   }
 
+  const onboardingState =
+    onboardingFor.address === address
+      ? onboardingFor.state
+      : loadEmployerOnboardingState(address);
+  const setOnboardingState = (state: EmployerOnboardingState) =>
+    setOnboardingFor({ address, state });
+
+  const outgoingCount = address
+    ? streams.filter((s) => s.sender === address).length
+    : 0;
+  const incomingCount = address
+    ? streams.filter((s) => s.recipient === address).length
+    : 0;
+  const onboarding = evaluateEmployerOnboarding({
+    address,
+    loading: streamsLoading,
+    loadError: streamsLoadError,
+    outgoingCount,
+    incomingCount,
+    networkMismatch: Boolean(networkState.warning),
+    dismissed: onboardingState.dismissed,
+    retired: onboardingState.retired,
+  });
+
+  // Creating the first stream retires onboarding permanently (#903), so
+  // cancelling that stream later does not bring it back.
+  useEffect(() => {
+    if (address && outgoingCount > 0 && !onboardingState.retired) {
+      // Persist retirement; visibility already derives from outgoingCount,
+      // so no state sync is needed here.
+      saveEmployerOnboardingState(address, {
+        ...onboardingState,
+        retired: true,
+      });
+    }
+  }, [address, outgoingCount, onboardingState]);
+
+  function focusCreateForm() {
+    createFormRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+    createFormRef.current
+      ?.querySelector<HTMLInputElement>("[data-stream-recipient]")
+      ?.focus();
+  }
+  function focusLookup() {
+    lookupInputRef.current?.scrollIntoView({ behavior: "smooth", block: "center" });
+    lookupInputRef.current?.focus();
+  }
+  function focusStreamList() {
+    streamListRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+    streamListRef.current
+      ?.querySelector<HTMLElement>("h2")
+      ?.focus?.();
+  }
+
+  // Palette actions only navigate/focus (#902): claim-all lands on its
+  // existing button/confirmation flow and never submits by itself.
+  const paletteActions: PaletteAction[] = [
+    {
+      id: "create",
+      label: t("palette.action.create"),
+      keywords: ["new", "payroll", "stream"],
+      shortcut: "C",
+      run: focusCreateForm,
+    },
+    {
+      id: "lookup",
+      label: t("palette.action.lookup"),
+      keywords: ["find", "search", "id"],
+      shortcut: "L",
+      run: focusLookup,
+    },
+    {
+      id: "streams",
+      label: t("palette.action.streams"),
+      keywords: ["list", "dashboard"],
+      shortcut: "S",
+      run: focusStreamList,
+    },
+    {
+      id: "claim-all",
+      label: t("palette.action.claimAll"),
+      keywords: ["withdraw", "accrued"],
+      disabledReason: !address
+        ? t("palette.noWallet")
+        : claimAllLoading
+          ? t("palette.claimInProgress")
+          : undefined,
+      run: () => {
+        streamListRef.current?.scrollIntoView({ behavior: "smooth" });
+        claimAllButtonRef.current?.focus();
+      },
+    },
+    {
+      id: "theme",
+      label: t("palette.action.theme"),
+      keywords: ["dark", "light", "appearance"],
+      run: () => setPreference(resolvedTheme === "dark" ? "light" : "dark"),
+    },
+    {
+      id: "settings",
+      label: t("palette.action.settings"),
+      keywords: ["preferences", "notifications", "webhooks"],
+      run: () => router.push("/settings"),
+    },
+    {
+      id: "governance",
+      label: t("palette.action.governance"),
+      keywords: ["vote", "proposal"],
+      run: () => router.push("/governance"),
+    },
+    {
+      id: "docs",
+      label: t("palette.action.docs"),
+      keywords: ["help", "guide"],
+      run: () => router.push("/docs"),
+    },
+    {
+      id: "help",
+      label: t("palette.action.help"),
+      keywords: ["shortcuts", "keys"],
+      shortcut: "?",
+      run: () => setHelpOpen(true),
+    },
+  ];
+
+  useEffect(() => {
+    if (!address) return;
+    function onKeyDown(event: KeyboardEvent) {
+      const command = matchShortcut(event, {
+        isTyping: isTypingTarget(event.target),
+        modalOpen: paletteOpen || helpOpen || isModalOpen(document),
+        isMac,
+      });
+      if (!command) return;
+      event.preventDefault();
+      if (command === "palette") setPaletteOpen(true);
+      else if (command === "help") setHelpOpen(true);
+      else if (command === "create") focusCreateForm();
+      else if (command === "lookup") focusLookup();
+      else if (command === "streams") focusStreamList();
+    }
+    document.addEventListener("keydown", onKeyDown);
+    return () => document.removeEventListener("keydown", onKeyDown);
+  }, [address, paletteOpen, helpOpen, isMac]);
+
+  function applyPreset(preset: StreamPreset) {
+    setPresetRequest({
+      nonce: Date.now(),
+      days: preset.days,
+      cancelable: preset.cancelable,
+    });
+    createFormRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+  }
+
+  function dismissOnboarding() {
+    if (!address) return;
+    const next = { ...onboardingState, dismissed: true };
+    saveEmployerOnboardingState(address, next);
+    setOnboardingState(next);
+  }
+
   if (!address) {
     return <LandingPage />;
   }
@@ -279,6 +543,9 @@ export default function Home() {
           <Link href="/settings" style={{ color: "var(--accent2)", fontSize: "13px", textDecoration: "none", fontWeight: 600 }}>
             {t("home.settings")}
           </Link>
+          <button type="button" onClick={() => setPaletteOpen(true)}>
+            {t("palette.title")} <kbd>{paletteShortcutLabel(isMac)}</kbd>
+          </button>
           <WalletButton />
           <Link href="/listings" style={{ color: "var(--accent2)", fontSize: "14px", textDecoration: "none" }}>
             {t("home.browse")}
@@ -289,13 +556,62 @@ export default function Home() {
         {t("home.connectedLabel")} <code>{address}</code>
       </p>
 
+      <RecipientOnboardingChecklist
+        address={address}
+        streams={streams}
+        onDiscover={discover}
+        onClaimAll={handleClaimAll}
+        claimAllLoading={claimAllLoading}
+      />
+
       <TaxLotExport address={address} />
 
+      <EmployerOnboarding
+        evaluation={onboarding}
+        networkMismatch={Boolean(networkState.warning)}
+        onPreset={applyPreset}
+        onDismiss={dismissOnboarding}
+      />
+
+      <div ref={createFormRef}>
+
+      {invalidTemplateHandoff && (
+        <p role="alert" className="err">
+          {galleryCopy.invalidHandoff}
+        </p>
+      )}
+
       <StreamForm
+        key={
+          templateHandoff ? `template-${searchParams.toString()}` : "manual"
+        }
         sender={address}
+        presetRequest={presetRequest}
+        templateHandoff={templateHandoff}
+        onCreateFromTemplate={async (args) => {
+          try {
+            const id = await createStreamFromTemplate(
+              address,
+              {
+                templateId: args.templateId,
+                templateVersion: args.templateVersion,
+                token: args.token,
+                recipient: args.recipient,
+                deposit: args.deposit,
+              },
+              signTransaction
+            );
+            rememberRecentRecipient(address, args.recipient, t);
+            toast.success(t("home.created", { id }));
+            await refresh(String(id));
+          } catch (e) {
+            toast.error(describeError(e));
+          }
+        }}
         onCreate={async (args) => {
           try {
             const id = await createStream(address, args, signTransaction);
+            rememberRecentRecipient(address, args.recipient, t);
             toast.success(t("home.created", { id }));
             await refresh(String(id));
           } catch (e) {
@@ -303,12 +619,18 @@ export default function Home() {
           }
         }}
       />
+      </div>
+
+      <PayslipPanel address={address} />
 
       <BatchStreamForm
         makerAddress={address}
         onCreate={async (token, entries, cancelable) => {
           try {
             const ids = await createStreams(address, token, entries, cancelable, signTransaction);
+            for (const entry of entries) {
+              rememberRecentRecipient(address, entry.recipient, t);
+            }
             toast.success(
               t("home.batchCreated", {
                 count: ids.length,
@@ -363,6 +685,7 @@ export default function Home() {
 
         <div className="row">
           <input
+            ref={lookupInputRef}
             type="text"
             inputMode="numeric"
             placeholder={t("home.streamIdPlaceholder")}
@@ -385,9 +708,9 @@ export default function Home() {
         </div>
       </section>
 
-      <section className="card">
+      <section className="card" ref={streamListRef}>
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "12px", flexWrap: "wrap", gap: "8px" }}>
-          <h2 style={{ margin: 0 }}>{t("home.yourStreams")}</h2>
+          <h2 style={{ margin: 0 }} tabIndex={-1}>{t("home.yourStreams")}</h2>
           <div style={{ display: "flex", alignItems: "center", gap: "8px", fontSize: "12px" }}>
             {isLive && (
               <span
@@ -454,7 +777,7 @@ export default function Home() {
                     fontSize: "11px",
                   }}
                 >
-                  Reconnect
+                  {t("home.reconnect")}
                 </button>
               </span>
             )}
@@ -476,7 +799,7 @@ export default function Home() {
                     background: "var(--foreground-muted)",
                   }}
                 />
-                Connecting stream feed…
+                {t("home.connectingFeed")}
               </span>
             )}
           </div>
@@ -486,24 +809,39 @@ export default function Home() {
             {t("home.discoverOnchain")}
           </button>
           <button
+            ref={claimAllButtonRef}
             type="button"
             onClick={handleClaimAll}
             disabled={claimAllLoading}
-            title="Claim all accrued funds across all your streams in one transaction"
+            title={t("home.claimAllTitle")}
             style={{
               background: "var(--accent-strong)",
               color: "var(--foreground-on-accent)",
               fontWeight: 600,
             }}
           >
-            {claimAllLoading ? "Claiming all..." : "⚡ Claim all"}
+            {claimAllLoading ? t("home.claimingAll") : t("home.claimAll")}
           </button>
           {lastEventAt && (
             <span className="muted" style={{ fontSize: "12px" }}>
-              Last live event: {lastEventAt.toLocaleTimeString()}
+              {t("home.lastLiveEvent", { time: lastEventAt.toLocaleTimeString() })}
             </span>
           )}
         </div>
+
+        {streamsLoading && streams.length === 0 && (
+          <p className="muted" role="status">
+            {t("home.streamsLoading")}
+          </p>
+        )}
+        {streamsLoadError && !streamsLoading && (
+          <div role="alert">
+            <p>{t("home.streamsLoadError")}</p>
+            <button type="button" onClick={() => void onConnected(address)}>
+              {t("home.retry")}
+            </button>
+          </div>
+        )}
 
         <StreamList
           streams={streams}
@@ -549,8 +887,11 @@ export default function Home() {
                     const settled = receipt.rows.filter((row) => row.settled);
                     const skipped = receipt.rows.length - settled.length;
                     toast.success(
-                      `Claimed ${settled.length} stream(s) in one transaction, ` +
-                        `${receipt.total} units total${skipped ? `, ${skipped} skipped` : ""}.`
+                      t("home.batchClaimSummary", {
+                        count: settled.length,
+                        total: String(receipt.total),
+                        skipped,
+                      })
                     );
                     await Promise.all(
                       receipt.rows.map((row) => refresh(row.streamId))
@@ -592,6 +933,26 @@ export default function Home() {
           onRefresh={(id) => refresh(id)}
         />
       </section>
+
+      <CommandPalette
+        open={paletteOpen}
+        actions={paletteActions}
+        onClose={() => setPaletteOpen(false)}
+      />
+      <ShortcutHelp
+        open={helpOpen}
+        isMac={isMac}
+        onClose={() => setHelpOpen(false)}
+      />
     </main>
+  );
+}
+
+// useSearchParams needs a Suspense boundary for static prerendering.
+export default function HomePage() {
+  return (
+    <Suspense fallback={null}>
+      <Home />
+    </Suspense>
   );
 }

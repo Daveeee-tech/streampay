@@ -70,7 +70,7 @@ Metrics, alerting stack, and operational diagnosis: [`docs/RUNBOOK.md`](./docs/R
 | Function | Caller | Moves tokens | Emits |
 |---|---|---|---|
 | `create_stream(sender, recipient, token, deposit, start, end, cancelable) → u64` | anyone (sender auth required) | pulls deposit in | `StreamCreated` |
-| `create_streams(sender, inputs: Vec<StreamInput>) → Vec<u64>` | anyone (sender auth required) | one pull per token | `StreamsCreated`; `FeeCharged` per charged stream |
+| `create_streams(sender, inputs: Vec<StreamInput>) → Vec<u64>` (admin contract) | anyone (sender auth required) | pulls each deposit in (one core `create_stream_with_oracle` per input) | `StreamCreated` per stream; `StreamsCreated`; `FeeCharged` per charged stream |
 | `withdraw(stream_id, amount)` | recipient | pays out ≤ accrued | `Withdrawn` |
 | `withdraw_max(stream_id) → i128` | recipient | pays out all accrued, atomically | `Withdrawn` |
 | `withdraw_many(recipient, stream_ids: Vec<u64>, strict) → Vec<WithdrawEntry>` (admin contract) | recipient of every listed stream | batch-withdraws accrued funds across ≤20 streams; claim-all = `recipient_streams` paging + chunked `withdraw_many` (`withdraw_all` was removed in the #441 split, see `docs/CLAIM_ALL.md`) | `Withdrawn` per stream |
@@ -127,14 +127,13 @@ Metrics, alerting stack, and operational diagnosis: [`docs/RUNBOOK.md`](./docs/R
 | `beneficiary_spend(sponsor, beneficiary) → PeriodSpend` | — (read-only) | — | — |
 
 `create_stream` emits `FeeCharged` when a protocol fee applies. `create_streams`
-validates and creates the full batch atomically: if one input fails, none of
-the streams or token transfers are committed. Empty batches are no-ops. Each
-batch reserves contiguous ids in one write and groups the deposit pulls by
-token. It emits one `StreamsCreated` event containing the new ids instead of
-individual `StreamCreated` events; fee-enabled batches still emit one
-`FeeCharged` event per charged stream to preserve treasury auditability — see
-[Protocol fees](#protocol-fees-optional) below. Soroban transaction resource
-limits bound the practical maximum batch size.
+(admin contract) validates and creates the full batch atomically: if one input
+fails, none of the streams or token transfers are committed. Empty batches are
+no-ops. It loops the core contract's `create_stream_with_oracle` per input, so
+each stream emits its own `StreamCreated` (and `FeeCharged` when a fee applies,
+preserving treasury auditability — see [Protocol fees](#protocol-fees-optional)
+below), followed by one `StreamsCreated` summary from the admin contract.
+Soroban transaction resource limits bound the practical maximum batch size.
 
 `withdraw_many(recipient, stream_ids, strict)` (#205) settles up to
 `MAX_WITHDRAW_BATCH = 20` streams in one transaction and answers with one entry

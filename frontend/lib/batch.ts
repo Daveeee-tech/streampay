@@ -250,9 +250,8 @@ export function detectStaleSelections(
 
 /**
  * Contract batch entrypoints and registry error codes (#441):
- * - `withdraw_many` lives on the stream-admin contract
- *   (`contracts/stream-admin/src/lib.rs`); `create_streams_batch` stays on
- *   the core contract (`contracts/streaming-payments/src/lib.rs`).
+ * - `withdraw_many` and `create_streams_batch` both live on the
+ *   stream-admin contract (`contracts/stream-admin/src/lib.rs`).
  * - Registry codes: WithdrawBatchEmpty = 96, WithdrawBatchTooLarge = 97, WithdrawDuplicateStreamIds = 98
  */
 export const CONTRACT_BATCH_REGISTRY = {
@@ -366,8 +365,8 @@ export async function checkContractBatchSupport(
   }
 
   // Check contract spec:
-  // The stream-admin contract implements `withdraw_many` and the core
-  // contract implements `create_streams_batch`.
+  // The stream-admin contract implements both `withdraw_many` and
+  // `create_streams_batch`.
   return Boolean(
     CONTRACT_BATCH_REGISTRY.WITHDRAW_MANY &&
       CONTRACT_BATCH_REGISTRY.CREATE_STREAMS_BATCH

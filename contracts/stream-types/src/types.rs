@@ -1293,3 +1293,217 @@ pub struct QueuedAssetChange {
     )]
     pub executable_after: u64,
 }
+
+#[cfg_attr(
+    not(target_family = "wasm"),
+    doc = " Default lifetime of a stream rate swap proposal in seconds (7 days)."
+)]
+pub const SWAP_PROPOSAL_TTL_SECONDS: u64 = 7 * 24 * 60 * 60;
+
+#[cfg_attr(
+    not(target_family = "wasm"),
+    doc = " Lifecycle state of a two-party stream rate swap."
+)]
+#[contracttype]
+#[derive(Copy, Clone, Debug, Eq, PartialEq)]
+pub enum SwapStatus {
+    Proposed = 0,
+    Active = 1,
+    Unwound = 2,
+}
+
+#[cfg_attr(
+    not(target_family = "wasm"),
+    doc = " Two-party stream rate swap linking two sibling streams of the same token."
+)]
+#[contracttype]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct StreamSwap {
+    pub id: u64,
+    pub leg_a_id: u64,
+    pub leg_b_id: u64,
+    pub token: Address,
+    pub proposed_by: Address,
+    pub counterparty: Address,
+    pub status: SwapStatus,
+    pub proposed_at: u64,
+    pub expires_at: u64,
+    pub executed_at: u64,
+    pub last_settled_at: u64,
+    pub last_streamed_a: i128,
+    pub last_streamed_b: i128,
+    pub last_withdrawn_a: i128,
+    pub last_withdrawn_b: i128,
+    pub netted_a: i128,
+    pub netted_b: i128,
+    pub total_net_to_b: i128,
+    pub total_net_to_a: i128,
+}
+
+#[cfg_attr(
+    not(target_family = "wasm"),
+    doc = " Basis-points denominator (100% = 10_000 bps) for vesting schedule weights."
+)]
+pub const VESTING_BPS_DENOMINATOR: u32 = 10_000;
+
+#[cfg_attr(
+    not(target_family = "wasm"),
+    doc = " Vesting schedule preset kind (issue #790)."
+)]
+#[contracttype]
+#[derive(Copy, Clone, Debug, Eq, PartialEq)]
+pub enum VestingKind {
+    CliffLinear = 0,
+    Graded = 1,
+    SteppedTranche = 2,
+}
+
+#[cfg_attr(
+    not(target_family = "wasm"),
+    doc = " Validated vesting schedule descriptor stored in stream-admin."
+)]
+#[contracttype]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct VestingScheduleDescriptor {
+    pub kind: VestingKind,
+    pub cliff_seconds: u64,
+    pub step_count: u32,
+    pub interval_seconds: u64,
+    pub cliff_weight_bps: u32,
+    pub tranche_weights: Vec<u32>,
+}
+
+#[cfg_attr(
+    not(target_family = "wasm"),
+    doc = " Versioned vesting stream template preset stored in stream-admin."
+)]
+#[contracttype]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct VestingTemplate {
+    pub id: u32,
+    pub version: u32,
+    pub token: Address,
+    pub duration: u64,
+    pub cancelable: bool,
+    pub min_deposit: i128,
+    pub max_deposit: i128,
+    pub schedule: VestingScheduleDescriptor,
+    pub created_at: u64,
+}
+
+// --- Batch creation, stream templates, integrator hooks -------------------
+//
+// These shapes cross the core <-> admin boundary now that `create_streams`,
+// `create_streams_batch`, the template surface, and the hook registration
+// surface live in the admin contract (core Wasm-size budget): the admin
+// contract takes them as entrypoint arguments and passes the hook shapes
+// back into the core's admin-gated hook setters. Field order and variant
+// discriminants are the wire format and are unchanged from their original
+// definitions in the core crate.
+
+#[cfg_attr(
+    not(target_family = "wasm"),
+    doc = " Parameters for one stream in a `create_streams` call (admin contract)."
+)]
+#[contracttype]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct StreamInput {
+    pub recipient: Address,
+    pub token: Address,
+    pub deposit_amount: i128,
+    pub start_time: u64,
+    pub end_time: u64,
+    pub cancelable: bool,
+}
+
+#[cfg_attr(
+    not(target_family = "wasm"),
+    doc = " Parameters for creating a single stream within a batch creation call."
+)]
+#[contracttype]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct BatchEntry {
+    pub sender: Address,
+    pub recipient: Address,
+    pub token: Address,
+    pub deposit: i128,
+    pub start_time: u64,
+    pub end_time: u64,
+    pub cancelable: bool,
+}
+
+#[cfg_attr(
+    not(target_family = "wasm"),
+    doc = " Immutable, versioned stream template preset."
+)]
+#[contracttype]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct StreamTemplate {
+    pub id: u32,
+    pub version: u32,
+    pub token: Address,
+    pub duration: u64,
+    pub cancelable: bool,
+    pub use_oracle: bool,
+    pub min_deposit: i128,
+    pub max_deposit: i128,
+    pub created_at: u64,
+}
+
+#[cfg_attr(
+    not(target_family = "wasm"),
+    doc = " Lineage linking an instantiated stream to its template preset."
+)]
+#[contracttype]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct TemplateLineage {
+    pub template_id: u32,
+    pub version: u32,
+}
+
+#[cfg_attr(
+    not(target_family = "wasm"),
+    doc = " Lifecycle transition event classes supported for callbacks."
+)]
+#[contracttype]
+#[derive(Copy, Clone, Debug, Eq, PartialEq)]
+pub enum HookEventClass {
+    Withdraw = 1,
+    Cancel = 2,
+    Complete = 3,
+}
+
+impl HookEventClass {
+    /// The storage-key / event symbol for this class (`on_withdraw`, …).
+    pub fn as_symbol(self, env: &soroban_sdk::Env) -> soroban_sdk::Symbol {
+        match self {
+            HookEventClass::Withdraw => soroban_sdk::Symbol::new(env, "on_withdraw"),
+            HookEventClass::Cancel => soroban_sdk::Symbol::new(env, "on_cancel"),
+            HookEventClass::Complete => soroban_sdk::Symbol::new(env, "on_complete"),
+        }
+    }
+}
+
+#[cfg_attr(
+    not(target_family = "wasm"),
+    doc = " Failure policy for a callback invocation."
+)]
+#[contracttype]
+#[derive(Copy, Clone, Debug, Eq, PartialEq)]
+pub enum HookFailurePolicy {
+    EmitAndContinue = 0,
+    Revert = 1,
+}
+
+#[cfg_attr(
+    not(target_family = "wasm"),
+    doc = " Registered callback hook definition."
+)]
+#[contracttype]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct StreamHook {
+    pub callback_contract: Address,
+    pub selector: soroban_sdk::Symbol,
+    pub failure_policy: HookFailurePolicy,
+    pub registered_by: Address,
+}

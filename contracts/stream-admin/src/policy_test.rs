@@ -97,7 +97,7 @@ fn policy_anti_brick_invariant_allows_withdraw_and_refund_after_asset_removed() 
     let mut inputs = soroban_sdk::Vec::new(&f.env);
     inputs.push_back(batch_input);
     let batch_res = f
-        .core
+        .admin
         .mock_all_auths()
         .try_create_streams(&f.sender, &inputs);
     assert_eq!(

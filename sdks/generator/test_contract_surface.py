@@ -248,6 +248,34 @@ class SpecCoverageTest(unittest.TestCase):
                 with self.subTest(entrypoint=function["name"]):
                     self.assertIn(function["name"], guard.READ_ONLY)
 
+    def test_rust_tuple_types_map_to_the_tuple_ir(self) -> None:
+        self.assertEqual(
+            guard.parse_type("(i128, i128)"), {"tuple": ["i128", "i128"]}
+        )
+        self.assertEqual(
+            guard.parse_type("Result<(i128, Option<u64>), StreamError>"),
+            {
+                "result": {
+                    "ok": {"tuple": ["i128", {"option": "u64"}]},
+                    "err": "StreamError",
+                }
+            },
+        )
+        self.assertEqual(guard.parse_type("()"), "void")
+        settle = next(
+            f for f in self.spec["functions"] if f["name"] == "settle_swap"
+        )
+        self.assertEqual(settle["returns"], {"tuple": ["i128", "i128"]})
+        swap_names = {
+            "propose_swap", "accept_swap", "cancel_swap_proposal",
+            "settle_swap", "unwind_swap", "get_swap", "get_stream_swap_id",
+        }
+        self.assertTrue(
+            swap_names <= {name for _, name in self.spec_operations}
+        )
+        self.assertIn("StreamSwap", {s["name"] for s in self.spec["structs"]})
+        self.assertIn("SwapStatus", {e["name"] for e in self.spec["enums"]})
+
     def test_unit_enums_record_their_wire_encoding(self) -> None:
         for enum in self.spec["enums"]:
             self.assertIn(enum["encoding"], ("symbol", "u32"))

@@ -2,18 +2,20 @@
  * Core type definitions for StreamPay event notifications.
  */
 
-export type NotificationChannelType = "webhook" | "email" | "telegram";
+export type NotificationChannelType = "webhook" | "email" | "telegram" | "sms" | "web_push";
 
 export type StreamEventType =
   | "claim"       // Recipient claimed/withdrew accrued funds
   | "liveness"    // TTL Sentinel warning/critical cliff alert
   | "cancel"      // Stream was cancelled
   | "created"     // New stream created
-  | "topped_up";  // Additional funds deposited into stream
+  | "topped_up"   // Additional funds deposited into stream
+  | "paused"      // Stream was paused
+  | "resumed";    // Stream was resumed
 
 export type NotificationDigestOption = "instant" | "hourly_digest" | "daily_digest";
 
-export type SubscriptionStatus = "active" | "paused" | "bounced";
+export type SubscriptionStatus = "active" | "paused" | "bounced" | "unsubscribed";
 
 export interface WebhookConfig {
   url: string;
@@ -31,10 +33,33 @@ export interface TelegramConfig {
   handle?: string;
 }
 
+export interface SmsConfig {
+  phoneNumber: string; // E.164 format e.g. +15551234567
+}
+
+export interface WebPushSubscriptionKeys {
+  p256dh: string;
+  auth: string;
+}
+
+export interface WebPushConfig {
+  endpoint: string;
+  keys: WebPushSubscriptionKeys;
+}
+
+export interface QuietHoursConfig {
+  enabled: boolean;
+  startHour: number; // 0..23 in `timezone`
+  endHour: number;   // 0..23 in `timezone`
+  timezone: string;  // IANA timezone e.g. "UTC", "America/New_York"
+}
+
 export interface SubscriptionConfig {
   webhook?: WebhookConfig;
   email?: EmailConfig;
   telegram?: TelegramConfig;
+  sms?: SmsConfig;
+  web_push?: WebPushConfig;
 }
 
 export interface StreamEventPayload {
@@ -67,9 +92,13 @@ export interface Subscription {
   digest: NotificationDigestOption;
   status: SubscriptionStatus;
   verifiedAt: number;
+  destinationVerified?: boolean;
+  quietHours?: QuietHoursConfig;
   consecutiveFailures: number;
   lastDeliveredAt?: number;
   bounceReason?: string;
+  unsubscribedAt?: number;
+  unsubscribeReason?: string;
   createdAt: number;
   updatedAt: number;
 }

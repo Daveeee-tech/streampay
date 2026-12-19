@@ -140,6 +140,15 @@ fuzz_target!(|campaign: ConservationCampaign| {
 
     let contract_id = env.register(StreamingPayments, (governor.clone(),));
     let client = Client::new(&env, &contract_id);
+    // Batch creation lives on the admin contract (core Wasm-size budget).
+    let admin_id = env.register(
+        stream_admin::StreamAdmin,
+        (contract_id.clone(), governor.clone()),
+    );
+    let admin_client = stream_admin::test_client::StreamAdminClient::new(&env, &admin_id);
+    client
+        .mock_all_auths()
+        .set_admin_contract(&governor, &admin_id);
 
     // Initial sender mint & approvals
     let initial_mint: i128 = 100_000_000_000_000;
@@ -154,7 +163,7 @@ fuzz_target!(|campaign: ConservationCampaign| {
     }
 
     if campaign.initial_fee_bps <= MAX_FEE_BPS {
-        let _ = client
+        let _ = admin_client
             .mock_all_auths()
             .try_set_fee_bps(&governor, &campaign.initial_fee_bps);
     }
@@ -227,7 +236,7 @@ fuzz_target!(|campaign: ConservationCampaign| {
                         });
                     }
 
-                    if let Ok(Ok(ids)) = client
+                    if let Ok(Ok(ids)) = admin_client
                         .mock_all_auths()
                         .try_create_streams(&sender, &sdk_inputs)
                     {
