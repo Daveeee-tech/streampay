@@ -340,12 +340,15 @@ export function evaluateMultisigProposal(
   const isExpired = nowSeconds >= proposal.expiresAt;
 
   const signerSet = new Set(config.signers);
+  const uniqueApprovals = [...new Set(proposal.approvals)];
   const validApprovals = isStaleEpoch
     ? []
-    : proposal.approvals.filter((s) => signerSet.has(s));
+    : uniqueApprovals.filter(
+        (s) => signerSet.has(s) && (opts.allowMakerApproval || s !== currentRun.maker)
+      );
   const droppedApprovals = isStaleEpoch
-    ? [...proposal.approvals]
-    : proposal.approvals.filter((s) => !signerSet.has(s));
+    ? [...uniqueApprovals]
+    : uniqueApprovals.filter((s) => !validApprovals.includes(s));
 
   const approvalCount = validApprovals.length;
   const thresholdMet = !isStaleEpoch && approvalCount >= requiredApprovals;
@@ -353,6 +356,13 @@ export function evaluateMultisigProposal(
     isStaleEpoch || config.signers.length < requiredApprovals;
 
   const blockReasons: string[] = [];
+  try {
+    const expected = encodePayrollMultisigProposals(currentRun, proposal.calls[0]?.contract ?? "");
+    const norm = (calls: readonly PayrollInvokeCall[]) => JSON.stringify(calls.map(c=>[c.contract,c.func,c.recipient,c.asset,c.amount.toString(),c.durationSeconds.toString(),c.cancelable,c.label]));
+    if (!expected.chunks.some((chunk) => norm(chunk.calls) === norm(proposal.calls))) {
+      blockReasons.push("Proposal calls do not match any chunk of the current payroll run.");
+    }
+  } catch { blockReasons.push("Proposal calls could not be verified against the current payroll run."); }
   if (!runApproved) {
     blockReasons.push("Payroll run is not in approved state.");
   }
@@ -561,6 +571,8 @@ export interface MultisigContractAdapter {
  * partial failures or third-party execution cleanly.
  */
 export class MultisigPayrollReleaseService {
+  private readonly createdByChunk = new Map<string, PayrollMultisigProposal>();
+  private inFlightCreate: Promise<{plan: PayrollProposalEncodingPlan; proposals: PayrollMultisigProposal[]}> | null = null;
   constructor(
     private readonly adapter: MultisigContractAdapter,
     private readonly streamingContractId: string,
@@ -568,6 +580,20 @@ export class MultisigPayrollReleaseService {
   ) {}
 
   async createProposals(params: {
+    multisigAddress: string;
+    proposer: string;
+    run: PayrollRun;
+    ttlSeconds?: number;
+  }): Promise<{
+    plan: PayrollProposalEncodingPlan;
+    proposals: PayrollMultisigProposal[];
+  }> {
+    if (this.inFlightCreate) return this.inFlightCreate;
+    const run = this.createProposalsOnce(params);
+    this.inFlightCreate = run;
+    try { return await run; } finally { if (this.inFlightCreate === run) this.inFlightCreate = null; }
+  }
+  private async createProposalsOnce(params: {
     multisigAddress: string;
     proposer: string;
     run: PayrollRun;
@@ -587,12 +613,16 @@ export class MultisigPayrollReleaseService {
     const expiresAt = this.now() + ttl;
     const proposals: PayrollMultisigProposal[] = [];
     for (const chunk of plan.chunks) {
+      const key = `${params.multisigAddress}:${plan.runHash}:${chunk.chunkIndex}`;
+      const existing = this.createdByChunk.get(key);
+      if (existing) { proposals.push(existing); continue; }
       const p = await this.adapter.propose({
         multisigAddress: params.multisigAddress,
         proposer: params.proposer,
         chunk,
         expiresAt,
       });
+      this.createdByChunk.set(key, p);
       proposals.push(p);
     }
     return { plan, proposals };

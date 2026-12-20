@@ -247,6 +247,38 @@ pub fn migrate_templates_batch(
     entries: Vec<TemplateMigrationEntry>,
     stream_ids: Vec<u64>,
 ) -> Result<TemplateMigrationSummary, StreamError> {
+    if entries.len() > 64 || stream_ids.len() > 256 {
+        return Err(surface::reject(Branch::TemplateValidationFailed));
+    }
+    // Pre-validate whole batch + reject chained/cyclic mappings so re-runs converge.
+    for entry in entries.iter() {
+        let m = entry.map;
+        if m.old_version == 0 || m.new_version == 0 {
+            return Err(surface::reject(Branch::TemplateVersionMismatch));
+        }
+        if !((entry.template.id == m.old_id && entry.template.version == m.old_version)
+            || (entry.template.id == m.new_id && entry.template.version == m.new_version))
+        {
+            return Err(surface::reject(Branch::TemplateVersionMismatch));
+        }
+        if entry.template.duration == 0
+            || entry.template.min_deposit / entry.template.duration as i128 <= 0
+        {
+            return Err(surface::reject(Branch::TemplateRateInvalid));
+        }
+        if resolve_template_mapping(env, m.new_id, m.new_version).is_some()
+            && (m.old_id, m.old_version) != (m.new_id, m.new_version)
+        {
+            return Err(surface::reject(Branch::TemplateVersionMismatch));
+        }
+        for other in entries.iter() {
+            if (other.map.old_id, other.map.old_version) == (m.new_id, m.new_version)
+                && (m.old_id, m.old_version) != (m.new_id, m.new_version)
+            {
+                return Err(surface::reject(Branch::TemplateVersionMismatch));
+            }
+        }
+    }
     let mut templates_migrated: u32 = 0;
     let mut templates_skipped: u32 = 0;
     let mut lineage_migrated: u32 = 0;
@@ -282,7 +314,23 @@ pub fn migrate_templates_batch(
         }
 
         let tpl_key = TemplateDataKey::Template(m.new_id, m.new_version);
-        if env.storage().persistent().has(&tpl_key) {
+        if let Some(existing_tpl) = get_template(env, m.new_id, m.new_version) {
+            let mut expected = tpl.clone();
+            expected.id = m.new_id;
+            expected.version = m.new_version;
+            expected.created_at = existing_tpl.created_at;
+            if existing_tpl != expected
+                || is_template_deprecated(env, m.new_id, m.new_version) != entry.deprecated
+            {
+                return Err(surface::reject(Branch::TemplateVersionMismatch));
+            }
+            let latest = get_latest_template_version(env, m.new_id);
+            if m.new_version > latest {
+                env.storage().instance().set(
+                    &TemplateDataKey::LatestTemplateVersion(m.new_id),
+                    &m.new_version,
+                );
+            }
             templates_skipped = templates_skipped.saturating_add(1);
         } else {
             tpl.id = m.new_id;
@@ -345,12 +393,20 @@ pub fn migrate_templates_batch(
 /// Verifies that every provided `stream_id` has a recorded lineage pointer
 /// whose `(template_id, version)` resolves to an existing template in storage.
 pub fn verify_template_lineage(env: &Env, stream_ids: Vec<u64>) -> bool {
+    if stream_ids.is_empty() {
+        return false;
+    }
     for stream_id in stream_ids.iter() {
         let Some(lineage) = get_stream_lineage(env, stream_id) else {
             return false;
         };
         if get_template(env, lineage.template_id, lineage.version).is_none() {
             return false;
+        }
+        if let Some(target) = resolve_template_mapping(env, lineage.template_id, lineage.version) {
+            if target != (lineage.template_id, lineage.version) {
+                return false;
+            }
         }
     }
     true

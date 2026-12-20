@@ -22,6 +22,7 @@ export type Sep24WithdrawalState =
   | "initiating"
   | "awaiting-hosted-flow"
   | "awaiting-payment"
+  | "payment-submitting"
   | "payment-submitted"
   | "completed"
   | "failed"
@@ -454,7 +455,9 @@ const ACTIVE_STATES: ReadonlySet<Sep24WithdrawalState> = new Set([
   "initiating",
   "awaiting-hosted-flow",
   "awaiting-payment",
+  "payment-submitting",
   "payment-submitted",
+  "abandoned",
 ]);
 
 /**
@@ -472,6 +475,7 @@ export class Sep24WithdrawalFlow {
   private readonly anchorClient: AnchorLiveClient;
   private readonly sessionKey: string;
   private inFlightInitiation: Promise<Sep24WithdrawalSession> | null = null;
+  private inFlightPayment: Promise<Sep24WithdrawalSession> | null = null;
   private cachedTransferServer: string | null = null;
 
   constructor(opts: Sep24WithdrawalFlowOptions) {
@@ -600,7 +604,20 @@ export class Sep24WithdrawalFlow {
     }
 
     const existing = this.loadSession();
-    if (existing && ACTIVE_STATES.has(existing.state) && existing.transactionId) {
+    if (existing && ACTIVE_STATES.has(existing.state)) {
+      if (
+        existing.amount !== params.amount.toString() ||
+        existing.homeDomain !== this.opts.homeDomain ||
+        existing.assetCode !== this.opts.assetCode ||
+        (existing.assetIssuer ?? undefined) !== this.opts.assetIssuer
+      ) {
+        throw new Sep24WithdrawalError(
+          "ANCHOR_FAILURE",
+          "An active SEP-24 session exists for different amount/anchor/asset; reconcile or finish it before starting another."
+        );
+      }
+      // Even without a transaction id, a prior POST may have reached the
+      // anchor. Never create a second anchor transaction automatically.
       return existing;
     }
 
@@ -676,7 +693,8 @@ export class Sep24WithdrawalFlow {
       );
 
       if (!res.ok) {
-        session.state = "failed";
+        // 5xx/408/429 may mean anchor created tx; keep blocking state.
+        session.state = res.status >= 500 || res.status === 408 || res.status === 429 ? "initiating" : "failed";
         session.errorCode = "INITIATION_FAILED";
         session.errorMessage = `Anchor interactive withdraw returned HTTP ${res.status}.`;
         this.saveSession(session);
@@ -901,6 +919,18 @@ export class Sep24WithdrawalFlow {
       instruction: Sep24PaymentInstruction
     ) => Promise<{ hash: string }>;
   }): Promise<Sep24WithdrawalSession> {
+    if (this.inFlightPayment) return this.inFlightPayment;
+    const run = this.submitAnchorPaymentOnce(params);
+    this.inFlightPayment = run;
+    try { return await run; } finally { if (this.inFlightPayment === run) this.inFlightPayment = null; }
+  }
+
+  private async submitAnchorPaymentOnce(params: {
+    payerAccount: string;
+    submitPayment: (
+      instruction: Sep24PaymentInstruction
+    ) => Promise<{ hash: string }>;
+  }): Promise<Sep24WithdrawalSession> {
     const { session, transaction } = await this.syncStatus();
 
     if (session.expired || transaction.status === "expired") {
@@ -910,6 +940,14 @@ export class Sep24WithdrawalFlow {
       );
     }
 
+    const persisted = this.loadSession();
+    if (persisted?.stellarTxHash) return persisted;
+    if (persisted?.state === "payment-submitting") {
+      throw new Sep24WithdrawalError(
+        "PAYMENT_SUBMISSION_FAILED",
+        "A payment submission is already in progress or its outcome is unknown; reconcile with the anchor before paying again."
+      );
+    }
     if (session.stellarTxHash) {
       return session;
     }
@@ -927,15 +965,20 @@ export class Sep24WithdrawalFlow {
       params.payerAccount
     );
 
+    session.state = "payment-submitting";
+    session.errorCode = undefined;
+    session.errorMessage = undefined;
+    this.saveSession(session);
     try {
       const result = await params.submitPayment(instruction);
       session.stellarTxHash = result.hash;
       session.state = "payment-submitted";
       return this.saveSession(session);
     } catch (err) {
-      session.state = "failed";
+      // Ambiguous: network may have accepted tx. Keep blocking state, never auto-repay.
+      session.state = "payment-submitting";
       session.errorCode = "PAYMENT_SUBMISSION_FAILED";
-      session.errorMessage = err instanceof Error ? err.message : String(err);
+      session.errorMessage = `Payment outcome unknown; reconcile before retrying. ${err instanceof Error ? err.message : String(err)}`;
       this.saveSession(session);
       throw new Sep24WithdrawalError(
         "PAYMENT_SUBMISSION_FAILED",
@@ -977,7 +1020,7 @@ export class Sep24WithdrawalFlow {
    */
   restart(): void {
     const existing = this.loadSession();
-    if (existing && existing.stellarTxHash && existing.state === "payment-submitted") {
+    if (existing && (existing.state === "payment-submitting" || (existing.stellarTxHash && existing.state === "payment-submitted"))) {
       throw new Sep24WithdrawalError(
         "PAYMENT_SUBMISSION_FAILED",
         `Payment ${existing.stellarTxHash} was already submitted for transaction ${existing.transactionId}; refusing to clear before settlement.`

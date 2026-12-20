@@ -215,18 +215,36 @@ fn template_migration_never_overwrites_approved_templates_or_remaps_conflicting_
         deprecated: false,
     });
 
+    // Different payload at target is rejected, never silently mapped.
     let summary =
         f.admin
             .mock_all_auths()
-            .migrate_templates(&f.governor, &entries, &Vec::new(&f.env));
-    assert_eq!(summary.templates_migrated, 0);
-    assert_eq!(summary.templates_skipped, 1);
+            .try_migrate_templates(&f.governor, &entries, &Vec::new(&f.env));
+    assert_eq!(summary, Err(Ok(StreamError::TemplateVersionMismatch)));
 
     // Original approved 30-day template is intact, never overwritten.
     let stored = f.admin.get_template(&30, &1).unwrap();
     assert_eq!(stored.duration, 30 * DAY);
 
-    // Conflicting remap of (3, 1) -> (30, 2) is rejected.
+    // Matching payload migrates, then conflicting remap is rejected.
+    let mut matching = Vec::new(&f.env);
+    matching.push_back(TemplateMigrationEntry {
+        map: TemplateVersionMap {
+            old_id: 3,
+            old_version: 1,
+            new_id: 30,
+            new_version: 1,
+        },
+        template: sample_template(&f, 30, 1, 30 * DAY),
+        deprecated: false,
+    });
+    assert_eq!(
+        f.admin
+            .mock_all_auths()
+            .migrate_templates(&f.governor, &matching, &Vec::new(&f.env))
+            .templates_skipped,
+        1
+    );
     let mut conflicting = Vec::new(&f.env);
     conflicting.push_back(TemplateMigrationEntry {
         map: TemplateVersionMap {

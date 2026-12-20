@@ -14,7 +14,6 @@
 import { Keypair, StrKey, Transaction } from "@stellar/stellar-sdk";
 import { StreamPayError } from "./errors.js";
 import {
-  DEFAULT_RETRY_POLICY,
   resolveRetryPolicy,
   retryAfterMs,
   systemClock,
@@ -519,9 +518,8 @@ export class OfframpClient {
     if (options.signer !== undefined) this.signer = options.signer;
     this.authToken = options.authToken;
     this.fetchImpl = fetchFn;
-    this.retryPolicy = resolveRetryPolicy(
-      options.retry === undefined ? DEFAULT_RETRY_POLICY : options.retry
-    );
+    // Opt-in only; anchor POSTs are never replayed (see request()).
+    this.retryPolicy = resolveRetryPolicy(options.retry);
     this.timeoutMs = options.timeoutMs ?? 10_000;
     this.clock = options.clock ?? systemClock;
     if (options.networkPassphrase !== undefined) {
@@ -534,9 +532,12 @@ export class OfframpClient {
     url: string,
     init?: RequestInit
   ): Promise<Response> {
+    const method = (init?.method ?? "GET").toUpperCase();
+    const idempotent = method === "GET" || method === "HEAD";
+    const policy = idempotent ? this.retryPolicy : resolveRetryPolicy(false);
     return withRetry(
       "submission",
-      this.retryPolicy,
+      policy,
       this.clock,
       async () => {
         const controller = new AbortController();
@@ -762,7 +763,7 @@ export class OfframpClient {
         Authorization: `Bearer ${token}`,
       },
     });
-    if (res.status === 401 && this.signer) {
+    if (res.status === 401 && this.signer && ((init?.method ?? "GET").toUpperCase() === "GET")) {
       this.authToken = undefined;
       const freshToken = await this.authenticate();
       return this.request(url, {
