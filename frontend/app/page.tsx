@@ -21,6 +21,17 @@ import {
   type StreamView,
 } from "@/lib/stellar";
 import { BATCH_CLAIM_ENABLED } from "@/lib/withdrawal";
+import {
+  clearClaimAllRun,
+  claimFailureKindParam,
+  computeClaimAllProgress,
+  estimatedClaimTotal,
+  executeClaimAllRun,
+  loadClaimAllRun,
+  saveClaimAllRun,
+  type ClaimAllRun,
+} from "@/lib/claim-all";
+import { buildClaimAllRun, settleClaimAllChunk } from "@/lib/claim-all-runner";
 import { formatAmount } from "@/lib/format";
 import {
   loadEmployerOnboardingState,
@@ -90,7 +101,16 @@ function Home() {
   const [lookupId, setLookupId] = useState("");
   const [templateHistoryId, setTemplateHistoryId] = useState("");
   const [lookupLoading, setLookupLoading] = useState(false);
-  const [claimAllLoading, setClaimAllLoading] = useState(false);
+  const [claimRun, setClaimRun] = useState<ClaimAllRun | null>(null);
+  const [claimPreparing, setClaimPreparing] = useState(false);
+  const addressRef = useRef<string | null>(address);
+  const claimRunningRef = useRef(false);
+  const claimAllLoading = claimPreparing || claimRun?.status === "running";
+
+  useEffect(() => {
+    addressRef.current = address;
+  }, [address]);
+
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [helpOpen, setHelpOpen] = useState(false);
   const [streamsLoading, setStreamsLoading] = useState(false);
@@ -172,6 +192,25 @@ function Home() {
   if (address && address !== lastAddress) {
     setLastAddress(address);
     void onConnected(address);
+  }
+
+  // Restore an unfinished claim-all run after reload or reconnect. The run is
+  // keyed by network + address, so another account never sees it. Same
+  // render-time derivation pattern as `lastAddress` above.
+  const [claimRestoredFor, setClaimRestoredFor] = useState<string | null>(null);
+  if (address !== claimRestoredFor) {
+    setClaimRestoredFor(address);
+    if (!address) {
+      setClaimRun(null);
+    } else {
+      const stored = loadClaimAllRun(NETWORK_LABEL, address);
+      if (stored && stored.chunks.length <= 1 && stored.status === "completed") {
+        clearClaimAllRun(NETWORK_LABEL, address);
+        setClaimRun(null);
+      } else {
+        setClaimRun(stored);
+      }
+    }
   }
 
 
@@ -595,6 +634,23 @@ function Home() {
     setOnboardingState(next);
   }
 
+  const claimProgress = claimRun ? computeClaimAllProgress(claimRun) : null;
+  const claimButtonLabel = claimPreparing
+    ? t("claimAll.preparing")
+    : claimRun?.status === "running"
+      ? t("claimAll.buttonRunning", {
+          current: Math.min(
+            (claimProgress?.confirmedChunks ?? 0) + 1,
+            claimProgress?.totalChunks ?? 1
+          ),
+          total: claimProgress?.totalChunks ?? 1,
+        })
+      : claimRun?.status === "ready"
+        ? t("claimAll.buttonAwaitingConfirm")
+        : claimRun?.status === "paused"
+          ? t("claimAll.resumeButton")
+          : t("claimAll.button");
+
   if (!address) {
     return <LandingPage />;
   }
@@ -897,16 +953,20 @@ function Home() {
           <button
             ref={claimAllButtonRef}
             type="button"
-            onClick={handleClaimAll}
-            disabled={claimAllLoading}
-            title={t("home.claimAllTitle")}
+            onClick={() => void handleClaimAll()}
+            disabled={
+              claimPreparing ||
+              claimRun?.status === "running" ||
+              claimRun?.status === "ready"
+            }
+            title={t("claimAll.buttonTitle")}
             style={{
               background: "var(--accent-strong)",
               color: "var(--foreground-on-accent)",
               fontWeight: 600,
             }}
           >
-            {claimAllLoading ? t("home.claimingAll") : t("home.claimAll")}
+            {claimButtonLabel}
           </button>
           {lastEventAt && (
             <span className="muted" style={{ fontSize: "12px" }}>
@@ -914,6 +974,24 @@ function Home() {
             </span>
           )}
         </div>
+
+        {claimRun ? (
+          <ClaimAllProgressPanel
+            run={claimRun}
+            busy={claimPreparing || claimRun.status === "running"}
+            walletMatches={address === claimRun.address}
+            onConfirm={() => void runClaimAllFlow(claimRun)}
+            onResume={() => void runClaimAllFlow(claimRun)}
+            onCancel={() => {
+              clearClaimAllRun(NETWORK_LABEL, claimRun.address);
+              setClaimRun(null);
+            }}
+            onDismiss={() => {
+              clearClaimAllRun(NETWORK_LABEL, claimRun.address);
+              setClaimRun(null);
+            }}
+          />
+        ) : null}
 
         {streamsLoading && streams.length === 0 && (
           <p className="muted" role="status">
