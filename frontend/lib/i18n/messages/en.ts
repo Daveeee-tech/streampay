@@ -497,6 +497,8 @@ export const en = {
   "fx.repreview": "Re-preview with Fresh Quote ({amount})",
   "fx.auditSummary": "Audit-friendly summary (no PII)",
   "offramp.title": "Anchor Off-Ramp Recovery",
+  "payroll.multisig": "Multisig payroll",
+  "payroll.multisigBlocked": "Execution stays blocked until a configured multisig adapter is connected; no fake release is sent.",
   "sep24.title": "SEP-24 anchor withdrawal",
   "sep24.help": "Claim first, then start the anchor hosted flow. Payment is only sent after anchor instructions match exactly; unknown outcomes block re-payment.",
   "sep24.domain": "Anchor home domain",

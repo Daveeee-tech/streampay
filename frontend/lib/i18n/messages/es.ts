@@ -502,6 +502,8 @@ export const es: Record<MessageKey, string> = {
   "fx.repreview": "Volver a ver con cotización fresca ({amount})",
   "fx.auditSummary": "Resumen apto para auditoría (sin datos personales)",
   "offramp.title": "Recuperación de salida por ancla",
+  "payroll.multisig": "Nómina multisig",
+  "payroll.multisigBlocked": "La ejecución sigue bloqueada hasta conectar un adaptador multisig configurado; no se envía liberación falsa.",
   "sep24.title": "Retiro SEP-24 por ancla",
   "sep24.help": "Reclama primero y luego inicia el flujo del ancla. El pago solo se envía si las instrucciones coinciden exactamente; resultados desconocidos bloquean repagar.",
   "sep24.domain": "Dominio del ancla",

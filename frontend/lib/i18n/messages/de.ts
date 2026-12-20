@@ -491,6 +491,8 @@ export const de: Record<MessageKey, string> = {
   "fx.repreview": "Mit frischer Quote erneut ansehen ({amount})",
   "fx.auditSummary": "Audit-freundliche Zusammenfassung (keine PII)",
   "offramp.title": "Anchor-Off-Ramp-Wiederherstellung",
+  "payroll.multisig": "Multisig-Lohnabrechnung",
+  "payroll.multisigBlocked": "Ausführung bleibt blockiert, bis ein konfigurierter Multisig-Adapter verbunden ist; kein falscher Release.",
   "sep24.title": "SEP-24 Anchor-Auszahlung",
   "sep24.help": "Zuerst beanspruchen, dann Anchor-Flow starten. Zahlung nur bei exakt passenden Anweisungen; unbekannte Ergebnisse blockieren erneute Zahlung.",
   "sep24.domain": "Anchor-Domain",

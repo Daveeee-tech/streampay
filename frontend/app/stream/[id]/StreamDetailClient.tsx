@@ -692,7 +692,7 @@ export default function StreamDetailClient() {
           address={address}
           networkLabel={NETWORK_LABEL}
           streamStatus={stream.status}
-          available={available}
+         
           withdrawn={withdrawn}
           assetCode={assetMeta?.code}
           assetDecimals={assetMeta?.decimals}
@@ -775,7 +775,7 @@ export default function StreamDetailClient() {
           amount !== "" && /^\d+$/.test(amount) ? BigInt(amount) : available
         }
       />
-      {isRecipient && address && <Sep24WithdrawalPanel streamId={streamId} address={address} assetCode={assetMeta?.code} decimals={assetMeta?.decimals} available={available} signTransaction={signTransaction} />}
+      {isRecipient && address && <Sep24WithdrawalPanel streamId={streamId} address={address} assetCode={assetMeta?.code} decimals={assetMeta?.decimals} signTransaction={signTransaction} />}
       <OfframpRecoveryPanel
         streamId={streamId}
         assetCode={assetMeta?.code}
