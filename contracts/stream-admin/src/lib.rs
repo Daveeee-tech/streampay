@@ -63,8 +63,10 @@ mod schedule;
 mod sponsor;
 pub mod surface;
 pub mod template_registry;
-mod templates;
+pub mod templates;
 mod vesting;
+
+pub use templates::{TemplateMigrationEntry, TemplateMigrationSummary, TemplateVersionMap};
 
 #[cfg(any(test, feature = "testutils"))]
 pub mod test_client;
@@ -114,6 +116,8 @@ mod schedule_test;
 #[cfg(test)]
 mod sponsor_test;
 
+#[cfg(test)]
+mod template_migration_test;
 mod template_registry_test;
 #[cfg(test)]
 mod vesting_test;
@@ -2803,6 +2807,24 @@ impl StreamAdmin {
 
     pub fn is_template_deprecated(env: Env, template_id: u32, version: u32) -> bool {
         templates::is_template_deprecated(&env, template_id, version)
+    }
+
+    pub fn migrate_templates(
+        env: Env,
+        caller: Address,
+        entries: Vec<TemplateMigrationEntry>,
+        stream_ids: Vec<u64>,
+    ) -> Result<TemplateMigrationSummary, StreamError> {
+        Self::require_governor(&env, &caller)?;
+        templates::migrate_templates_batch(&env, entries, stream_ids)
+    }
+
+    pub fn resolve_template_mapping(env: Env, old_id: u32, old_version: u32) -> Option<(u32, u32)> {
+        templates::resolve_template_mapping(&env, old_id, old_version)
+    }
+
+    pub fn verify_template_lineage(env: Env, stream_ids: Vec<u64>) -> bool {
+        templates::verify_template_lineage(&env, stream_ids)
     }
 
     // ------------------------------------------------------ integrator hooks

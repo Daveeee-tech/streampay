@@ -3007,7 +3007,7 @@
       ]
     }
   ],
-  "fingerprint": "3c2ccbb2a8cc425aa428ef611e9ffbe910c97962a8c4a05c518da5305b598a1f",
+  "fingerprint": "3d51fe2611ac4794adef7035050d3b343ae01d95452d3d87eec23fbbf12b69e0",
   "storage_keys": [
     {
       "kind": "enum",
@@ -3218,6 +3218,14 @@
         {
           "index": 3,
           "name": "TemplateDeprecated",
+          "payload": [
+            "u32",
+            "u32"
+          ]
+        },
+        {
+          "index": 4,
+          "name": "TemplateVersionMapping",
           "payload": [
             "u32",
             "u32"
@@ -3776,6 +3784,48 @@
     {
       "fields": [
         {
+          "name": "deprecated",
+          "type": "bool"
+        },
+        {
+          "name": "map",
+          "type": "TemplateVersionMap"
+        },
+        {
+          "name": "template",
+          "type": "StreamTemplate"
+        }
+      ],
+      "kind": "struct",
+      "name": "TemplateMigrationEntry",
+      "owner": "admin"
+    },
+    {
+      "fields": [
+        {
+          "name": "lineage_migrated",
+          "type": "u32"
+        },
+        {
+          "name": "lineage_skipped",
+          "type": "u32"
+        },
+        {
+          "name": "templates_migrated",
+          "type": "u32"
+        },
+        {
+          "name": "templates_skipped",
+          "type": "u32"
+        }
+      ],
+      "kind": "struct",
+      "name": "TemplateMigrationSummary",
+      "owner": "admin"
+    },
+    {
+      "fields": [
+        {
           "name": "entries",
           "type": "Vec<TemplateRegistryEntry>"
         },
@@ -3840,6 +3890,29 @@
           "name": "Superseded"
         }
       ]
+    },
+    {
+      "fields": [
+        {
+          "name": "new_id",
+          "type": "u32"
+        },
+        {
+          "name": "new_version",
+          "type": "u32"
+        },
+        {
+          "name": "old_id",
+          "type": "u32"
+        },
+        {
+          "name": "old_version",
+          "type": "u32"
+        }
+      ],
+      "kind": "struct",
+      "name": "TemplateVersionMap",
+      "owner": "admin"
     },
     {
       "fields": [

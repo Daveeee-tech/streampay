@@ -283,3 +283,21 @@ The `new_wasm_hash` returned by `pending_upgrade` must match byte-for-byte.
 | **Unauthorized Upgrade Proposal** | Non-governor account calls `propose_upgrade`, `execute_upgrade`, `cancel_upgrade`, `set_frozen`, or `migrate_storage`. | **Governance Auth Guard**: Reverts with `StreamError::NotGovernor` (#15). |
 | **Double Migration Attempt** | Calling `migrate_storage` after `schema_version >= TARGET_SCHEMA_VERSION`. | **Idempotency Guard**: Reverts with `StreamError::AlreadyMigrated` (#23). Prevents redundant storage rewrites. |
 | **Migration Attempt on Unfrozen Contract** | Governor calls `migrate_storage` while contract is still unfrozen. | **State Precondition Guard**: Reverts with `StreamError::ContractNotFrozen` (#19). Enforces that mutations must be halted first. |
+
+---
+
+## 6. Template & Lineage Migration on Upgrade (#794)
+
+Stream templates and `stream_id -> (template_id, version)` lineage pointers live in `contracts/stream-admin` (`templates.rs`), keeping `contracts/streaming-payments` untouched (zero core Wasm growth).
+
+### Procedure
+1. **Enumerate pre-upgrade state:** Export all `(template_id, version)` records, deprecation flags, and `StreamTemplateLineage(stream_id)` entries before entering the upgrade window.
+2. **Freeze mutations:** Call `set_frozen(governor, true)`. `approve_template` and `instantiate_template` reject while frozen, while `migrate_templates` remains callable by the governor during the maintenance window.
+3. **Run explicit, resumable migration batches:** Invoke `migrate_templates(governor, entries, stream_ids)` on `stream-admin` with explicit `TemplateVersionMap { old_id, old_version, new_id, new_version }` entries (no silent renumbering; version gaps are preserved by advancing `LatestTemplateVersion` to `max(latest, new_version)`).
+   - **Idempotent & resumable:** Re-running an interrupted batch skips already-migrated templates and lineage pointers (`templates_skipped`, `lineage_skipped`) and converges to the identical final state.
+   - **No overwrites:** If a target `(new_id, new_version)` already exists (e.g., approved during a migration window), it is never overwritten. Conflicting remaps of an existing `(old_id, old_version)` fail deterministically with `TemplateVersionMismatch`.
+4. **Verify counts & lineage:** Call `resolve_template_mapping(old_id, old_version)` for every source version and `verify_template_lineage(stream_ids)` across all migrated streams before unfreezing (`set_frozen(governor, false)`).
+
+### Abort / Rollback Criteria
+- **Abort before unfreezing** if `verify_template_lineage` returns `false`, any expected mapping is missing, or any batch fails with `TemplateVersionMismatch` or `TemplateNotFound`.
+- Because `migrate_templates` is atomic per batch and never overwrites existing approved templates or core stream records, operators can keep the contract frozen, correct the batch input, and re-run safely — or roll back the upgrade proposal via `cancel_upgrade` without losing pre-upgrade stream withdraw/cancel capability.

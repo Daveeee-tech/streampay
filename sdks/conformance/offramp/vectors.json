@@ -1,0 +1,178 @@
+{
+  "schema": "streampay-offramp-conformance/v1",
+  "description": "Language-neutral off-ramp conformance vectors for SEP-1 discovery, SEP-10 challenge verification, SEP-24 status mapping, and SEP-38 indicative quote normalization. Contains only synthetic test data; no real anchors or credentials.",
+  "discovery": [
+    {
+      "name": "standard-toml-with-comments-and-sections",
+      "homeDomain": "anchor.example.test",
+      "toml": "# synthetic anchor toml\nNETWORK_PASSPHRASE = \"Test SDF Network ; September 2015\"\nSIGNING_KEY = \"GDIEVMRSOQV3JKZ2CNUL2RQV4TTNAISKW4NAC25PQUQKGMWJO6DTOAE7\" # anchor key\nTRANSFER_SERVER_SEP0024 = \"https://anchor.example.test/sep24/\"\nWEB_AUTH_ENDPOINT = \"https://anchor.example.test/auth/\"\nANCHOR_QUOTE_SERVER = \"https://anchor.example.test/sep38/\"\n\n[[CURRENCIES]]\ncode = \"USDC\"\n",
+      "expected": {
+        "homeDomain": "anchor.example.test",
+        "networkPassphrase": "Test SDF Network ; September 2015",
+        "signingKey": "GDIEVMRSOQV3JKZ2CNUL2RQV4TTNAISKW4NAC25PQUQKGMWJO6DTOAE7",
+        "transferServerSep24": "https://anchor.example.test/sep24",
+        "webAuthEndpoint": "https://anchor.example.test/auth",
+        "anchorQuoteServer": "https://anchor.example.test/sep38"
+      }
+    }
+  ],
+  "sep10Challenges": [
+    {
+      "name": "accept-valid-challenge",
+      "expectValid": true,
+      "nowSeconds": 1750000000,
+      "networkPassphrase": "Test SDF Network ; September 2015",
+      "expectedSigningKey": "GDIEVMRSOQV3JKZ2CNUL2RQV4TTNAISKW4NAC25PQUQKGMWJO6DTOAE7",
+      "expectedClientAccount": "GAL4W6P3FNASB4VR5RS6IGMNNYELFDUBH7VQDZFEACBZXBPBQCAM5QIF",
+      "expectedHomeDomain": "anchor.example.test",
+      "transactionXdr": "AAAAAgAAAADQSrIydCu0qzoTaL1GFeTm0CJKtxoBa6+FIKMyyXeHNwAAAGQAAAAAAAAAAAAAAAEAAAAAaE7hRAAAAABoTuKsAAAAAAAAAAEAAAABAAAAABfLefsrQSDysexl5BmNbgiyjoE/6wHkpACDm4XhgIDOAAAACgAAABhhbmNob3IuZXhhbXBsZS50ZXN0IGF1dGgAAAABAAAAMFVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVQAAAAAAAAAByXeHNwAAAECNSriwN/qewh2MJ4K+ifJqvG+sT3t9TdXW+vnQovt2isTPEJTVkTxkrIGxoO+URDBMvH/7+TC8BJjszYmzmzsJ"
+    },
+    {
+      "name": "reject-nonzero-sequence",
+      "expectValid": false,
+      "nowSeconds": 1750000000,
+      "networkPassphrase": "Test SDF Network ; September 2015",
+      "expectedSigningKey": "GDIEVMRSOQV3JKZ2CNUL2RQV4TTNAISKW4NAC25PQUQKGMWJO6DTOAE7",
+      "expectedClientAccount": "GAL4W6P3FNASB4VR5RS6IGMNNYELFDUBH7VQDZFEACBZXBPBQCAM5QIF",
+      "expectedHomeDomain": "anchor.example.test",
+      "transactionXdr": "AAAAAgAAAADQSrIydCu0qzoTaL1GFeTm0CJKtxoBa6+FIKMyyXeHNwAAAGQAAAAAAAAAKgAAAAEAAAAAaE7hRAAAAABoTuKsAAAAAAAAAAEAAAABAAAAABfLefsrQSDysexl5BmNbgiyjoE/6wHkpACDm4XhgIDOAAAACgAAABhhbmNob3IuZXhhbXBsZS50ZXN0IGF1dGgAAAABAAAAMFVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVQAAAAAAAAAByXeHNwAAAEDyNXwjy5Aw8/cpgLP46toz+uip8R4XU2f28wrXHAKBT7gRU1NRgo7AwTp7Uq6LeucgDprnsPHE2L96zCYgfXoC"
+    },
+    {
+      "name": "reject-wrong-server-signature",
+      "expectValid": false,
+      "nowSeconds": 1750000000,
+      "networkPassphrase": "Test SDF Network ; September 2015",
+      "expectedSigningKey": "GDIEVMRSOQV3JKZ2CNUL2RQV4TTNAISKW4NAC25PQUQKGMWJO6DTOAE7",
+      "expectedClientAccount": "GAL4W6P3FNASB4VR5RS6IGMNNYELFDUBH7VQDZFEACBZXBPBQCAM5QIF",
+      "expectedHomeDomain": "anchor.example.test",
+      "transactionXdr": "AAAAAgAAAADQSrIydCu0qzoTaL1GFeTm0CJKtxoBa6+FIKMyyXeHNwAAAGQAAAAAAAAAAAAAAAEAAAAAaE7hRAAAAABoTuKsAAAAAAAAAAEAAAABAAAAABfLefsrQSDysexl5BmNbgiyjoE/6wHkpACDm4XhgIDOAAAACgAAABhhbmNob3IuZXhhbXBsZS50ZXN0IGF1dGgAAAABAAAAMFVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVQAAAAAAAAABNFWk8AAAAEBAWNksvNNhFrG4xHeQPPmQFcIENaK5NJrj24SRSzUU52O5T5Ug6xoGKbe+U7HBUDSRgV1ccEzjJ7gUUzvUa5QL"
+    },
+    {
+      "name": "reject-expired-timebounds",
+      "expectValid": false,
+      "nowSeconds": 1750000000,
+      "networkPassphrase": "Test SDF Network ; September 2015",
+      "expectedSigningKey": "GDIEVMRSOQV3JKZ2CNUL2RQV4TTNAISKW4NAC25PQUQKGMWJO6DTOAE7",
+      "expectedClientAccount": "GAL4W6P3FNASB4VR5RS6IGMNNYELFDUBH7VQDZFEACBZXBPBQCAM5QIF",
+      "expectedHomeDomain": "anchor.example.test",
+      "transactionXdr": "AAAAAgAAAADQSrIydCu0qzoTaL1GFeTm0CJKtxoBa6+FIKMyyXeHNwAAAGQAAAAAAAAAAAAAAAEAAAAAaE7fKAAAAABoTuEIAAAAAAAAAAEAAAABAAAAABfLefsrQSDysexl5BmNbgiyjoE/6wHkpACDm4XhgIDOAAAACgAAABhhbmNob3IuZXhhbXBsZS50ZXN0IGF1dGgAAAABAAAAMFVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVQAAAAAAAAAByXeHNwAAAEA3rj00Op+85Cp8AZS6L0EsdqfJDi8dWcLClTB+OUtNpR1cF3q69gMxRxPL0IX68VNZJ99NZ2gwgpdNJ4OaIk8M"
+    },
+    {
+      "name": "reject-client-account-mismatch",
+      "expectValid": false,
+      "nowSeconds": 1750000000,
+      "networkPassphrase": "Test SDF Network ; September 2015",
+      "expectedSigningKey": "GDIEVMRSOQV3JKZ2CNUL2RQV4TTNAISKW4NAC25PQUQKGMWJO6DTOAE7",
+      "expectedClientAccount": "GAL4W6P3FNASB4VR5RS6IGMNNYELFDUBH7VQDZFEACBZXBPBQCAM5QIF",
+      "expectedHomeDomain": "anchor.example.test",
+      "transactionXdr": "AAAAAgAAAADQSrIydCu0qzoTaL1GFeTm0CJKtxoBa6+FIKMyyXeHNwAAAGQAAAAAAAAAAAAAAAEAAAAAaE7hRAAAAABoTuKsAAAAAAAAAAEAAAABAAAAANdZeTu8E6KBmoJ8dq22+6ikmu4Af0ny0JktmbglrSxIAAAACgAAABhhbmNob3IuZXhhbXBsZS50ZXN0IGF1dGgAAAABAAAAMFVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVQAAAAAAAAAByXeHNwAAAEAZOUrXer3yNKeMNSDdNaAC+n9ruGVQWaiDio1Jwh6pphp9koFvfcUjE3mLN673HkVwW0Hv5dPI7M57v7iG73AN"
+    },
+    {
+      "name": "reject-home-domain-mismatch",
+      "expectValid": false,
+      "nowSeconds": 1750000000,
+      "networkPassphrase": "Test SDF Network ; September 2015",
+      "expectedSigningKey": "GDIEVMRSOQV3JKZ2CNUL2RQV4TTNAISKW4NAC25PQUQKGMWJO6DTOAE7",
+      "expectedClientAccount": "GAL4W6P3FNASB4VR5RS6IGMNNYELFDUBH7VQDZFEACBZXBPBQCAM5QIF",
+      "expectedHomeDomain": "anchor.example.test",
+      "transactionXdr": "AAAAAgAAAADQSrIydCu0qzoTaL1GFeTm0CJKtxoBa6+FIKMyyXeHNwAAAGQAAAAAAAAAAAAAAAEAAAAAaE7hRAAAAABoTuKsAAAAAAAAAAEAAAABAAAAABfLefsrQSDysexl5BmNbgiyjoE/6wHkpACDm4XhgIDOAAAACgAAABZldmlsLmV4YW1wbGUudGVzdCBhdXRoAAAAAAABAAAAMFVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVQAAAAAAAAAByXeHNwAAAEB4jmxQwMzTASR1VTpcRCS6hFjfGJdmc5L1jdDpsXoJ9ZFO0jG7jmgkm+RB+AsqM1umcieh3PHdOOMEZWmYzdkE"
+    },
+    {
+      "name": "reject-non-managedata-first-op",
+      "expectValid": false,
+      "nowSeconds": 1750000000,
+      "networkPassphrase": "Test SDF Network ; September 2015",
+      "expectedSigningKey": "GDIEVMRSOQV3JKZ2CNUL2RQV4TTNAISKW4NAC25PQUQKGMWJO6DTOAE7",
+      "expectedClientAccount": "GAL4W6P3FNASB4VR5RS6IGMNNYELFDUBH7VQDZFEACBZXBPBQCAM5QIF",
+      "expectedHomeDomain": "anchor.example.test",
+      "transactionXdr": "AAAAAgAAAADQSrIydCu0qzoTaL1GFeTm0CJKtxoBa6+FIKMyyXeHNwAAAGQAAAAAAAAAAAAAAAEAAAAAaE7hRAAAAABoTuKsAAAAAAAAAAEAAAAAAAAACwAAAAAAAAABAAAAAAAAAAHJd4c3AAAAQDH3jgaXli1iRrNn+zLO6NKEf7p2CUGyt3BUkpGt0BSMR0WwOHjwq5NZGKKvUZRMpw0r1uIG5nGRj8tdSd0qoQk="
+    }
+  ],
+  "sep24StatusMapping": [
+    {
+      "raw": "incomplete",
+      "expected": "incomplete"
+    },
+    {
+      "raw": "pending_user_transfer_start",
+      "expected": "awaiting_user_payment"
+    },
+    {
+      "raw": "pending_anchor",
+      "expected": "processing"
+    },
+    {
+      "raw": "pending_external",
+      "expected": "processing"
+    },
+    {
+      "raw": "completed",
+      "expected": "completed"
+    },
+    {
+      "raw": "expired",
+      "expected": "expired"
+    },
+    {
+      "raw": "refunded",
+      "expected": "refunded"
+    },
+    {
+      "raw": "error",
+      "expected": "failed"
+    },
+    {
+      "raw": "too_small",
+      "expected": "failed"
+    },
+    {
+      "raw": "unrecognized_future_state",
+      "expected": "unknown"
+    }
+  ],
+  "sep38QuoteNormalization": [
+    {
+      "name": "standard-nested-fee-shape",
+      "raw": {
+        "sell_asset": "stellar:USDC:GISSUER",
+        "buy_asset": "iso4217:USD",
+        "sell_amount": "100.00",
+        "buy_amount": "99.00",
+        "price": "1.0101",
+        "total_price": "1.0101",
+        "fee": {
+          "total": "1.00",
+          "asset": "stellar:USDC:GISSUER"
+        }
+      },
+      "expected": {
+        "sellAsset": "stellar:USDC:GISSUER",
+        "buyAsset": "iso4217:USD",
+        "sellAmount": "100.00",
+        "buyAmount": "99.00",
+        "price": "1.0101",
+        "totalPrice": "1.0101",
+        "feeTotal": "1.00",
+        "feeAsset": "stellar:USDC:GISSUER"
+      }
+    },
+    {
+      "name": "draft-variant-total-price-and-flat-fee",
+      "raw": {
+        "sell_asset": "stellar:USDC:GISSUER",
+        "buy_asset": "iso4217:EUR",
+        "total_price": "0.92",
+        "fee_total": "0.50",
+        "fee_asset": "iso4217:EUR"
+      },
+      "expected": {
+        "sellAsset": "stellar:USDC:GISSUER",
+        "buyAsset": "iso4217:EUR",
+        "price": "0.92",
+        "totalPrice": "0.92",
+        "feeTotal": "0.50",
+        "feeAsset": "iso4217:EUR"
+      }
+    }
+  ]
+}
