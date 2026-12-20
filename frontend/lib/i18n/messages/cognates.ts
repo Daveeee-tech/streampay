@@ -100,6 +100,8 @@ export const COGNATE_KEYS = [
   "listings.kAtLeast",
   "listings.idLabel",
   "listings.hmac",
+  "templateJson.fieldToken",
+  "templateJson.fieldCancelable",
 ] as const satisfies readonly MessageKey[];
 
 export const COGNATE_SET: ReadonlySet<string> = new Set(COGNATE_KEYS);

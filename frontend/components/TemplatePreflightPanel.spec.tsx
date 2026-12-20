@@ -17,6 +17,10 @@ vi.mock("@/lib/stellar", () => ({
   NATIVE_XLM: "native",
   tokenContractId: () => TOKEN,
 }));
+vi.mock("@/lib/i18n/provider", async () => {
+  const { makeFormatter } = await import("@/lib/i18n/format");
+  return { useT: () => makeFormatter("en") };
+});
 
 import TemplatePreflightPanel from "./TemplatePreflightPanel";
 

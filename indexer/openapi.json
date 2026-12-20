@@ -1261,6 +1261,49 @@
         }
       }
     },
+    "/api/audit/search": {
+      "get": {
+        "operationId": "getAuditSearch",
+        "security": [{ "ApiKeyAuth": [] }, { "LegacyBearer": [] }],
+        "x-required-scope": "operator:admin",
+        "summary": "Bounded audit log search over the indexed event journal",
+        "tags": ["Audit"],
+        "parameters": [
+          { "name": "event_type", "in": "query", "required": false, "description": "Exact event name, e.g. stream_cancelled.", "schema": { "type": "string" } },
+          { "name": "stream_id", "in": "query", "required": false, "description": "Exact stream id.", "schema": { "type": "string", "pattern": "^\\d+$" } },
+          { "name": "token", "in": "query", "required": false, "description": "Exact asset/token contract address.", "schema": { "type": "string" } },
+          { "name": "actor", "in": "query", "required": false, "description": "Exact actor address, matched against actor-bearing payload fields (sender, recipient, cancelled_by, ...).", "schema": { "type": "string" } },
+          { "name": "from_ledger", "in": "query", "required": false, "description": "First ledger of the window. The window spans at most 200000 ledgers; an omitted bound defaults to the most recent maximum-size window.", "schema": { "type": "integer", "minimum": 0 } },
+          { "name": "to_ledger", "in": "query", "required": false, "description": "Last ledger of the window.", "schema": { "type": "integer", "minimum": 0 } },
+          { "name": "from_time", "in": "query", "required": false, "description": "Earliest ledger close time (ISO-8601). The time window spans at most 90 days.", "schema": { "type": "string", "format": "date-time" } },
+          { "name": "to_time", "in": "query", "required": false, "description": "Latest ledger close time (ISO-8601).", "schema": { "type": "string", "format": "date-time" } },
+          { "name": "limit", "in": "query", "required": false, "description": "Records per page. Oversized limits are rejected, not clamped.", "schema": { "type": "integer", "minimum": 1, "maximum": 500, "default": 100 } },
+          { "name": "cursor", "in": "query", "required": false, "description": "next_cursor from the previous page; carries the resolved window, so window parameters must match or be omitted.", "schema": { "type": "string" } }
+        ],
+        "responses": {
+          "200": {
+            "description": "One page of matching journal records in deterministic (ledger, id) order, redacted as the existing read paths redact them. truncated is true when the window reaches before journal coverage.",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/AuditSearchPage" }
+              }
+            }
+          },
+          "400": { "$ref": "#/components/responses/BadRequest" },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "403": { "$ref": "#/components/responses/Forbidden" },
+          "429": { "description": "Per-client audit search rate limit exceeded; see Retry-After." },
+          "503": {
+            "description": "Audit search is not configured with an operator:admin API key or bearer token; it fails closed rather than serving audit data unauthenticated.",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/ApiKeyErrorResponse" }
+              }
+            }
+          }
+        }
+      }
+    },
     "/metrics": {
       "get": {
         "operationId": "getMetrics",
@@ -1278,15 +1321,18 @@
           "Observability"
         ],
         "responses": {
-          "401": {
-            "$ref": "#/components/responses/Unauthorized"
-          },
-          "403": {
-            "$ref": "#/components/responses/Forbidden"
-          },
-          "429": {
-            "$ref": "#/components/responses/TooManyRequests"
-          },
+        "401": {
+          "$ref": "#/components/responses/Unauthorized"
+        },
+        "403": {
+          "$ref": "#/components/responses/Forbidden"
+        },
+        "429": {
+          "$ref": "#/components/responses/TooManyRequests"
+        },
+        "503": {
+          "$ref": "#/components/responses/ServiceUnavailable"
+        },
           "200": {
             "description": "Prometheus exposition format. When no outbox metrics are configured the body is a single comment line.",
             "content": {
@@ -3849,6 +3895,33 @@
               "$ref": "#/components/schemas/AuditRecord"
             }
           }
+        }
+      },
+      "AuditSearchEvent": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "event_type", "stream_id", "contract_id", "ledger", "ledger_closed_at", "tx_hash", "payload"],
+        "properties": {
+          "id": { "type": "string" },
+          "event_type": { "type": "string" },
+          "stream_id": { "type": ["string", "null"] },
+          "contract_id": { "type": ["string", "null"] },
+          "ledger": { "type": "integer" },
+          "ledger_closed_at": { "type": "string" },
+          "tx_hash": { "type": ["string", "null"] },
+          "payload": { "type": "object" }
+        }
+      },
+      "AuditSearchPage": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["events", "next_cursor", "truncated", "journal_floor_ledger", "limit"],
+        "properties": {
+          "events": { "type": "array", "items": { "$ref": "#/components/schemas/AuditSearchEvent" } },
+          "next_cursor": { "type": ["string", "null"] },
+          "truncated": { "type": "boolean" },
+          "journal_floor_ledger": { "type": ["integer", "null"] },
+          "limit": { "type": "integer" }
         }
       }
     }

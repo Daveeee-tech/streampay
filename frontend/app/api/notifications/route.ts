@@ -13,6 +13,8 @@ import {
   isPhoneVerified,
   isValidE164Phone,
   validateWebPushKeys,
+  canonicalizeTimeZone,
+  isValidDigestHour,
   type NotificationChannelType,
   type SubscriptionConfig,
   type StreamEventType,
@@ -49,6 +51,53 @@ function requireAddressAuth(body: {
     );
   }
   return null;
+}
+
+const EMAIL_ONLY_SCHEDULE_ERROR =
+  "timeZone and digestHourLocal apply to email digests only.";
+
+const DIGEST_OPTIONS: readonly NotificationDigestOption[] = ["instant", "hourly_digest", "daily_digest"];
+
+type DigestFieldsResult =
+  | { ok: true; timeZone?: string | null; digestHourLocal?: number; digest?: NotificationDigestOption }
+  | { ok: false; error: string };
+
+/**
+ * Validates the optional digest scheduling fields (#875). `timeZone` must be an
+ * IANA zone name the runtime knows; `digestHourLocal` an integer 0-23. Absent
+ * fields are left absent so existing clients keep the pre-#875 behaviour.
+ */
+function parseDigestFields(
+  body: Record<string, unknown>,
+  opts: { allowNullTimeZone: boolean }
+): DigestFieldsResult {
+  const out: { timeZone?: string | null; digestHourLocal?: number; digest?: NotificationDigestOption } = {};
+
+  if (body.digest !== undefined) {
+    if (typeof body.digest !== "string" || !DIGEST_OPTIONS.includes(body.digest as NotificationDigestOption)) {
+      return { ok: false, error: `Invalid digest option. Expected one of: ${DIGEST_OPTIONS.join(", ")}.` };
+    }
+    out.digest = body.digest as NotificationDigestOption;
+  }
+
+  if (body.timeZone === null && opts.allowNullTimeZone) {
+    out.timeZone = null;
+  } else if (body.timeZone !== undefined) {
+    const canonical = canonicalizeTimeZone(body.timeZone);
+    if (!canonical) {
+      return { ok: false, error: "Invalid timeZone: expected an IANA time zone name such as \"America/New_York\"." };
+    }
+    out.timeZone = canonical;
+  }
+
+  if (body.digestHourLocal !== undefined) {
+    if (!isValidDigestHour(body.digestHourLocal)) {
+      return { ok: false, error: "Invalid digestHourLocal: expected an integer from 0 to 23." };
+    }
+    out.digestHourLocal = body.digestHourLocal;
+  }
+
+  return { ok: true, ...out };
 }
 
 export async function GET(req: Request) {
@@ -113,6 +162,14 @@ export async function POST(req: Request) {
         );
       }
 
+      const digestFields = parseDigestFields(body, { allowNullTimeZone: false });
+      if (!digestFields.ok) {
+        return NextResponse.json({ error: digestFields.error }, { status: 400 });
+      }
+      if (channel !== "email" && (digestFields.timeZone !== undefined || digestFields.digestHourLocal !== undefined)) {
+        return NextResponse.json({ error: EMAIL_ONLY_SCHEDULE_ERROR }, { status: 400 });
+      }
+
       // 1. Verify ed25519 signature & unexpired challenge
       const verification = verifySignatureChallenge(challengeText, signature, address);
       if (!verification.valid) {
@@ -162,9 +219,13 @@ export async function POST(req: Request) {
         channel,
         config,
         eventTypes: eventTypes || ["claim", "liveness", "cancel"],
-        digest: digest || "instant",
+        digest: digestFields.digest ?? (digest || "instant"),
         destinationVerified,
         quietHours,
+        ...(typeof digestFields.timeZone === "string" ? { timeZone: digestFields.timeZone } : {}),
+        ...(digestFields.digestHourLocal !== undefined
+          ? { digestHourLocal: digestFields.digestHourLocal }
+          : {}),
       });
 
       return NextResponse.json({ subscription });
@@ -309,6 +370,91 @@ export async function POST(req: Request) {
   } catch (err) {
     return NextResponse.json(
       { error: err instanceof Error ? err.message : "Internal server error" },
+      { status: 500 }
+    );
+  }
+}
+
+/**
+ * Updates a subscription's digest schedule:
+ * `{ id, address, challengeText, signature, digest?, timeZone?, digestHourLocal? }`.
+ *
+ * Authenticated like `subscribe`: the caller signs a fresh challenge (from
+ * `action: "challenge"`) with the wallet for `address`, which proves they
+ * control it, and the subscription must belong to that address. The challenge
+ * nonce is single-use, so a captured request cannot be replayed.
+ *
+ * `timeZone: null` or `digest: "instant"` removes the schedule; anything still
+ * buffered for it is delivered straight away (and retried by the digest
+ * ticker if that delivery fails) rather than left stranded.
+ */
+export async function PATCH(req: Request) {
+  try {
+    const body = (await req.json()) as Record<string, unknown>;
+    const { id, address, challengeText, signature } = body;
+    if (typeof id !== "string" || typeof address !== "string" || !id || !address) {
+      return NextResponse.json({ error: "Missing id or address parameter" }, { status: 400 });
+    }
+
+    if (typeof challengeText !== "string" || typeof signature !== "string" || !challengeText || !signature) {
+      return NextResponse.json(
+        { error: "Authentication required: sign a challenge for this address (challengeText, signature)." },
+        { status: 401 }
+      );
+    }
+    const verification = verifySignatureChallenge(challengeText, signature, address);
+    if (!verification.valid) {
+      return NextResponse.json(
+        { error: `Address verification failed: ${verification.reason}` },
+        { status: 401 }
+      );
+    }
+
+    const owned = (await defaultSubscriptionStore.getSubscriptionsForAddress(address)).find(
+      (s) => s.id === id
+    );
+    if (!owned) {
+      return NextResponse.json({ error: "Subscription not found or unauthorized" }, { status: 404 });
+    }
+
+    const digestFields = parseDigestFields(body, { allowNullTimeZone: true });
+    if (!digestFields.ok) {
+      return NextResponse.json({ error: digestFields.error }, { status: 400 });
+    }
+    if (
+      owned.channel !== "email" &&
+      (typeof digestFields.timeZone === "string" || digestFields.digestHourLocal !== undefined)
+    ) {
+      return NextResponse.json({ error: EMAIL_ONLY_SCHEDULE_ERROR }, { status: 400 });
+    }
+
+    let subscription = await defaultSubscriptionStore.updateDigestSchedule(id, address, {
+      ...(digestFields.digest !== undefined ? { digest: digestFields.digest } : {}),
+      ...(digestFields.timeZone !== undefined ? { timeZone: digestFields.timeZone } : {}),
+      ...(digestFields.digestHourLocal !== undefined
+        ? { digestHourLocal: digestFields.digestHourLocal }
+        : {}),
+    });
+    if (!subscription) {
+      return NextResponse.json({ error: "Subscription not found or unauthorized" }, { status: 404 });
+    }
+
+    // Schedule removed: deliver anything still buffered now instead of stranding it.
+    let pendingDigest: string | undefined;
+    if (subscription.nextDigestAt === undefined) {
+      pendingDigest = await defaultDispatcher.flushPendingDigest(id);
+      subscription =
+        (await defaultSubscriptionStore.getSubscriptionsForAddress(address)).find((s) => s.id === id) ??
+        subscription;
+    }
+
+    return NextResponse.json({
+      subscription,
+      ...(pendingDigest && pendingDigest !== "empty" ? { pendingDigest } : {}),
+    });
+  } catch (err) {
+    return NextResponse.json(
+      { error: err instanceof Error ? err.message : "Internal error" },
       { status: 500 }
     );
   }
