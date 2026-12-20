@@ -87,18 +87,18 @@ class IRParsingTest(unittest.TestCase):
     def test_canonical_spec_counts_and_fingerprint(self) -> None:
         spec = ir.load_spec()
         self.assertEqual(spec.schema, "streampay-spec/v3")
-        self.assertEqual(len(spec.functions), 187)
+        self.assertEqual(len(spec.functions), 190)
         self.assertEqual(len(spec.functions_for("core")), 93)
-        self.assertEqual(len(spec.functions_for("admin")), 94)
+        self.assertEqual(len(spec.functions_for("admin")), 97)
         self.assertEqual(len(spec.read_functions), 59)
-        self.assertEqual(len(spec.structs), 50)
+        self.assertEqual(len(spec.structs), 53)
         self.assertEqual(len(spec.enums), 11)
         self.assertEqual(len(spec.unions), 4)
         self.assertEqual(len(spec.events), 77)
         self.assertEqual(len(spec.constants), 47)
         self.assertEqual(
             spec.fingerprint,
-            "13d11737bda1181cba479049b4464dfc9f85dee8b2b8f9334abc729cc4eac096",
+            "b9e8546ba8fafd32f26676755f4ae3d2f5004917a5242ec7d42c18030377a527",
         )
         self.assertIs(ir.parse_spec(spec), spec)
 
