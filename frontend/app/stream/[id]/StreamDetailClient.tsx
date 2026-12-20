@@ -692,7 +692,7 @@ export default function StreamDetailClient() {
           address={address}
           networkLabel={NETWORK_LABEL}
           streamStatus={stream.status}
-         
+          available={available}
           withdrawn={withdrawn}
           assetCode={assetMeta?.code}
           assetDecimals={assetMeta?.decimals}
