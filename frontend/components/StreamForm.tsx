@@ -22,6 +22,7 @@ import {
   type TemplateInstantiateHandoff,
 } from "@/lib/template-gallery";
 import { isContractAddress, type MultisigView } from "@/lib/multisig";
+import { ConnectedTrustlineAssistant } from "@/components/TrustlineAssistant";
 import type { StreamPolicyView } from "@/lib/stream-types";
 import { useLocale } from "@/lib/i18n/provider";
 import { parseTokenAmount } from "@/lib/i18n/amounts";
@@ -511,6 +512,13 @@ export default function StreamForm({
             <span id={tokenErrorId} className="err" role={fieldErrors.token ? "alert" : undefined}>
               {fieldErrors.token ?? ""}
             </span>
+            {sender && !isContractAddress(sender) && isContractAddress(args.token.trim()) && (
+              <ConnectedTrustlineAssistant
+                key={args.token.trim()}
+                token={args.token.trim()}
+                actionLabel="create the stream"
+              />
+            )}
           </div>
         )}
 
