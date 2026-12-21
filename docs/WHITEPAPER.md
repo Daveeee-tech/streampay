@@ -419,11 +419,11 @@ It also checks that every `[Cn]` cited in the text has a row, and that every row
 | C29 |   Treasury collectible is charged minus withdrawn   | `contracts/stream-types/src/types.rs:633` | `.checked_sub(self.withdrawn_total)` |
 | C30 |   An intent's locked escrow is (deposit + fee_budget) * remaining occurrences   | `contracts/stream-types/src/types.rs:881` | `per.checked_mul(self.occurrences_remaining as i128)` |
 | C31 |   The stored stream deposit is the requested amount; the fee is applied separately   | `contracts/streaming-payments/src/lib.rs:1026` | `treasury::apply_fee(env, &token, id, fee)?;` |
-| C32 |   Batch creation (admin) loops the core creation per input, pulling deposit + fee per stream (no per-token aggregation)   | `contracts/stream-admin/src/lib.rs:2629` | `let id = Self::call_create_stream(` |
+| C32 |   Batch creation (admin) loops the core creation per input, pulling deposit + fee per stream (no per-token aggregation)   | `contracts/stream-admin/src/lib.rs:2633` | `let id = Self::call_create_stream(` |
 | C33 |   Payout pushes to the recipient after state and event are committed   | `contracts/streaming-payments/src/lib.rs:1635` | `Branch::RecipientPayoutFailed,` |
 | C34 |   Cancel finalises status and withdrawn before any transfer   | `contracts/streaming-payments/src/lib.rs:1589` | `s.status = StreamStatus::Cancelled;` |
 | C35 |   Treasury withdrawal is bounded by collectible   | `contracts/streaming-payments/src/lib.rs:2176` | `if amount > t.collectible()? {` |
-| C36 |   Scheduling pulls the whole escrow into the contract   | `contracts/stream-admin/src/lib.rs:928` | `&total_escrow,` |
+| C36 |   Scheduling pulls the whole escrow into the contract   | `contracts/stream-admin/src/lib.rs:932` | `&total_escrow,` |
 | C37 |   Cancel split: recipient gets streamed - withdrawn, sender gets deposit - streamed   | `contracts/streaming-payments/src/stream.rs:949` | `let sender_amount = stream` |
 | C38 |   Cancel pushes each leg only if positive, mapping failures to distinct codes   | `contracts/streaming-payments/src/lib.rs:1646` | `Branch::SenderRefundFailed,` |
 | C39 |   Cancel authorisation: sender always; recipient only if cancelable   | `contracts/streaming-payments/src/lib.rs:1570` | `return Err(surface::reject(Branch::CancelStreamNotCancellable));` |
