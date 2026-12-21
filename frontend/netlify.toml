@@ -2,5 +2,15 @@
   command = "npm run build"
   publish = ".next"
 
+# Deployed site runs on Stellar testnet. These are the public testnet
+# contract ids (deployed 2026-12-16); without them the UI banner shows
+# "contract id not configured" and contract calls cannot be built.
+# Before any mainnet deploy, replace these ids and NEXT_PUBLIC_NETWORK
+# together (or override them in the Netlify UI for that context).
+[build.environment]
+  NEXT_PUBLIC_NETWORK = "TESTNET"
+  NEXT_PUBLIC_STREAMING_CONTRACT_ID = "CCACN3OKB37I2Q7C3SWGXDM5GXCD4EP2LQ47RW7TXNT7TMNCJSCMS2MK"
+  NEXT_PUBLIC_STREAM_ADMIN_CONTRACT_ID = "CAMPOUCHU2YJXVKLRBARG5NIDHDERWR4RH73G7KNFN2QIERTGASRT6LP"
+
 [[plugins]]
   package = "@netlify/plugin-nextjs"

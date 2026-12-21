@@ -1,7 +1,7 @@
 {
   "schema": "streampay-vector/v1",
   "name": "error-batch-withdraw-unknown-strict",
-  "specFingerprint": "13d11737bda1181cba479049b4464dfc9f85dee8b2b8f9334abc729cc4eac096",
+  "specFingerprint": "b9e8546ba8fafd32f26676755f4ae3d2f5004917a5242ec7d42c18030377a527",
   "provenance": "withdraw_many strict/unknown-stream semantics from withdraw_many_settles_eligible_streams_and_reports_the_rest.1.json: strict=true turns StreamNotFound into a top-level revert, while non-strict mode returns it as a WithdrawEntry code.",
   "transactionEnvelopeXdr": "AAAAAgAAAADqSmxj4pxSCr71UHsTLsX5lUd2rr6+e5JCHuppFEbSLAABhqAAAAAAAAAAAQAAAAEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAEAAAAAAAAAGAAAAAAAAAABAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAYAAAANd2l0aGRyYXdfbWFueQAAAAAAAAMAAAASAAAAAQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAEAAAAEAAAAAEAAAABAAAABQAAAAAAAABjAAAAAAAAAAEAAAAAAAAAAAAAAAEURtIsAAAAQASSmlDE4hIw4lAVshbgr5zuZfMGfwZWXdA3wX+dVE/CEpPzLcOA1HohYZmWFQr1wFqiVAukB8+9X3v6CGbj3wQ=",
   "resultXdr": "AAAAAgAAAAAAAAAB",

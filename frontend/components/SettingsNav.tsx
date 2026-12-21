@@ -14,6 +14,9 @@ export default function SettingsNav() {
       <Link className="filter-btn" href="/settings/webhooks">
         {t("settings.webhooks")}
       </Link>
+      <Link className="filter-btn" href="/settings/calendar">
+        {t("settings.calendar")}
+      </Link>
       <Link className="filter-btn" href="/settings/telemetry">
         {t("settings.telemetry")}
       </Link>

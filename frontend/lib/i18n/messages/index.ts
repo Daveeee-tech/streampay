@@ -140,6 +140,16 @@ export interface MessageParams {
   "templateHistory.createdAt": { time: string };
   "templateHistory.missingIntermediate": { version: number };
   "templateJson.metadataNote": { id: number; version: number };
+  "trustline.wrongNetwork": { network: string };
+  "trustline.failed": { message: string };
+  "trustline.unauthorizedAfter": { code: string };
+  "trustline.ready": { action: string };
+  "trustline.unfunded": { code: string };
+  "trustline.missing": { code: string; action: string };
+  "trustline.issuerAuth": { code: string };
+  "trustline.unlimitedBody": { code: string };
+  "trustline.unauthorized": { code: string };
+  "trustline.limitLow": { code: string; headroom: string; needed: string };
 }
 
 export type ParamsOf<K extends MessageKey> = K extends keyof MessageParams
@@ -267,6 +277,16 @@ export const MESSAGE_SAMPLES: { [K in keyof MessageParams]: MessageParams[K] } =
   "templateHistory.createdAt": { time: "2026-01-01T00:00:00Z" },
   "templateHistory.missingIntermediate": { version: 1 },
   "templateJson.metadataNote": { id: 7, version: 3 },
+  "trustline.wrongNetwork": { network: "Testnet" },
+  "trustline.failed": { message: "Rejected." },
+  "trustline.unauthorizedAfter": { code: "USDC" },
+  "trustline.ready": { action: "claim" },
+  "trustline.unfunded": { code: "USDC" },
+  "trustline.missing": { code: "USDC", action: "claim" },
+  "trustline.issuerAuth": { code: "USDC" },
+  "trustline.unlimitedBody": { code: "USDC" },
+  "trustline.unauthorized": { code: "USDC" },
+  "trustline.limitLow": { code: "USDC", headroom: "0", needed: "5" },
 };
 
 /** Every key, in catalog order. Used by the snapshot suite and the CI check. */

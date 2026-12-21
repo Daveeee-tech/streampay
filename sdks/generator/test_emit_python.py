@@ -115,7 +115,7 @@ class PythonEmitterTest(unittest.TestCase):
                 for f in self.spec.functions_for("admin")
             },
         )
-        self.assertEqual(len(generated.FUNCTIONS), 187)
+        self.assertEqual(len(generated.FUNCTIONS), 190)
         read_names = {function.name for function in self.spec.read_functions}
         emitted = {
             name

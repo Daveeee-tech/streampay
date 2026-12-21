@@ -20,6 +20,7 @@ use streampay_types::{
 
 use crate::governance::{GovernanceAction, Proposal};
 use crate::template_registry::{TemplatePage, TemplateRegistryEntry};
+use crate::templates::{TemplateMigrationEntry, TemplateMigrationSummary};
 
 /// Interface of the StreamPay admin contract.
 #[contractclient(name = "StreamAdminClient")]
@@ -341,6 +342,14 @@ pub trait StreamAdminApi {
     fn get_template(env: Env, template_id: u32, version: u32) -> Option<StreamTemplate>;
     fn get_stream_lineage(env: Env, stream_id: u64) -> Option<TemplateLineage>;
     fn is_template_deprecated(env: Env, template_id: u32, version: u32) -> bool;
+    fn migrate_templates(
+        env: Env,
+        caller: Address,
+        entries: Vec<TemplateMigrationEntry>,
+        stream_ids: Vec<u64>,
+    ) -> Result<TemplateMigrationSummary, StreamError>;
+    fn resolve_template_mapping(env: Env, old_id: u32, old_version: u32) -> Option<(u32, u32)>;
+    fn verify_template_lineage(env: Env, stream_ids: Vec<u64>) -> bool;
 
     // ------------------------------------------------------ integrator hooks
     #[allow(clippy::too_many_arguments)]

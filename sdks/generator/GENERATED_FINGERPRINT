@@ -1,27 +1,27 @@
 {
   "schema": "streampay-generation/v1",
-  "specFingerprint": "13d11737bda1181cba479049b4464dfc9f85dee8b2b8f9334abc729cc4eac096",
+  "specFingerprint": "b9e8546ba8fafd32f26676755f4ae3d2f5004917a5242ec7d42c18030377a527",
   "artifacts": [
     {
       "path": "sdks/python/src/streampay/_generated.py",
-      "sha256": "9d41a5dd84f31d6c9f0a144b56e7d89aa8d05a624b0437a8aefc6335cb2a4a45"
+      "sha256": "8d5a44bbc6861f75f370e1dc00b076444982f5c236dbc3be71c539ab9b0047f7"
     },
     {
       "path": "sdks/python/streampay/_generated.py",
-      "sha256": "3479df0bec9936b3a8c2df4456232497b47a9a8df1749caf61c2fcbe7aa4031e"
+      "sha256": "c90c98998aaaa26c53a6eaeaf866789d68bed4972adba6e4f97c8317bff74893"
     },
     {
       "path": "sdks/rust/src/generated.rs",
-      "sha256": "2094123bee8b8832b14303eb53ffd10f54175de4dcfaba77bdd1b630854b208d"
+      "sha256": "817b4b859632e92f6864b502f4fec2d7b73c180cbdff6c864bd55f989e03aa4c"
     },
     {
       "path": "sdks/typescript/src/generated.ts",
-      "sha256": "ca324ff9ddebc292b2b1a67855bc847c16810fa991889e4d75e3da0dc7e0e9e3"
+      "sha256": "00ece1d9fe46fcfa122285dae87409221dc8abb018720d70bb2355f5ba56b7df"
     },
     {
       "path": "sdks/typescript/src/methods.ts",
-      "sha256": "00c802f4b27b33e5f73c91516af764afb20d38955bc001525cdea48e8861649f"
+      "sha256": "3c28d69af17fd887ed1ffc59556a26b0b0744789cb3ce708a772ddb0174575de"
     }
   ],
-  "sha256": "1f4b1f54c2483d153685faf9890724454cc66253fe64d0e71bd6eae0830a3f34"
+  "sha256": "4c3eae0c132e0ed146d32653bb78d5ab65e0c8194599a372968f20ce10fad280"
 }

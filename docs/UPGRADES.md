@@ -286,58 +286,18 @@ The `new_wasm_hash` returned by `pending_upgrade` must match byte-for-byte.
 
 ---
 
-## 6. Paired core + admin upgrade rehearsal (issue #835)
+## 6. Template & Lineage Migration on Upgrade (#794)
 
-Issue #835 makes the split-contract upgrade path reproducible and machine-checked. The admin contract has no self-upgrade entrypoint by design, so only the core contract is upgraded in place. The admin stays paired to the same core and governor before, during, and after the upgrade.
+Stream templates and `stream_id -> (template_id, version)` lineage pointers live in `contracts/stream-admin` (`templates.rs`), keeping `contracts/streaming-payments` untouched (zero core Wasm growth).
 
-### 6.1 Pairing order (one-shot)
+### Procedure
+1. **Enumerate pre-upgrade state:** Export all `(template_id, version)` records, deprecation flags, and `StreamTemplateLineage(stream_id)` entries before entering the upgrade window.
+2. **Freeze mutations:** Call `set_frozen(governor, true)`. `approve_template` and `instantiate_template` reject while frozen, while `migrate_templates` remains callable by the governor during the maintenance window.
+3. **Run explicit, resumable migration batches:** Invoke `migrate_templates(governor, entries, stream_ids)` on `stream-admin` with explicit `TemplateVersionMap { old_id, old_version, new_id, new_version }` entries (no silent renumbering; version gaps are preserved by advancing `LatestTemplateVersion` to `max(latest, new_version)`).
+   - **Idempotent & resumable:** Re-running an interrupted batch skips already-migrated templates and lineage pointers (`templates_skipped`, `lineage_skipped`) and converges to the identical final state.
+   - **No overwrites:** If a target `(new_id, new_version)` already exists (e.g., approved during a migration window), it is never overwritten. Conflicting remaps of an existing `(old_id, old_version)` fail deterministically with `TemplateVersionMismatch`.
+4. **Verify counts & lineage:** Call `resolve_template_mapping(old_id, old_version)` for every source version and `verify_template_lineage(stream_ids)` across all migrated streams before unfreezing (`set_frozen(governor, false)`).
 
-1. Deploy core with governor `G`.
-2. Deploy admin with the same core id and the same governor `G`.
-3. Call `core.set_admin_contract(G, admin)` exactly once. It verifies that `admin.core_contract() == core` and `admin.governor() == G`. A second call reverts with `StreamError::GovernanceAlreadyInitialized`.
-4. Bootstrap governance on admin with the two signers.
-5. Create and settle streams as needed.
-6. Freeze, migrate, upgrade, and unfreeze as in sections 2-6 above.
-
-### 6.2 Rehearsal command
-
-```sh
-bash scripts/paired_upgrade_rehearsal.sh
-```
-
-The script builds both Wasm artifacts and runs:
-
-```sh
-cargo test -p stream-admin --lib upgrade_rehearsal --locked -- --nocapture
-```
-
-It sets `UPGRADE_REHEARSAL_REQUIRE_WASM=1`, so a missing artifact fails instead of skipping the test.
-
-### 6.3 What the rehearsal proves
-
-- Happy path: freeze, propose/execute core upgrade, migrate storage, unfreeze, with exact conservation of escrow, deposits, withdrawn amounts, and floor accrual at every step.
-- Pending governance proposals and pending rate changes survive the upgrade.
-- A new stream works after unfreeze and all escrow settles to zero.
-- Interrupted upgrades are recoverable: a crash before execution leaves a pending upgrade; a crash mid-migration leaves a resumable cursor; restarting completes the migration exactly once.
-- Version-skew and wiring mismatches fail safe before any value moves:
-  - old core + new admin (rewire attempt): `GovernanceAlreadyInitialized`.
-  - unwired admin: `NotAuthorized`.
-  - admin wired to wrong core: refused at wiring with `NotAuthorized`.
-  - core wired to wrong admin: `NotAuthorized` on admin_apply.
-  - non-admin address wired: `NotAuthorized`.
-  - admin wired to wrong governor: `NotAuthorized`.
-  - new core + old admin: supported pair; the old admin stays wired after the core upgrade.
-
-### 6.4 Pre-flight pairing check
-
-Before unfreezing, run the pairing check in the rehearsal test or inspect these views:
-
-- `admin.core_contract()` must equal the core id.
-- `admin.governor()` must equal the core governor from `core.treasury_status(token).governor`.
-- `admin` must be a stream-admin contract (its `core_contract()` and `governor()` views must resolve).
-
-A mismatch in the first two views is named in the failure message. A core that is wired to a different admin cannot be detected from views alone; if the pre-flight passes but admin calls fail with `NotAuthorized`, treat the pair as unrecoverable without a fresh pair or a governance-gated core upgrade.
-
-### 6.5 Admin replacement
-
-The admin contract has no self-upgrade entrypoint. Replacing it requires a governance-gated core upgrade or a fresh core+admin pair plus emergency migration. Do not attempt to rewire an existing core; `set_admin_contract` is one-shot.
+### Abort / Rollback Criteria
+- **Abort before unfreezing** if `verify_template_lineage` returns `false`, any expected mapping is missing, or any batch fails with `TemplateVersionMismatch` or `TemplateNotFound`.
+- Because `migrate_templates` is atomic per batch and never overwrites existing approved templates or core stream records, operators can keep the contract frozen, correct the batch input, and re-run safely — or roll back the upgrade proposal via `cancel_upgrade` without losing pre-upgrade stream withdraw/cancel capability.

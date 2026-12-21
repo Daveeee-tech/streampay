@@ -285,6 +285,28 @@ re-sign only once you know it did not land. The claim scheduler does the same
 (`frontend/lib/claim-runtime.ts`): it records a submitted hash and only
 re-signs after a definite rejection.
 
+## Anchor-agnostic Off-Ramp (`OfframpClient`)
+
+`@streampay/sdk` exposes a typed, anchor-agnostic SEP client (`OfframpClient`)
+covering SEP-1 discovery, SEP-24 capability probing and interactive withdrawal
+initiation/status, SEP-10 challenge verification + authentication, and SEP-38
+indicative quotes:
+
+- **Trust boundary:** StreamPay never holds fiat, never collects or stores KYC
+  or bank details, and never custodies user funds. KYC and fiat payout happen
+  exclusively inside the user-chosen anchor's hosted flow.
+- **Signer callback only:** SEP-10 authentication uses a `Sep10Signer` callback
+  (`{ publicKey, signTransaction }`); no secret-key API exists.
+- **Transport & retries:** Pass a custom `fetch` implementation for testing or
+  older runtimes; timeouts, transient retries, and `Retry-After` honour the
+  same retry conventions as `StreamPayClient`.
+- **Conformance vectors:** Language-neutral JSON vectors live in
+  `sdks/conformance/offramp/vectors.json` (discovery, SEP-10 accept/reject
+  challenges, SEP-24 status mapping, and SEP-38 draft-variant quote
+  normalization).
+- **Example:** See `examples/offramp-cashout.ts` for a runnable mock-anchor
+  cash-out example requiring no live network.
+
 ## Conformance
 
 `npm test` runs the vector suite plus codec round-trips, pagination, event,

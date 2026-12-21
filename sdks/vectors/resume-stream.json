@@ -1,7 +1,7 @@
 {
   "schema": "streampay-vector/v1",
   "name": "resume-stream",
-  "specFingerprint": "13d11737bda1181cba479049b4464dfc9f85dee8b2b8f9334abc729cc4eac096",
+  "specFingerprint": "b9e8546ba8fafd32f26676755f4ae3d2f5004917a5242ec7d42c18030377a527",
   "provenance": "pause_freezes_accrual_and_resume_continues_from_the_frozen_point timeline (pause at 2 days, resume 3 days later) applied to the stored Active Stream 1 in contracts/streaming-payments/test_snapshots/test/elapsed_after_end_returns_full_duration.1.json; the pause tests capture no snapshot, so the event is rebuilt from those values.",
   "transactionEnvelopeXdr": "AAAAAgAAAADqSmxj4pxSCr71UHsTLsX5lUd2rr6+e5JCHuppFEbSLAABhqAAAAAAAAAAAQAAAAEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAEAAAAAAAAAGAAAAAAAAAABAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAYAAAANcmVzdW1lX3N0cmVhbQAAAAAAAAIAAAASAAAAAQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAADAAAABQAAAAAAAAABAAAAAAAAAAAAAAABFEbSLAAAAEBiKSzJti3jpFevb5vYLjkVO7klFzSaSre4cTvuzUsC25HtuJu/US080zSqdrS6lJGsz/G7Woist0e4n6dD4f0I",
   "resultXdr": "AAAAAQ==",

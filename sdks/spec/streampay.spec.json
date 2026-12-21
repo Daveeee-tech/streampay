@@ -3782,6 +3782,73 @@
       "contract": "admin"
     },
     {
+      "name": "migrate_templates",
+      "doc": "",
+      "args": [
+        {
+          "name": "caller",
+          "type": "address"
+        },
+        {
+          "name": "entries",
+          "type": {
+            "vec": "TemplateMigrationEntry"
+          }
+        },
+        {
+          "name": "stream_ids",
+          "type": {
+            "vec": "u64"
+          }
+        }
+      ],
+      "returns": "TemplateMigrationSummary",
+      "error": "StreamError",
+      "mutating": true,
+      "contract": "admin"
+    },
+    {
+      "name": "resolve_template_mapping",
+      "doc": "",
+      "args": [
+        {
+          "name": "old_id",
+          "type": "u32"
+        },
+        {
+          "name": "old_version",
+          "type": "u32"
+        }
+      ],
+      "returns": {
+        "option": {
+          "tuple": [
+            "u32",
+            "u32"
+          ]
+        }
+      },
+      "error": null,
+      "mutating": true,
+      "contract": "admin"
+    },
+    {
+      "name": "verify_template_lineage",
+      "doc": "",
+      "args": [
+        {
+          "name": "stream_ids",
+          "type": {
+            "vec": "u64"
+          }
+        }
+      ],
+      "returns": "bool",
+      "error": null,
+      "mutating": true,
+      "contract": "admin"
+    },
+    {
       "name": "register_hook",
       "doc": "",
       "args": [
@@ -4337,6 +4404,79 @@
           "type": {
             "option": "u32"
           },
+          "doc": ""
+        }
+      ]
+    },
+    {
+      "name": "TemplateVersionMap",
+      "doc": "Explicit lineage-preserving mapping from a pre-upgrade `(old_id, old_version)` to `(new_id, new_version)`.",
+      "fields": [
+        {
+          "name": "old_id",
+          "type": "u32",
+          "doc": ""
+        },
+        {
+          "name": "old_version",
+          "type": "u32",
+          "doc": ""
+        },
+        {
+          "name": "new_id",
+          "type": "u32",
+          "doc": ""
+        },
+        {
+          "name": "new_version",
+          "type": "u32",
+          "doc": ""
+        }
+      ]
+    },
+    {
+      "name": "TemplateMigrationEntry",
+      "doc": "Single template migration record combining its explicit version map, payload, and deprecation flag.",
+      "fields": [
+        {
+          "name": "map",
+          "type": "TemplateVersionMap",
+          "doc": ""
+        },
+        {
+          "name": "template",
+          "type": "StreamTemplate",
+          "doc": ""
+        },
+        {
+          "name": "deprecated",
+          "type": "bool",
+          "doc": ""
+        }
+      ]
+    },
+    {
+      "name": "TemplateMigrationSummary",
+      "doc": "Summary returned by an idempotent template migration batch.",
+      "fields": [
+        {
+          "name": "templates_migrated",
+          "type": "u32",
+          "doc": ""
+        },
+        {
+          "name": "templates_skipped",
+          "type": "u32",
+          "doc": ""
+        },
+        {
+          "name": "lineage_migrated",
+          "type": "u32",
+          "doc": ""
+        },
+        {
+          "name": "lineage_skipped",
+          "type": "u32",
           "doc": ""
         }
       ]

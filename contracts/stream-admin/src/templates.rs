@@ -8,7 +8,7 @@
 //! repeated parameter validation, creating auditable stream shapes while
 //! preserving lineage and value conservation.
 
-use soroban_sdk::{contracttype, Env};
+use soroban_sdk::{contracttype, Env, Vec};
 
 use crate::events::TemplateApproved;
 use crate::surface::{self, Branch};
@@ -31,6 +31,49 @@ pub enum TemplateDataKey {
     StreamTemplateLineage(u64),
     /// Whether a template version has been deprecated/superseded (persistent).
     TemplateDeprecated(u32, u32),
+    #[cfg_attr(
+        not(target_family = "wasm"),
+        doc = "Explicit pre-upgrade `(old_id, old_version)` -> `(new_id, new_version)` mapping (persistent)."
+    )]
+    TemplateVersionMapping(u32, u32),
+}
+
+#[cfg_attr(
+    not(target_family = "wasm"),
+    doc = "Explicit lineage-preserving mapping from a pre-upgrade `(old_id, old_version)` to `(new_id, new_version)`."
+)]
+#[contracttype]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct TemplateVersionMap {
+    pub old_id: u32,
+    pub old_version: u32,
+    pub new_id: u32,
+    pub new_version: u32,
+}
+
+#[cfg_attr(
+    not(target_family = "wasm"),
+    doc = "Single template migration record combining its explicit version map, payload, and deprecation flag."
+)]
+#[contracttype]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct TemplateMigrationEntry {
+    pub map: TemplateVersionMap,
+    pub template: StreamTemplate,
+    pub deprecated: bool,
+}
+
+#[cfg_attr(
+    not(target_family = "wasm"),
+    doc = "Summary returned by an idempotent template migration batch."
+)]
+#[contracttype]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct TemplateMigrationSummary {
+    pub templates_migrated: u32,
+    pub templates_skipped: u32,
+    pub lineage_migrated: u32,
+    pub lineage_skipped: u32,
 }
 
 /// Returns the highest approved version for `template_id`, or 0 if none.
@@ -178,4 +221,193 @@ pub fn set_template_deprecated(env: &Env, template_id: u32, version: u32, deprec
     } else {
         env.storage().persistent().remove(&key);
     }
+}
+
+/// Returns the mapped `(new_id, new_version)` for a pre-upgrade `(old_id, old_version)`, if any.
+pub fn resolve_template_mapping(env: &Env, old_id: u32, old_version: u32) -> Option<(u32, u32)> {
+    env.storage()
+        .persistent()
+        .get(&TemplateDataKey::TemplateVersionMapping(
+            old_id,
+            old_version,
+        ))
+}
+
+/// Idempotent, resumable batch migration of versioned templates and stream->template
+/// lineage pointers across a contract upgrade (#794).
+///
+/// - Never silently renumbers: every `(old_id, old_version)` must map explicitly to
+///   `(new_id, new_version)` and conflicting remaps fail with `TemplateVersionMismatch`.
+/// - Never overwrites an already-approved template at `(new_id, new_version)` (handles
+///   both resumed partial migrations and templates approved during the migration window).
+/// - Preserves version gaps by advancing `LatestTemplateVersion(new_id)` to the maximum
+///   seen version without requiring contiguous source versions.
+pub fn migrate_templates_batch(
+    env: &Env,
+    entries: Vec<TemplateMigrationEntry>,
+    stream_ids: Vec<u64>,
+) -> Result<TemplateMigrationSummary, StreamError> {
+    if entries.len() > 64 || stream_ids.len() > 256 {
+        return Err(surface::reject(Branch::TemplateValidationFailed));
+    }
+    // Pre-validate whole batch + reject chained/cyclic mappings so re-runs converge.
+    for entry in entries.iter() {
+        let m = entry.map;
+        if m.old_version == 0 || m.new_version == 0 {
+            return Err(surface::reject(Branch::TemplateVersionMismatch));
+        }
+        if !((entry.template.id == m.old_id && entry.template.version == m.old_version)
+            || (entry.template.id == m.new_id && entry.template.version == m.new_version))
+        {
+            return Err(surface::reject(Branch::TemplateVersionMismatch));
+        }
+        if entry.template.duration == 0
+            || entry.template.min_deposit / entry.template.duration as i128 <= 0
+        {
+            return Err(surface::reject(Branch::TemplateRateInvalid));
+        }
+        if resolve_template_mapping(env, m.new_id, m.new_version).is_some()
+            && (m.old_id, m.old_version) != (m.new_id, m.new_version)
+        {
+            return Err(surface::reject(Branch::TemplateVersionMismatch));
+        }
+        for other in entries.iter() {
+            if (other.map.old_id, other.map.old_version) == (m.new_id, m.new_version)
+                && (m.old_id, m.old_version) != (m.new_id, m.new_version)
+            {
+                return Err(surface::reject(Branch::TemplateVersionMismatch));
+            }
+        }
+    }
+    let mut templates_migrated: u32 = 0;
+    let mut templates_skipped: u32 = 0;
+    let mut lineage_migrated: u32 = 0;
+    let mut lineage_skipped: u32 = 0;
+
+    for entry in entries.iter() {
+        let m = entry.map;
+        if m.new_version == 0 {
+            return Err(surface::reject(Branch::TemplateVersionMismatch));
+        }
+        let mut tpl = entry.template;
+        if tpl.duration == 0
+            || tpl.duration > MAX_DURATION_SECONDS
+            || tpl.min_deposit <= 0
+            || tpl.max_deposit < tpl.min_deposit
+        {
+            return Err(surface::reject(Branch::TemplateValidationFailed));
+        }
+
+        let map_key = TemplateDataKey::TemplateVersionMapping(m.old_id, m.old_version);
+        let target = (m.new_id, m.new_version);
+        if let Some(existing) = env.storage().persistent().get::<_, (u32, u32)>(&map_key) {
+            if existing != target {
+                return Err(surface::reject(Branch::TemplateVersionMismatch));
+            }
+        } else {
+            env.storage().persistent().set(&map_key, &target);
+            env.storage().persistent().extend_ttl(
+                &map_key,
+                TTL_THRESHOLD_LEDGERS,
+                TTL_EXTEND_LEDGERS,
+            );
+        }
+
+        let tpl_key = TemplateDataKey::Template(m.new_id, m.new_version);
+        if let Some(existing_tpl) = get_template(env, m.new_id, m.new_version) {
+            let mut expected = tpl.clone();
+            expected.id = m.new_id;
+            expected.version = m.new_version;
+            expected.created_at = existing_tpl.created_at;
+            if existing_tpl != expected
+                || is_template_deprecated(env, m.new_id, m.new_version) != entry.deprecated
+            {
+                return Err(surface::reject(Branch::TemplateVersionMismatch));
+            }
+            let latest = get_latest_template_version(env, m.new_id);
+            if m.new_version > latest {
+                env.storage().instance().set(
+                    &TemplateDataKey::LatestTemplateVersion(m.new_id),
+                    &m.new_version,
+                );
+            }
+            templates_skipped = templates_skipped.saturating_add(1);
+        } else {
+            tpl.id = m.new_id;
+            tpl.version = m.new_version;
+            env.storage().persistent().set(&tpl_key, &tpl);
+            env.storage().persistent().extend_ttl(
+                &tpl_key,
+                TTL_THRESHOLD_LEDGERS,
+                TTL_EXTEND_LEDGERS,
+            );
+
+            if entry.deprecated {
+                set_template_deprecated(env, m.new_id, m.new_version, true);
+            }
+
+            let latest = get_latest_template_version(env, m.new_id);
+            if m.new_version > latest {
+                env.storage().instance().set(
+                    &TemplateDataKey::LatestTemplateVersion(m.new_id),
+                    &m.new_version,
+                );
+                env.storage()
+                    .instance()
+                    .extend_ttl(TTL_THRESHOLD_LEDGERS, TTL_EXTEND_LEDGERS);
+            }
+            templates_migrated = templates_migrated.saturating_add(1);
+        }
+    }
+
+    for stream_id in stream_ids.iter() {
+        let Some(lineage) = get_stream_lineage(env, stream_id) else {
+            lineage_skipped = lineage_skipped.saturating_add(1);
+            continue;
+        };
+        let Some((new_id, new_version)) =
+            resolve_template_mapping(env, lineage.template_id, lineage.version)
+        else {
+            lineage_skipped = lineage_skipped.saturating_add(1);
+            continue;
+        };
+        if lineage.template_id == new_id && lineage.version == new_version {
+            lineage_skipped = lineage_skipped.saturating_add(1);
+            continue;
+        }
+        if get_template(env, new_id, new_version).is_none() {
+            return Err(surface::reject(Branch::TemplateNotFound));
+        }
+        record_lineage(env, stream_id, new_id, new_version);
+        lineage_migrated = lineage_migrated.saturating_add(1);
+    }
+
+    Ok(TemplateMigrationSummary {
+        templates_migrated,
+        templates_skipped,
+        lineage_migrated,
+        lineage_skipped,
+    })
+}
+
+/// Verifies that every provided `stream_id` has a recorded lineage pointer
+/// whose `(template_id, version)` resolves to an existing template in storage.
+pub fn verify_template_lineage(env: &Env, stream_ids: Vec<u64>) -> bool {
+    if stream_ids.is_empty() {
+        return false;
+    }
+    for stream_id in stream_ids.iter() {
+        let Some(lineage) = get_stream_lineage(env, stream_id) else {
+            return false;
+        };
+        if get_template(env, lineage.template_id, lineage.version).is_none() {
+            return false;
+        }
+        if let Some(target) = resolve_template_mapping(env, lineage.template_id, lineage.version) {
+            if target != (lineage.template_id, lineage.version) {
+                return false;
+            }
+        }
+    }
+    true
 }

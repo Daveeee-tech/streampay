@@ -25,6 +25,8 @@ import {
   type PayrollApprovalState,
 } from "@/lib/payroll-approval-store";
 import PayrollApprovalsPanel from "@/components/PayrollApprovalsPanel";
+import { classifySenderMultisig, encodePayrollMultisigProposals } from "@/lib/payroll-multisig";
+import { useT } from "@/lib/i18n/provider";
 
 /**
  * Real-app wiring for maker-checker payroll approvals (issue #780),
@@ -92,6 +94,7 @@ export default function PayrollApprovalsSection({
   const [thresholdText, setThresholdText] = useState("0");
   const [ttlDaysText, setTtlDaysText] = useState("7");
   const baseId = useId();
+  const t = useT();
 
   useEffect(() => {
     // Deferred like GovernanceConsole's audit load: localStorage is an
@@ -280,6 +283,7 @@ export default function PayrollApprovalsSection({
         </button>
       </div>
 
+      {entries && token.trim() && (()=>{try{const run=batchToPayrollRun({maker:makerAddress,token,entries,cancelable,now});const plan=encodePayrollMultisigProposals(run,token);const cls=classifySenderMultisig(makerAddress);return <p aria-live="polite"><strong>{t("payroll.multisig")}:</strong> {cls.kind} · {plan.chunks.length} · {plan.runHash}. {t("payroll.multisigBlocked")}</p>}catch{return null}})()}
       {gate && (
         <p aria-live="polite" style={{ marginTop: 12 }}>
           <strong>{gate.allowed ? "Release unlocked." : "Release blocked."}</strong>{" "}
